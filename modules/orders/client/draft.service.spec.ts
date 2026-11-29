@@ -1,5 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { DRAFTS_KEY, DraftService, MAX_NOTE, cleanNote, lineKey } from './draft.service';
+import {
+  DRAFTS_KEY,
+  DraftService,
+  MAX_NOTE,
+  PENDING_KEY,
+  cleanNote,
+  lineKey,
+} from './draft.service';
 
 const cola = { id: 'i1', name: 'Cola', priceCents: 350 };
 const water = { id: 'i2', name: 'Water', priceCents: 200 };
@@ -107,5 +114,47 @@ describe('the draft bill', () => {
     expect(cleanNote('')).toBeUndefined();
     expect(cleanNote(null)).toBeUndefined();
     expect([...cleanNote('x'.repeat(MAX_NOTE + 50))!]).toHaveLength(MAX_NOTE);
+  });
+
+  it('keeps the order on its way in storage, so a refresh sends it again with the same id', () => {
+    const draft = service();
+    draft.add('t1', cola);
+    const order = draft.beginSend('t1')!;
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toEqual({ t1: order });
+
+    TestBed.resetTestingModule(); // the page is reloaded before the answer came
+    const again = service();
+
+    expect(again.pending('t1')).toEqual(order);
+    expect(again.beginSend('t1')).toEqual(order);
+  });
+
+  it('takes only the confirmed quantities off the draft', () => {
+    const draft = service();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.beginSend('t1');
+    draft.add('t1', cola); // tapped again while the order was on its way
+    draft.add('t1', water);
+
+    draft.confirmSend('t1');
+
+    expect(draft.lines('t1')).toEqual([
+      { itemId: 'i1', name: 'Cola', priceCents: 350, qty: 1 },
+      { itemId: 'i2', name: 'Water', priceCents: 200, qty: 1 },
+    ]);
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it('starts afresh after a refusal, and has nothing to send without lines', () => {
+    const draft = service();
+    expect(draft.beginSend('t1')).toBeNull();
+    draft.add('t1', cola);
+    const first = draft.beginSend('t1')!;
+
+    draft.dropPending('t1');
+
+    expect(draft.beginSend('t1')!.id).not.toBe(first.id);
+    expect(draft.lines('t1')).toHaveLength(1);
   });
 });

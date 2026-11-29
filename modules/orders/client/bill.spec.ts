@@ -347,4 +347,81 @@ describe('the bill view', () => {
 
     expect(page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.disabled).toBe(true);
   });
+
+  it('sends the same order again after a lost answer, and keeps lines added meanwhile', async () => {
+    const { draft, http, go, page, settle } = await start();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+    const sendButton = () => page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!;
+
+    sendButton().click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const first = http.expectOne('/api/orders/bills/t1/orders');
+    // The connection drops: the server may or may not have stored the order.
+    first.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    await settle();
+
+    expect(page().querySelector('.mcrs-orders-send-error')!.textContent).toContain(
+      'did not answer',
+    );
+    expect(draft.lines('t1')).toHaveLength(1);
+    expect(sendButton().textContent!.trim()).toBe('Send again');
+    // The error says it already; the general hint is only shown without it (e.g. after a refresh).
+    expect(page().querySelector('.mcrs-orders-pending')).toBeNull();
+
+    // Meanwhile the waiter adds a water; "Send again" repeats only the first order.
+    draft.add('t1', water);
+    await settle();
+    sendButton().click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const again = http.expectOne('/api/orders/bills/t1/orders');
+    expect(again.request.body).toEqual(first.request.body);
+    again.flush({ order: {} }, { status: 200, statusText: 'OK' });
+    await settle();
+
+    expect(draft.pending('t1')).toBeNull();
+    expect(draft.lines('t1')).toEqual([{ itemId: 'i2', name: 'Water', priceCents: 200, qty: 1 }]);
+    expect(sendButton().textContent!.trim()).toBe('Send');
+
+    // The next order gets a new id.
+    sendButton().click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const next = http.expectOne('/api/orders/bills/t1/orders');
+    expect(next.request.body.id).not.toBe(first.request.body.id);
+    expect(next.request.body.lines).toEqual([{ itemId: 'i2', qty: 1 }]);
+    next.flush({ order: {} }, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('keeps the pending order after a server error too, but starts afresh after a refusal', async () => {
+    const { draft, http, go, page, settle } = await start();
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+    const click = async () => {
+      page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      return http.expectOne('/api/orders/bills/t1/orders');
+    };
+
+    const first = await click();
+    first.flush({ error: { code: 'internal' } }, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+    expect(draft.pending('t1')!.id).toBe(first.request.body.id);
+
+    const second = await click();
+    expect(second.request.body.id).toBe(first.request.body.id);
+    second.flush(
+      { error: { code: 'stock.soldOut', details: { itemId: 'i1' } } },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect(draft.pending('t1')).toBeNull();
+    expect(draft.lines('t1')).toHaveLength(1);
+
+    const third = await click();
+    expect(third.request.body.id).not.toBe(first.request.body.id);
+    third.flush({ order: {} }, { status: 201, statusText: 'Created' });
+    await settle();
+  });
 });

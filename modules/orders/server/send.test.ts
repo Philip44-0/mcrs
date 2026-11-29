@@ -154,15 +154,80 @@ describe('POST /api/orders/bills/:tableId/orders', () => {
     );
   });
 
-  it('refuses an order id that was used before', async () => {
+  it('answers a repeat with identical content with the stored order, and stores nothing twice', async () => {
+    const { send, count, events, sent, hooks } = await start();
+    let guardRuns = 0;
+    hooks.scoped('stock').guard('orders.order.sending', async () => void guardRuns++);
+    const body = {
+      id: createId(),
+      lines: [
+        { itemId: 'cola', qty: 2 },
+        { itemId: 'beer', qty: 1, note: 'no foam' },
+      ],
+    };
+
+    const first = await send('t1', body);
+    // The answer got lost; the phone sends the same order again (the note with other spaces).
+    const again = await send('t1', {
+      ...body,
+      lines: [body.lines[0], { ...body.lines[1], note: ' no foam ' }],
+    });
+
+    expect(first.status).toBe(201);
+    expect(again.status).toBe(200);
+    expect(again.body.order).toEqual(first.body.order);
+    expect([await count(ORDERS.name), await count(LINES.name)]).toEqual([1, 2]);
+    expect(guardRuns).toBe(1);
+    await events.idle();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('answers a repeat even when an item cannot be ordered any more', async () => {
+    const { send, items } = await start();
+    const body = { id: createId(), lines: [{ itemId: 'cola', qty: 1 }] };
+    await send('t1', body);
+    items[0]!.available = false; // sold out meanwhile
+
+    expect((await send('t1', body)).status).toBe(200);
+  });
+
+  it('refuses an order id that was used before with other content', async () => {
     const { send } = await start();
     const id = createId();
     await send('t1', { id, lines: [{ itemId: 'cola', qty: 1 }] });
 
-    const again = await send('t2', { id, lines: [{ itemId: 'beer', qty: 1 }] });
+    for (const other of [
+      send('t1', { id, lines: [{ itemId: 'cola', qty: 2 }] }),
+      send('t1', { id, lines: [{ itemId: 'cola', qty: 1, note: 'warm' }] }),
+      send('t1', {
+        id,
+        lines: [
+          { itemId: 'cola', qty: 1 },
+          { itemId: 'beer', qty: 1 },
+        ],
+      }),
+      send('t2', { id, lines: [{ itemId: 'cola', qty: 1 }] }),
+    ]) {
+      const answer = await other;
+      expect(answer.status).toBe(409);
+      expect(answer.body.error).toMatchObject({
+        code: 'orders.orderConflict',
+        details: { orderId: id },
+      });
+    }
+  });
 
-    expect(again.status).toBe(409);
-    expect(again.body.error.code).toBe('orders.orderExists');
+  it('stores an order once when the same request arrives twice at the same moment', async () => {
+    const { send, count } = await start();
+    const body = { id: createId(), lines: [{ itemId: 'cola', qty: 1 }] };
+
+    const answers = await Promise.all([send('t1', body), send('t1', body), send('t1', body)]);
+
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 201]);
+    expect(new Set(answers.map((a) => a.body.order.id))).toEqual(new Set([body.id]));
+    expect([await count(BILLS.name), await count(ORDERS.name), await count(LINES.name)]).toEqual([
+      1, 1, 1,
+    ]);
   });
 
   it('lets waiters and admins send, nobody else', async () => {
