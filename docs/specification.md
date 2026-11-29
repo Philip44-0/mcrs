@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.32 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.33 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -983,7 +983,12 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 ### 13.2 `tables`
 
 - Collection `tables_tables`: `label` (free text such as `B1` or `7`, unique among non-deleted), `active`, `sortOrder`.
-- Admin list with "+" tile. The waiter picks a table at `/waiter/tables`.
+  - Labels have 1 to 20 characters and are unique in any case: the collection also stores `labelKey` (the label in lowercase) with the unique group, so "b1" and "B1" are the same table. A deleted table frees its label.
+- API under `/api/tables` (reading: logged in; writing: role `admin`): `GET /api/tables` (`{ tables }`, in `sortOrder`, switched-off ones included), `GET /api/tables/:id`, `POST /api/tables` (`{ label }`, 201; added at the end), `PATCH /api/tables/:id` (`label`, `active`, `ifRev`), `DELETE /api/tables/:id` (soft delete), `POST /api/tables/reorder` (`{ orderedIds }`, every table exactly once). Errors: 409 `tables.labelTaken`, 409 `tables.conflict` (stale `ifRev`), 400 `tables.invalidLabel` / `tables.invalidOrder`, 404 `tables.notFound`.
+- Event `tables.table.changed` (`{ tableId }`) after every change.
+- `tables@1` (types in `@mcrs/shared`, `tables.ts`): `listTables()` (all tables in their order, with `active`) and `getTable(id, tx?)`.
+- Admin list with "+" tile at `/admin/tables` (entry on the admin home page): big labels as tiles, each with the Available switch, Rename and Delete (after a confirmation); a switched-off table is greyed out with `(No longer available)`.
+- The waiter picks a table at `/waiter/tables`. That page comes with the orders module (M06), which opens a table's bill; it lists the tables through `tables@1` and offers only active ones.
 
 ### 13.3 `orders`
 
@@ -1149,6 +1154,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.33    | Tables module (13.2): label rules, API under `/api/tables`, event, `tables@1`, admin list; the waiter's table page comes with orders.                                                                                                      |
 | 0.32    | Edit and delete (13.1): row actions, confirmation, deleting a category with its contents, `rev`/`ifRev` and `catalog.conflict`.                                                                                                            |
 | 0.31    | Deactivation (13.1): Available switch, inherited unavailability, greyed look; unavailable items cannot be ordered.                                                                                                                         |
 | 0.30    | Item form (13.1): create and edit, messages as keys, `FORM_FIELD_HOST` for fields of other modules (11.2).                                                                                                                                 |

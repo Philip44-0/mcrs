@@ -5,6 +5,7 @@ export type * from './events';
 export type * from './handshake';
 export type * from './manifest';
 export type * from './settings';
+export type * from './tables';
 export * from './api-error';
 export * from './fingerprint';
 export * from './reject';

@@ -1,0 +1,9 @@
+{
+  "id": "tables",
+  "name": "Tables",
+  "version": "1.0.0",
+  "mcrs": "^1.0.0",
+  "parts": ["server", "client"],
+  "provides": ["tables@1"],
+  "requires": ["storage@1", "auth@1", "dialog@1"]
+}
