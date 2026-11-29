@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.20 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.21 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -643,6 +643,19 @@ On a mismatch:
   rebuild the client from the current config). With `"block"` the app stops there; with `"warn"` the
   screen can be dismissed.
 
+How the client does it (`@mcrs/core-client`):
+
+- `provideClientModules(clientModules, { versions: clientModuleVersions })` runs the handshake as an
+  app initializer, with the generated module list (section 11.1) and `clientApi` = `CLIENT_API`
+  (`"1"`, has to match the server's `CORE_API_MAJOR`). The app starts after the answer.
+- The shell shows the mismatch screen **instead of** the page of the route. Both client fingerprints
+  (server expects, this app has) show their first 12 characters; a different skeleton API is shown as
+  well. A **Reload** button reloads the page. With `"block"` nothing else can be reached; with
+  `"warn"` **Continue anyway** hides the screen until the next reload.
+- If the server cannot be asked (down, an old server), the app is not stopped: the failure is
+  logged in the browser console and the login fails on its own.
+- The screen uses plain English text until the translation service (11.5) exists.
+
 ---
 
 ## 10. Server skeleton
@@ -1076,6 +1089,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.21    | Client side of the handshake (9): app initializer, `CLIENT_API`, mismatch screen instead of the page, Reload and Continue anyway, failure does not stop the app.                      |
 | 0.20    | Client module generator (11.1, 4.1): when it runs, default export of `client/index.ts`, import forms, skipped and missing modules, `clientModuleVersions`.                            |
 | 0.19    | Client shell (11.1, 11.2, 11.4): `provideClientModules`, route areas and conflicts, start page, slot outlet and order, token file and new tokens.                                     |
 | 0.18    | User management and change-password (12.1): endpoints, `tokenVersion` rules, re-entered password, last active admin.                                                                  |

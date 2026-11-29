@@ -1,15 +1,18 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { HandshakeService } from './handshake';
+import { MismatchScreen } from './mismatch-screen';
 import { SlotOutlet } from './slots';
 
 /**
  * The frame around every page (spec 11.2): a top bar with the slots `shell.topbar.left` and
- * `shell.topbar.right`, and the page of the current route below it. Mobile first: the bar stays at
+ * `shell.topbar.right`, and the page of the current route below it, or the mismatch screen instead
+ * when the handshake found that client and server do not match (spec 9). Mobile first: the bar stays at
  * the top, respects the safe-area insets of phones, and its buttons are at least 44 px.
  */
 @Component({
   selector: 'mcrs-shell',
-  imports: [RouterOutlet, SlotOutlet],
+  imports: [MismatchScreen, RouterOutlet, SlotOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="mcrs-topbar">
@@ -18,7 +21,11 @@ import { SlotOutlet } from './slots';
       <mcrs-slot class="mcrs-topbar-side mcrs-topbar-end" name="shell.topbar.right" />
     </header>
     <main class="mcrs-page">
-      <router-outlet />
+      @if (handshake.showMismatch()) {
+        <mcrs-mismatch-screen />
+      } @else {
+        <router-outlet />
+      }
     </main>
   `,
   styles: `
@@ -66,4 +73,6 @@ import { SlotOutlet } from './slots';
     }
   `,
 })
-export class ShellComponent {}
+export class ShellComponent {
+  protected readonly handshake = inject(HandshakeService);
+}

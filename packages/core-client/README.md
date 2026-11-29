@@ -8,7 +8,9 @@ tokens.
 src/
   client-module.ts  ClientModule, provideClientModules(), buildRoutes(), CLIENT_MODULES
   slots.ts          slot tokens (slotToken, SHELL_TOPBAR_LEFT/RIGHT) and <mcrs-slot>
-  shell.ts          <mcrs-shell>: top bar with the two slots, router outlet
+  shell.ts          <mcrs-shell>: top bar with the two slots, router outlet or mismatch screen
+  handshake.ts      HandshakeService: POST /api/_core/handshake on startup, CLIENT_API
+  mismatch-screen.ts the screen when client and server modules differ (no module needed)
   start-page.ts     the page at / while no module provides one
   styles/tokens.css the design tokens (light and dark) and the 44 px tap targets
 ```
@@ -37,7 +39,15 @@ export default catalog;
 
 The client part is `client/index.ts` of the module and exports the `ClientModule` as default export.
 `tools/gen-client-modules.mjs` writes the list of installed modules from `mcrs.config.json` to
-`apps/client/src/app/modules.generated.ts`, and the app passes it to `provideClientModules()`.
+`apps/client/src/app/modules.generated.ts`, and the app passes it to `provideClientModules()`:
+
+```ts
+provideClientModules(clientModules, { versions: clientModuleVersions });
+```
+
+With `versions`, the handshake runs on startup (it needs `provideHttpClient()`). When client and server
+modules differ, the shell shows the mismatch screen instead of the page: with the policy `block` the
+app stops there, with `warn` it can be dismissed.
 
 ## Tests
 
