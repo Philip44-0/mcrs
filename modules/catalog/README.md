@@ -31,7 +31,9 @@ dialogs module) for its "+" dialogs.
 Below a table the waiter walks the menu: `/waiter/t/:tableId` (categories), `…/c/:categoryId`
 (sub-categories) and `…/c/:categoryId/s/:subId` (items with prices). Every level is its own address,
 so back goes one level up and a refresh keeps the place. Switched-off entries are greyed out and
-cannot be tapped; unavailable items say `(No longer available)` or `Sold out`.
+cannot be tapped; unavailable items say `(No longer available)` or `Sold out`. Tapping an available
+item adds one to the table's draft through `ORDER_DRAFT` (orders module): the tile pulses and shows
+the count. Without the orders module, items cannot be tapped.
 
 ## The item form
 

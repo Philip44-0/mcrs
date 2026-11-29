@@ -72,6 +72,7 @@ const catalog: ClientModule = {
       'catalog.item.unavailable': '(No longer available)',
       'catalog.item.soldOut': 'Sold out',
       'catalog.menu': 'Menu',
+      'catalog.inDraft': '{count} in the bill',
       'catalog.retry': 'Try again',
       'catalog.nothingHere': 'Nothing here yet.',
       'catalog.inheritedOff': '{name} is switched off, so nothing in it can be ordered.',

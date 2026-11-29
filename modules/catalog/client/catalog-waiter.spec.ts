@@ -2,10 +2,16 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { provideClientModules } from '@mcrs/core-client';
+import {
+  ORDER_DRAFT,
+  provideClientModules,
+  type DraftItem,
+  type OrderDraft,
+} from '@mcrs/core-client';
 import type { CatalogCategory, Orderable } from '@mcrs/shared';
 import catalog from './index';
 
@@ -44,13 +50,28 @@ const API: Record<string, unknown> = {
   'GET /api/catalog/categories/s1/orderables': { orderables: [water, cola, lemonade] },
 };
 
-async function start(url: string, failFirst = false) {
+/** Stands in for the draft of the orders module: counts what was added, per table. */
+class FakeDraft implements OrderDraft {
+  readonly added: Array<{ tableId: string; item: DraftItem }> = [];
+  private readonly counts = signal<Record<string, number>>({});
+  add(tableId: string, item: DraftItem) {
+    this.added.push({ tableId, item });
+    const key = `${tableId}/${item.id}`;
+    this.counts.update((c) => ({ ...c, [key]: (c[key] ?? 0) + 1 }));
+  }
+  quantity(tableId: string, itemId: string) {
+    return this.counts()[`${tableId}/${itemId}`] ?? 0;
+  }
+}
+
+async function start(url: string, failFirst = false, draft: FakeDraft | null = new FakeDraft()) {
   TestBed.configureTestingModule({
     providers: [
       provideClientModules([catalog]),
       provideHttpClient(),
       provideHttpClientTesting(),
       provideLocationMocks(),
+      ...(draft === null ? [] : [{ provide: ORDER_DRAFT, useValue: draft }]),
     ],
   });
   const http = TestBed.inject(HttpTestingController);
@@ -98,7 +119,17 @@ async function start(url: string, failFirst = false) {
   };
 
   await go(url, failFirst);
-  return { http, harness, page, tiles, tap, go, respond, url: () => TestBed.inject(Router).url };
+  return {
+    http,
+    harness,
+    page,
+    tiles,
+    tap,
+    go,
+    respond,
+    draft: draft!,
+    url: () => TestBed.inject(Router).url,
+  };
 }
 
 describe('the waiter screens of the catalog', () => {
@@ -186,5 +217,39 @@ describe('the waiter screens of the catalog', () => {
     await respond();
 
     expect(tiles().map((t) => t.text)).toEqual(['Drinks', 'Food', 'Bar (No longer available)']);
+  });
+
+  it('add one piece to the draft per tap, show the count and give quick feedback', async () => {
+    const { page, tap, draft } = await start('/waiter/t/t1/c/c1/s/s1');
+    const water = () => page().querySelector<HTMLButtonElement>('.mcrs-catalog-item')!;
+    expect(water().querySelector('.mcrs-catalog-count')).toBeNull();
+
+    await tap('Water');
+    await tap('Water');
+
+    expect(draft.added).toEqual([
+      { tableId: 't1', item: { id: 'i2', name: 'Water', priceCents: 200 } },
+      { tableId: 't1', item: { id: 'i2', name: 'Water', priceCents: 200 } },
+    ]);
+    expect(water().querySelector('.mcrs-catalog-count')!.textContent!.trim()).toBe('2');
+    expect(water().querySelector('.mcrs-catalog-count')!.getAttribute('aria-label')).toBe(
+      '2 in the bill',
+    );
+    expect(water().classList).toContain('mcrs-catalog-bump');
+  });
+
+  it('never add unavailable items', async () => {
+    const { page, draft } = await start('/waiter/t/t1/c/c1/s/s1');
+
+    for (const button of page().querySelectorAll<HTMLButtonElement>('.mcrs-catalog-item'))
+      button.click();
+
+    expect(draft.added.map((a) => a.item.name)).toEqual(['Water']);
+  });
+
+  it('list the items without the orders module, but they cannot be tapped', async () => {
+    const { tiles } = await start('/waiter/t/t1/c/c1/s/s1', false, null);
+
+    expect(tiles().map((t) => t.tappable)).toEqual([false, false, false]);
   });
 });

@@ -1,6 +1,12 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import {
+  ORDER_DRAFT,
+  TranslatePipe,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
+import { DraftService } from './draft.service';
 
 /** The table selection's entry on the waiter home page (slot `area.menu.waiter`). */
 @Component({
@@ -27,7 +33,10 @@ import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/cor
 })
 export class OrdersMenuEntry {}
 
-/** The client part of the orders module (spec 13.3): for now the waiter's table selection. */
+/**
+ * The client part of the orders module (spec 13.3): the waiter's table selection and the draft bill
+ * of every table (`ORDER_DRAFT`, used by the catalog's item tiles).
+ */
 const orders: ClientModule = {
   id: 'orders',
   routes: [
@@ -39,6 +48,8 @@ const orders: ClientModule = {
   ],
   slots: [{ slot: 'area.menu.waiter', component: OrdersMenuEntry, order: 10 }],
   providers: [
+    DraftService,
+    { provide: ORDER_DRAFT, useExisting: DraftService },
     provideTranslations({
       'orders.tables': 'Tables',
       'orders.pickTable': 'Pick a table',

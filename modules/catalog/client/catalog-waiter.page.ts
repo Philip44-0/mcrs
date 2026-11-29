@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { TranslatePipe, TranslateService } from '@mcrs/core-client';
+import { ORDER_DRAFT, TranslatePipe, TranslateService } from '@mcrs/core-client';
 import type { CatalogCategory, Orderable } from '@mcrs/shared';
 import { CatalogApi } from './catalog-api';
 import { formatPrice } from './price';
@@ -14,6 +14,7 @@ interface WaiterTile {
   link: string | null;
   /** "3.50" for items. */
   price: string | null;
+  priceCents: number;
   available: boolean;
   /** Translation key of the reason shown on an unavailable tile. */
   note: string | null;
@@ -61,8 +62,17 @@ type Step = { name: string; link: string };
                 type="button"
                 class="mcrs-catalog-tile mcrs-catalog-item"
                 [class.mcrs-catalog-off]="!tile.available"
-                [disabled]="!tile.available"
+                [class.mcrs-catalog-bump]="bumped() === tile.id"
+                [disabled]="!tile.available || draft === null"
+                (click)="pick(tile)"
               >
+                @if (inDraft(tile.id); as count) {
+                  <span
+                    class="mcrs-catalog-count"
+                    [attr.aria-label]="'catalog.inDraft' | t: { count }"
+                    >{{ count }}</span
+                  >
+                }
                 <span class="mcrs-catalog-name">{{ tile.name }}</span>
                 <span class="mcrs-catalog-price">{{ tile.price }}</span>
                 @if (tile.note; as note) {
@@ -114,6 +124,7 @@ type Step = { name: string; link: string };
       gap: var(--mcrs-space-2);
     }
     .mcrs-catalog-tile {
+      position: relative;
       display: grid;
       align-content: center;
       justify-items: center;
@@ -132,6 +143,44 @@ type Step = { name: string; link: string };
       font-size: 1.125rem;
       font-weight: 600;
       overflow-wrap: anywhere;
+    }
+    .mcrs-catalog-item:not(:disabled):active {
+      background: var(--mcrs-color-bg);
+    }
+    .mcrs-catalog-bump {
+      animation: mcrs-catalog-bump 0.3s ease-out;
+    }
+    @keyframes mcrs-catalog-bump {
+      0% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 var(--mcrs-color-accent);
+      }
+      40% {
+        transform: scale(0.96);
+      }
+      100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0.5rem transparent;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .mcrs-catalog-bump {
+        animation: none;
+        outline: 2px solid var(--mcrs-color-accent);
+      }
+    }
+    .mcrs-catalog-count {
+      position: absolute;
+      top: var(--mcrs-space-1);
+      right: var(--mcrs-space-1);
+      min-width: 1.5rem;
+      padding: 0 var(--mcrs-space-1);
+      border-radius: 999px;
+      background: var(--mcrs-color-accent);
+      color: var(--mcrs-color-on-accent);
+      font-size: 0.875rem;
+      font-weight: 700;
+      line-height: 1.5rem;
     }
     .mcrs-catalog-price {
       color: var(--mcrs-color-muted);
@@ -170,6 +219,11 @@ type Step = { name: string; link: string };
 export class CatalogWaiterPage {
   private readonly api = inject(CatalogApi);
   private readonly translate = inject(TranslateService);
+  /** The draft bill (orders module); without it, items cannot be tapped. */
+  protected readonly draft = inject(ORDER_DRAFT, { optional: true });
+  /** The item tapped last, for a short visual feedback. */
+  protected readonly bumped = signal<string | null>(null);
+  private bumpTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly title = signal('');
   protected readonly path = signal<Step[]>([]);
@@ -246,6 +300,21 @@ export class CatalogWaiterPage {
     }
   }
 
+  /** Adds one of the item to the table's draft and lets the tile pulse. */
+  protected pick(tile: WaiterTile): void {
+    if (this.draft === null || !tile.available || tile.link !== null) return;
+    this.draft.add(this.tableId, { id: tile.id, name: tile.name, priceCents: tile.priceCents });
+    this.bumped.set(null); // restarts the animation when the same tile is tapped again quickly
+    queueMicrotask(() => this.bumped.set(tile.id));
+    clearTimeout(this.bumpTimer);
+    this.bumpTimer = setTimeout(() => this.bumped.set(null), 300);
+  }
+
+  /** How many of the item are in the table's draft (0 without the orders module). */
+  protected inDraft(itemId: string): number {
+    return this.draft?.quantity(this.tableId, itemId) ?? 0;
+  }
+
   private show(title: string, path: Step[], inheritedOff: string | null, tiles: WaiterTile[]) {
     this.title.set(title);
     this.path.set(path);
@@ -259,6 +328,7 @@ export class CatalogWaiterPage {
       name: category.name,
       link,
       price: null,
+      priceCents: 0,
       available: parentOn && category.active,
       note: null,
     };
@@ -276,6 +346,7 @@ export class CatalogWaiterPage {
       name: orderable.name,
       link: null,
       price: formatPrice(orderable.priceCents),
+      priceCents: orderable.priceCents,
       available: orderable.available,
       note,
     };
