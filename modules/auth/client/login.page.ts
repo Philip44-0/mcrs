@@ -104,6 +104,7 @@ export class LoginPage implements OnInit {
     } catch {
       // The server cannot say: show the login, which reports the problem when it is used.
     }
+    this.notice.set(this.auth.takeNotice());
     this.view.set(needed ? 'setup' : 'login');
   }
 

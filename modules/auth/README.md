@@ -103,6 +103,10 @@ Guessing passwords is slowed down per username and per address:
   `@mcrs/core-client`. Visitors go to `/login`, users without the role to their own area. The server
   checks every request anyway.
 - The top bar shows the display name and **Log out**.
+- When the session ends while the app is open (it expired, the user was deactivated or logged out
+  everywhere), the next request that gets 401 `auth.required` sends the user to `/login` with the
+  note "Your session has ended". This needs `withInterceptorsFromDi()` in the app, which
+  `apps/client` has.
 - The screens are one column, full width on a phone, with 44 px controls and inputs of at least
   16 px font (phones do not zoom in).
 
