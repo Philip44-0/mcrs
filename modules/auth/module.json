@@ -24,6 +24,30 @@
         "exclusiveMinimum": 0,
         "maximum": 720,
         "default": 12
+      },
+      "loginAttemptsPerUser": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 5
+      },
+      "loginAttemptsPerIp": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10000,
+        "default": 20
+      },
+      "loginWindowMinutes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1440,
+        "default": 15
+      },
+      "loginLockoutMinutes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1440,
+        "default": 15
       }
     },
     "additionalProperties": false

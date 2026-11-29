@@ -3,7 +3,7 @@
 The default auth module: users and their passwords, sessions, and the capability `auth@1` (see
 `packages/shared/src/auth.ts`). Required: MCRS does not start without a provider of `auth@1`.
 
-Rate limiting, CSRF protection and the user management API come in the next issues of milestone M03.
+CSRF protection and the user management API come in the next issues of milestone M03.
 
 ## Configuration
 
@@ -11,7 +11,15 @@ Rate limiting, CSRF protection and the user management API come in the next issu
 {
   "id": "auth",
   "path": "modules/auth",
-  "config": { "minPasswordLength": 8, "sessionHours": 12, "secureCookie": "auto" }
+  "config": {
+    "minPasswordLength": 8,
+    "sessionHours": 12,
+    "secureCookie": "auto",
+    "loginAttemptsPerUser": 5,
+    "loginAttemptsPerIp": 20,
+    "loginWindowMinutes": 15,
+    "loginLockoutMinutes": 15
+  }
 }
 ```
 
@@ -20,6 +28,8 @@ Rate limiting, CSRF protection and the user management API come in the next issu
 - `secureCookie`: `"auto"` (default: the cookie is `Secure` when the request came over HTTPS), `true` or
   `false`. Plain HTTP on a local network needs `"auto"` or `false`. Behind a reverse proxy that ends
   TLS, the server sees plain HTTP, so use `true` there.
+- `loginAttemptsPerUser`, `loginAttemptsPerIp`, `loginWindowMinutes`, `loginLockoutMinutes`: the login
+  limits (see below). Defaults 5, 20, 15 and 15.
 
 ## First-run setup
 
@@ -58,6 +68,23 @@ The cookie holds a JWT (HS256) with `sub` (user id), `roles`, `tv` (tokenVersion
 - Sliding: once half of the lifetime has passed, the next request gets a fresh cookie.
 - The signing key (256 random bits) is made on the first start in `dataDir/secrets/auth-session.key`.
   Back it up with the database. Deleting it logs everybody out. A damaged key file stops the startup.
+
+## Login limits
+
+Guessing passwords is slowed down per username and per address:
+
+- 5 failed logins for one username, or 20 from one address, within 15 minutes lock that username or
+  address for 15 minutes.
+- While locked, logins are answered with 429 `auth.tooManyAttempts`, with `details.retryAfterSeconds`
+  and the header `Retry-After`, without looking at the password (also a correct one).
+- Unknown usernames are counted and locked like known ones, so a lock does not reveal users.
+- Logins that are still being checked count as failures, so many guesses sent at the same moment
+  cannot get past the limit.
+- A successful login forgets the failures of its username, so an honest waiter who mistyped twice
+  starts again from zero.
+- The counts are kept in memory: a restart forgets them.
+- The address is the one of the connection. Behind a reverse proxy, every client has the proxy's
+  address, and the per-address limit counts them together; raise `loginAttemptsPerIp` there.
 
 ## Users
 

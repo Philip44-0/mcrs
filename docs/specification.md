@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.15 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.16 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -826,7 +826,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - Cookie flags: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` = lifetime, `Secure` according to config `secureCookie`: `"auto"` (secure when the request is HTTPS), `true`, or `false`. Plain HTTP on a local network needs `false` or `auto`. Behind a reverse proxy that ends TLS, `auto` sees plain HTTP; use `true` there.
   - `POST /api/auth/login` (`{ username, password }`, public) answers 200 `{ user, mustChangePassword }` and sets the cookie. A wrong password, an unknown user and an inactive user all get the same 401 `auth.invalidCredentials`. `POST /api/auth/logout` (public) removes the cookie (204); it does not touch `tokenVersion`. `GET /api/auth/me` (authenticated) answers `{ user, mustChangePassword }`.
 - **CSRF:** double-submit token. The server sets a readable cookie `mcrs_csrf`; every `POST/PUT/PATCH/DELETE` must send the same value in the header `X-CSRF-Token` (Angular's `withXsrfConfiguration` does this automatically). Origin is also checked.
-- **Rate limiting** on `/api/auth/login`: per IP and per username, default 5 failed attempts per user and 20 per IP in 15 minutes, then a lockout. The error message never reveals whether the username exists; unknown users still go through a dummy hash verification so timing does not leak it.
+- **Rate limiting** on `/api/auth/login`: per IP and per username, default 5 failed attempts per user and 20 per IP in 15 minutes, then a lockout of 15 minutes (config `loginAttemptsPerUser`, `loginAttemptsPerIp`, `loginWindowMinutes`, `loginLockoutMinutes`). While locked, every login for that username or from that address is answered with 429 `auth.tooManyAttempts` (`details.retryAfterSeconds`, header `Retry-After`) without checking the password, even a correct one. Unknown usernames are counted like known ones. Logins that are still being checked count as failures, so parallel guesses cannot get past the limit. A successful login forgets the failures of its username. The counts are kept in memory (lost on a restart). The IP is the address of the connection: behind a reverse proxy all clients share one address. The error message never reveals whether the username exists; unknown users still go through a dummy hash verification so timing does not leak it.
 - **Admin hardening:** default-deny routing (section 10), role check on the server for every admin route, destructive actions (purge, user deletion) require re-entering the password.
 
 ### 12.2 `settings`
@@ -1058,6 +1058,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.16    | Login rate limiting (12.1): lockout length, config keys, 429 `auth.tooManyAttempts`, parallel attempts, memory only.                                                                  |
 | 0.15    | Sessions (12.1): JWT details, validity rules, sliding refresh, `sessionHours`, key file, login/logout/me answers.                                                                     |
 | 0.14    | First-run setup (12.1): `GET /api/auth/setup-status`, `POST /api/auth/setup` with 409 `auth.setupDone` once a user exists.                                                            |
 | 0.13    | `auth` users and passwords (12.1): argon2id from `node:crypto`, username and role rules, open decision 6 decided; `storage-sqlite` migrations and several processes (12.3).           |
