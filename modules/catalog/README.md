@@ -16,8 +16,31 @@ dialogs module) for its "+" dialogs.
 - Every entry is a big tile; tapping a category or sub-category opens the next level, items show their
   price. Links above the title lead back up.
 - The last tile is always "+": it opens a dialog (a sheet on a phone) for a new entry, which is added at
-  the end of the list. Items need a name and a price; `3.50`, `3,5` and `3` all work.
-- Editing, deleting, deactivating and reordering come with the next issues of M05.
+  the end of the list.
+- Tapping an item opens the item form to edit it. Deleting, deactivating and reordering come with the
+  next issues of M05.
+
+## The item form
+
+Name and price are required; `3.50`, `3,5` and `3` all work, and the price is stored in cents. The same
+form creates and edits; it shows messages at the fields (translation keys) and sends only what changed.
+
+Other modules add fields through the slot `catalog.item.form.field`. A field injects the form's host:
+
+```ts
+@Component({/* ... */})
+class QuantityField {
+  private readonly host = inject(FORM_FIELD_HOST) as FormFieldHost<CatalogItem>;
+  constructor() {
+    this.host.onValidate(() => (this.valid() ? null : 'stock.quantityInvalid'));
+    this.host.onSave(async (item) => this.api.saveQuantity(item.id, this.quantity()));
+  }
+}
+// in the module: slots: [{ slot: 'catalog.item.form.field', component: QuantityField }]
+```
+
+`host.record()` is the item (null while it is new). The catalog saves the item, then calls every
+`onSave` with the saved item; each module keeps its own data.
 
 ## Data
 

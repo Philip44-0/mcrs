@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
 import type { CatalogCategory, CatalogItem } from '@mcrs/shared';
 import { CatalogApi } from './catalog-api';
-import { ItemDialog } from './item-dialog';
+import { ItemForm, type ItemFormData } from './item-form';
 import { NameDialog } from './name-dialog';
 import { formatPrice } from './price';
 
@@ -50,10 +50,10 @@ interface Tile {
                 <span class="mcrs-catalog-name">{{ tile.name }}</span>
               </a>
             } @else {
-              <div class="mcrs-catalog-tile">
+              <button type="button" class="mcrs-catalog-tile" (click)="edit(tile.id)">
                 <span class="mcrs-catalog-name">{{ tile.name }}</span>
                 <span class="mcrs-catalog-price">{{ tile.price }}</span>
-              </div>
+              </button>
             }
           }
           <button type="button" class="mcrs-catalog-tile mcrs-catalog-add" (click)="add()">
@@ -108,7 +108,7 @@ interface Tile {
       text-align: left;
       text-decoration: none;
     }
-    a.mcrs-catalog-tile:active,
+    .mcrs-catalog-tile:active,
     .mcrs-catalog-add:active {
       background: var(--mcrs-color-bg);
     }
@@ -201,12 +201,12 @@ export class CatalogAdminPage {
   async add(): Promise<void> {
     const title = this.translate.t(this.addKey());
     if (this.subCategoryId !== null) {
-      const input = await this.dialogs.open<{ name: string; priceCents: number }>(ItemDialog, {
+      const item = await this.dialogs.open<CatalogItem, ItemFormData>(ItemForm, {
         title,
         size: 'small',
+        data: { categoryId: this.subCategoryId },
       }).closed;
-      if (input === undefined) return;
-      const item = await this.api.createItem(this.subCategoryId, input.name, input.priceCents);
+      if (item === undefined) return;
       this.tiles.update((tiles) => [...(tiles ?? []), this.itemTile(item)]);
     } else {
       const input = await this.dialogs.open<{ name: string }>(NameDialog, { title, size: 'small' })
@@ -217,6 +217,22 @@ export class CatalogAdminPage {
     }
   }
 
+  /** Tapping an item opens the same form, filled in. */
+  async edit(itemId: string): Promise<void> {
+    if (this.subCategoryId === null) return;
+    const current = this.items.get(itemId);
+    if (current === undefined) return;
+    const item = await this.dialogs.open<CatalogItem, ItemFormData>(ItemForm, {
+      title: this.translate.t('catalog.editItem'),
+      size: 'small',
+      data: { categoryId: this.subCategoryId, item: current },
+    }).closed;
+    if (item === undefined) return;
+    this.tiles.update((tiles) =>
+      (tiles ?? []).map((tile) => (tile.id === item.id ? this.itemTile(item) : tile)),
+    );
+  }
+
   private categoryTile(category: CatalogCategory): Tile {
     const link =
       category.parentId === null
@@ -225,7 +241,11 @@ export class CatalogAdminPage {
     return { id: category.id, name: category.name, link, price: null };
   }
 
+  /** The items of the shown sub-category, for editing. */
+  private readonly items = new Map<string, CatalogItem>();
+
   private itemTile(item: CatalogItem): Tile {
+    this.items.set(item.id, item);
     return { id: item.id, name: item.name, link: null, price: formatPrice(item.priceCents) };
   }
 }

@@ -14,6 +14,7 @@ src/
   settings-sections.ts  SettingsSection contract, provideSettingsSection(), CURRENT_USER
   settings-store.ts DeviceSettings (browser) and GlobalSettings (server) for settings values
   dialog.ts         DIALOG_SERVICE, DIALOG_DATA, DIALOG_REF (dialog@1, implemented by the dialogs module)
+  form-fields.ts    FORM_FIELD_HOST and FormFields: fields that other modules add to a form's slot
   handshake.ts      HandshakeService: POST /api/_core/handshake on startup, CLIENT_API
   mismatch-screen.ts the screen when client and server modules differ (no module needed)
   start-page.ts     the page at / while no module provides one

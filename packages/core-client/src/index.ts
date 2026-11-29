@@ -20,3 +20,5 @@ export { TRANSLATIONS, TranslatePipe, TranslateService, provideTranslations } fr
 export type { TranslateParams, Translations } from './translate';
 export { DeviceSettings, GlobalSettings, deviceSettingsKey } from './settings-store';
 export { DIALOG_DATA, DIALOG_REF, DIALOG_SERVICE } from './dialog';
+export { FORM_FIELD_HOST, FormFields } from './form-fields';
+export type { FormFieldHost } from './form-fields';
