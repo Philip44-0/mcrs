@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.37 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.38 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -1016,6 +1016,9 @@ Flow:
 
 1. The waiter picks a table. The **draft** (lines not yet sent) lives on the client and survives a page refresh.
 2. Tapping an item adds one to the draft. The bill bar at the bottom of the screen is always reachable.
+   - The draft is a signal-based service of the orders module (`DraftService`): lines per table (`itemId`, `name`, `priceCents`, `qty`, `note`?), in the order they were first added; the same item again raises its `qty`. Every change is mirrored to local storage (`mcrs.orders.drafts`) and restored on load; damaged entries are dropped. Other tabs of the browser follow through the `storage` event. Nothing goes to the server before sending.
+   - Other modules reach it through the core-client contract `ORDER_DRAFT` (`add(tableId, { id, name, priceCents })`, `quantity(tableId, itemId)`). The catalog's item tiles inject it optionally: without the orders module the items are listed but cannot be tapped.
+   - A tap gives quick feedback: the tile pulses (an outline instead with reduced motion) and shows how many of the item are in the draft.
 3. In the bill view, `+` and `-` change draft lines. At 0 the line is removed. Each line can have a note.
 4. **Send:** `POST /api/orders/bills/:tableId/orders` with `{ id, lines }`.
    - Runs in one transaction: guards `orders.order.sending` (stock reserves quantities), insert, commit, then event `orders.order.sent`.
@@ -1168,6 +1171,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.38    | Draft bill (13.3): `DraftService` with local storage, `ORDER_DRAFT` in core-client, tap feedback on item tiles.                                                                                                                            |
 | 0.37    | Waiter screens (13.1): addresses below a table, `GET /categories/:id/orderables`, greyed and disabled unavailable entries.                                                                                                                 |
 | 0.36    | Table selection (13.2, 13.3): `GET /api/orders/tables`, `/waiter/tables` with open bills highlighted.                                                                                                                                      |
 | 0.35    | Environment variables (4.2): `MCRS_CONFIG`.                                                                                                                                                                                                |
