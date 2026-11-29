@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.18 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.19 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -748,17 +748,20 @@ export interface ClientModule {
     loadComponent: () => Promise<unknown>;
     data?: Record<string, unknown>;
   }>;
-  slots?: SlotContribution[];
+  slots?: SlotContribution[]; // { slot: 'shell.topbar.right', component, order? }
   providers?: Provider[];
-  styles?: string[];
+  styles?: string[]; // CSS text, added to the page once
 }
 ```
+
+- `provideClientModules(modules)` (from `@mcrs/core-client`) turns the list into the app's providers: the router with all routes, the slot contributions, the modules' providers, and their styles as `<style data-mcrs-module="<id>">` elements. A module id listed twice is refused.
+- Routes live in three areas: `public` at `/<path>`, `admin` at `/admin/<path>` and `waiter` at `/waiter/<path>`. Every route gets `data.module` (the module's id). Two modules with the same route are refused at startup. Unknown addresses go to `/`; while no module provides `/`, the core shows a start page there.
 
 `tools/gen-client-modules.mjs` reads `mcrs.config.json` and generates `modules.generated.ts`, which imports only the installed modules' client parts. Removed modules are not in the bundle at all.
 
 ### 11.2 Shell and slots
 
-The shell provides a top bar, a router outlet, the mismatch screen and the slot outlets. Slots are Angular injection tokens with multi providers.
+The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch screen and the slot outlets. Slots are Angular injection tokens with multi providers (`slotToken(name)`; the same name always gives the same token). `<mcrs-slot name="...">` shows the contributions of a slot sorted by `order` (default 100; equal numbers keep the module order) and nothing when no installed module contributes. The top bar is sticky, at least `--mcrs-tap-target` high and respects the safe-area insets.
 
 | Slot                                   | Typical contributors                                           |
 | -------------------------------------- | -------------------------------------------------------------- |
@@ -790,10 +793,12 @@ Bill → back returns to the previous history entry, which is the sub-category t
 The core defines design tokens as CSS custom properties, with light and dark palettes selected through `prefers-color-scheme`:
 
 ```
---mcrs-color-bg  --mcrs-color-surface  --mcrs-color-text  --mcrs-color-muted
---mcrs-color-accent  --mcrs-color-danger  --mcrs-radius  --mcrs-space-1…4
---mcrs-font-size-base  --mcrs-tap-target (min 44px)
+--mcrs-color-bg  --mcrs-color-surface  --mcrs-color-text  --mcrs-color-muted  --mcrs-color-border
+--mcrs-color-accent  --mcrs-color-on-accent  --mcrs-color-danger  --mcrs-radius  --mcrs-space-1…4
+--mcrs-font-size-base  --mcrs-font-family  --mcrs-tap-target (min 44px)
 ```
+
+They are defined in `packages/core-client/src/styles/tokens.css`, which the client build loads first. It also sets the page background, text and font, and gives buttons, inputs and selects at least `--mcrs-tap-target` height (buttons also width). `data-theme="light"` or `"dark"` on `<html>` overrides `prefers-color-scheme`.
 
 - The `theme` module adds a manual light/dark/system choice (`data-theme` attribute, stored per device).
 - A module can override tokens inside its own scope by wrapping its root element with `data-mcrs-module="<id>"` and its own CSS.
@@ -1064,6 +1069,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.19    | Client shell (11.1, 11.2, 11.4): `provideClientModules`, route areas and conflicts, start page, slot outlet and order, token file and new tokens.                                     |
 | 0.18    | User management and change-password (12.1): endpoints, `tokenVersion` rules, re-entered password, last active admin.                                                                  |
 | 0.17    | CSRF (12.1, 10, 10.2): enforced by the core for all modules, cookie details, `csrf.badToken` and `csrf.badOrigin`, handshake exception.                                               |
 | 0.16    | Login rate limiting (12.1): lockout length, config keys, 429 `auth.tooManyAttempts`, parallel attempts, memory only.                                                                  |

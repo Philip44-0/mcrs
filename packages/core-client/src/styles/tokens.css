@@ -1,0 +1,85 @@
+/*
+ * MCRS design tokens (spec 11.4): CSS custom properties that every module uses. Light by default,
+ * dark when the device prefers it. The theme module can force one with data-theme="light" or "dark"
+ * on <html>. A module can override tokens inside its own root element: [data-mcrs-module="<id>"].
+ */
+:root {
+  color-scheme: light dark;
+
+  --mcrs-color-bg: #f6f7f9;
+  --mcrs-color-surface: #ffffff;
+  --mcrs-color-text: #1b1f24;
+  --mcrs-color-muted: #5b6470;
+  --mcrs-color-border: #d8dde3;
+  --mcrs-color-accent: #1f6feb;
+  --mcrs-color-on-accent: #ffffff;
+  --mcrs-color-danger: #c62828;
+
+  --mcrs-radius: 8px;
+  --mcrs-space-1: 4px;
+  --mcrs-space-2: 8px;
+  --mcrs-space-3: 16px;
+  --mcrs-space-4: 24px;
+
+  --mcrs-font-size-base: 16px;
+  --mcrs-font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Minimum size of anything a finger has to hit. */
+  --mcrs-tap-target: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --mcrs-color-bg: #111418;
+    --mcrs-color-surface: #1b2027;
+    --mcrs-color-text: #e7eaee;
+    --mcrs-color-muted: #9aa4b1;
+    --mcrs-color-border: #2e3540;
+    --mcrs-color-accent: #4c8dff;
+    --mcrs-color-on-accent: #0b0d10;
+    --mcrs-color-danger: #ff6b6b;
+  }
+}
+
+:root[data-theme='dark'] {
+  --mcrs-color-bg: #111418;
+  --mcrs-color-surface: #1b2027;
+  --mcrs-color-text: #e7eaee;
+  --mcrs-color-muted: #9aa4b1;
+  --mcrs-color-border: #2e3540;
+  --mcrs-color-accent: #4c8dff;
+  --mcrs-color-on-accent: #0b0d10;
+  --mcrs-color-danger: #ff6b6b;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--mcrs-color-bg);
+  color: var(--mcrs-color-text);
+  font-family: var(--mcrs-font-family);
+  font-size: var(--mcrs-font-size-base);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Everything a finger has to hit is at least --mcrs-tap-target big. */
+button,
+[role='button'],
+a.mcrs-button,
+input,
+select,
+textarea {
+  min-height: var(--mcrs-tap-target);
+  font: inherit;
+}
+
+button,
+[role='button'] {
+  min-width: var(--mcrs-tap-target);
+}

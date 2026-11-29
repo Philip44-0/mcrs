@@ -1,12 +1,10 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Component } from '@angular/core';
+import { ShellComponent } from '@mcrs/core-client';
 
+/** The root of the app: the frame of core-client, with the page of the current route inside. */
 @Component({
-  imports: [RouterOutlet],
   selector: 'app-root',
-  styleUrl: './app.css',
-  templateUrl: './app.html',
+  imports: [ShellComponent],
+  template: '<mcrs-shell />',
 })
-export class App {
-  protected readonly title = signal('client');
-}
+export class App {}
