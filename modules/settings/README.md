@@ -3,8 +3,7 @@
 The settings module (spec 12.2): the cog in the top bar and the settings page at `/settings`, where
 other modules show their settings as sections. Required.
 
-For now it only has a client part. Global settings stored on the server (issue #33) and the module
-overview (issue #34) come next.
+The module overview (issue #34) comes next.
 
 ## Adding a section from another module
 
@@ -28,6 +27,39 @@ const theme: ClientModule = {
   ],
 };
 ```
+
+## Where settings are kept
+
+**Device settings** (`scope: 'device'`): in this browser, under `mcrs.settings.<moduleId>`, through
+`DeviceSettings` from `@mcrs/core-client`:
+
+```ts
+const device = inject(DeviceSettings);
+device.set('theme', { mode: 'dark' });
+device.get<{ mode: string }>('theme'); // null when nothing is saved or storage is not allowed
+```
+
+**Global settings** (`scope: 'global'`): on the server, admin only, checked against the module's
+`configSchema` in its module.json.
+
+| Request                       | Body         | Answer                                             |
+| ----------------------------- | ------------ | -------------------------------------------------- |
+| `GET /api/settings/:moduleId` |              | `{ moduleId, values, source }`                     |
+| `PUT /api/settings/:moduleId` | `{ values }` | the saved `{ moduleId, values, source: "stored" }` |
+
+- While nothing was saved, `GET` gives the module's config block from `mcrs.config.json`
+  (`source: "config"`).
+- `PUT` replaces all values: read them first and send them back changed. Defaults of the schema are
+  filled in; unknown fields and wrong values are refused with 400 `settings.invalid` and
+  `details.problems`.
+- 404 `settings.unknownModule` for a module that is not installed, `settings.notConfigurable` for one
+  without `configSchema`.
+- In the client: `GlobalSettings` from `@mcrs/core-client` (`get(moduleId)`, `save(moduleId, values)`).
+- On the server, other modules read them through the capability `settings@1`:
+  `ctx.capabilities.get<SettingsProvider>('settings@1').get('output')`. `ctx.config` stays what the
+  file says; a module that wants admins to change its settings while it runs reads `settings@1`.
+
+The values are stored in the collection `settings_values`, one record per module.
 
 ## The page
 

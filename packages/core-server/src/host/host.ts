@@ -7,6 +7,7 @@ import {
   type ModuleContext,
   type RouteSource,
   type ServerModule,
+  type InstalledModule,
 } from '../module-api';
 import { createLogger, type LogSink, type Logger } from '../common';
 import { loadServerModule } from './load-module';
@@ -257,6 +258,20 @@ export class ModuleHost {
     }
   }
 
+  /** Every installed module, frozen, as the modules see it (`ctx.modules`). Made once. */
+  private installed: readonly InstalledModule[] | undefined;
+
+  private installedModules(): readonly InstalledModule[] {
+    this.installed ??= deepFreeze(
+      this.registry.modules.map((module) => ({
+        id: module.id,
+        manifest: structuredClone(module.manifest),
+        config: structuredClone(module.config),
+      })),
+    );
+    return this.installed;
+  }
+
   private createContext(loaded: LoadedModule): ModuleContext {
     return Object.freeze({
       id: loaded.id,
@@ -267,8 +282,17 @@ export class ModuleHost {
       events: this.events.scoped(loaded.id),
       hooks: this.hooks.scoped(loaded.id),
       capabilities: this.capabilities.accessFor(loaded),
+      modules: this.installedModules(),
     });
   }
+}
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
 }
 
 function declaredCapabilities(loaded: LoadedModule): string[] {

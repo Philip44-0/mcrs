@@ -5,6 +5,7 @@ export type {
   CapabilityAccess,
   EventOutbox,
   HookOptions,
+  InstalledModule,
   ModuleContext,
   ModuleEvents,
   ModuleHooks,

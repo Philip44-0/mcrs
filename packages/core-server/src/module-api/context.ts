@@ -1,4 +1,10 @@
-import type { EmitArgs, FilterValueOf, GuardPayloadOf, PayloadOf } from '@mcrs/shared';
+import type {
+  EmitArgs,
+  FilterValueOf,
+  GuardPayloadOf,
+  ModuleManifest,
+  PayloadOf,
+} from '@mcrs/shared';
 import type { Request, Response } from 'express';
 import type { Logger } from '../common';
 
@@ -18,6 +24,20 @@ export interface ModuleContext {
   readonly events: ModuleEvents;
   readonly hooks: ModuleHooks;
   readonly capabilities: CapabilityAccess;
+  /**
+   * Every installed module (also those without a server part), in start order: its module.json and its
+   * validated config. Read-only. For modules that work with other modules' data, such as the settings
+   * module (configSchema) and its module overview.
+   */
+  readonly modules: readonly InstalledModule[];
+}
+
+/** An installed module as other modules see it. Everything is frozen. */
+export interface InstalledModule {
+  readonly id: string;
+  readonly manifest: Readonly<ModuleManifest>;
+  /** The module's config block from mcrs.config.json, validated, with defaults. */
+  readonly config: Readonly<Record<string, unknown>>;
 }
 
 /** What a module's server part looks like. `register` is required, `start` and `stop` are not. */

@@ -240,3 +240,49 @@ export function validateModuleConfig(
 
   return { value: found.errors.length === 0 ? value : null, ...found };
 }
+
+/**
+ * Checks values for a module against its configSchema, for settings that are changed while the server
+ * runs (spec 12.2): defaults are filled in, and unlike the config file, unknown fields are problems
+ * too. The given values are not changed.
+ */
+export function checkModuleValues(
+  manifest: ModuleManifest,
+  values: unknown,
+): { value: Record<string, unknown> | null; problems: string[] } {
+  if (manifest.configSchema === undefined)
+    return {
+      value: null,
+      problems: [`module "${manifest.id}" has no configSchema, so it has no settings`],
+    };
+  if (typeof values !== 'object' || values === null || Array.isArray(values))
+    return { value: null, problems: ['the values have to be an object'] };
+
+  const value = structuredClone(values) as Record<string, unknown>;
+  let check;
+  try {
+    check = lenient.compile(manifest.configSchema as SchemaObject);
+  } catch (error) {
+    return {
+      value: null,
+      problems: [
+        `the configSchema of "${manifest.id}" cannot be used: ${(error as Error).message}`,
+      ],
+    };
+  }
+  if (check(value)) return { value, problems: [] };
+
+  const problems = (check.errors ?? []).map((e) => {
+    const where = pointerToPath(e.instancePath);
+    if (e.keyword === 'additionalProperties') {
+      const key = (e.params as { additionalProperty: string }).additionalProperty;
+      return `${where ? `${where}.` : ''}${key}: unknown field`;
+    }
+    if (e.keyword === 'required') {
+      const key = (e.params as { missingProperty: string }).missingProperty;
+      return `${where ? `${where}.` : ''}${key}: is required`;
+    }
+    return `${where || '(values)'}: ${e.message ?? 'is not valid'}`;
+  });
+  return { value: null, problems };
+}

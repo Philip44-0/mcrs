@@ -18,3 +18,4 @@ export {
 export type { SettingsSection } from './settings-sections';
 export { TRANSLATIONS, TranslatePipe, TranslateService, provideTranslations } from './translate';
 export type { TranslateParams, Translations } from './translate';
+export { DeviceSettings, GlobalSettings, deviceSettingsKey } from './settings-store';

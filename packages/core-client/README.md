@@ -12,6 +12,7 @@ src/
   areas.ts          AREA_ACCESS guards for /admin and /waiter, and their home page
   translate.ts      TranslateService, provideTranslations(), the t pipe (spec 11.5)
   settings-sections.ts  SettingsSection contract, provideSettingsSection(), CURRENT_USER
+  settings-store.ts DeviceSettings (browser) and GlobalSettings (server) for settings values
   handshake.ts      HandshakeService: POST /api/_core/handshake on startup, CLIENT_API
   mismatch-screen.ts the screen when client and server modules differ (no module needed)
   start-page.ts     the page at / while no module provides one
