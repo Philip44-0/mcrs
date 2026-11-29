@@ -18,6 +18,7 @@
     "test:ci": "ng test --no-watch"
   },
   "dependencies": {
+    "@angular/cdk": "^22.3.0",
     "@angular/common": "^22.2.0",
     "@angular/compiler": "^22.2.0",
     "@angular/core": "^22.2.0",

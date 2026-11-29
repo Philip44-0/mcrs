@@ -13,6 +13,7 @@ src/
   translate.ts      TranslateService, provideTranslations(), the t pipe (spec 11.5)
   settings-sections.ts  SettingsSection contract, provideSettingsSection(), CURRENT_USER
   settings-store.ts DeviceSettings (browser) and GlobalSettings (server) for settings values
+  dialog.ts         DIALOG_SERVICE, DIALOG_DATA, DIALOG_REF (dialog@1, implemented by the dialogs module)
   handshake.ts      HandshakeService: POST /api/_core/handshake on startup, CLIENT_API
   mismatch-screen.ts the screen when client and server modules differ (no module needed)
   start-page.ts     the page at / while no module provides one

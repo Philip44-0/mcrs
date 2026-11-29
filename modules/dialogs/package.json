@@ -1,0 +1,9 @@
+{
+  "name": "@mcrs/module-dialogs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "@angular/cdk": "^22.2.0"
+  }
+}
