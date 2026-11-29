@@ -20,7 +20,7 @@ export class Reject extends Error {
    * Modules are loaded from outside the server bundle and can carry their own copy of this package,
    * so `instanceof Reject` must not depend on which copy of the class created the error.
    */
-  static [Symbol.hasInstance](value: unknown): boolean {
+  static override [Symbol.hasInstance](value: unknown): boolean {
     return (
       typeof value === 'object' &&
       value !== null &&
