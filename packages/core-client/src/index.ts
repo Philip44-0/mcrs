@@ -9,3 +9,12 @@ export { SHELL_TOPBAR_LEFT, SHELL_TOPBAR_RIGHT, SlotOutlet, slotToken } from './
 export type { SlotContribution, SlotEntry } from './slots';
 export { AREA_ACCESS, AreaHome, areaGuard } from './areas';
 export type { AreaAccess, GuardedArea } from './areas';
+export {
+  CURRENT_USER,
+  SETTINGS_SECTIONS,
+  canSeeSection,
+  provideSettingsSection,
+} from './settings-sections';
+export type { SettingsSection } from './settings-sections';
+export { TRANSLATIONS, TranslatePipe, TranslateService, provideTranslations } from './translate';
+export type { TranslateParams, Translations } from './translate';

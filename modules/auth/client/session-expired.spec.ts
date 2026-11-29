@@ -38,15 +38,22 @@ async function start() {
   expect(router.url).toBe('/admin');
 
   /** A request of some module that the server answers with an error. */
-  async function failing(code: string, status: number) {
+  async function failing(code: string, status: number, toLogin = false) {
     const request = firstValueFrom(TestBed.inject(HttpClient).get('/api/catalog/items'));
     const answer = refused(code, status);
     backend.expectOne('/api/catalog/items').flush(answer.body, answer.options);
     await request.catch(() => undefined);
-    // The login page may ask whether setup is needed; answer it whenever it does.
-    for (let round = 0; round < 5; round++) {
-      await new Promise((resolve) => setTimeout(resolve));
-      for (const open of backend.match('/api/auth/setup-status')) open.flush({ needed: false });
+    // When the app goes to /login, the login page asks whether setup is needed: wait for that
+    // request (it can take a while when the test machine is busy) and answer it.
+    if (toLogin) {
+      for (let waited = 0; waited < 2000; waited += 10) {
+        const asked = backend.match('/api/auth/setup-status');
+        if (asked.length > 0) {
+          for (const open of asked) open.flush({ needed: false });
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
     }
     await harness.fixture.whenStable();
   }
@@ -57,7 +64,7 @@ describe('a session that ended while the app is open', () => {
   it('sends the user to /login with a note when the server says auth.required', async () => {
     const app = await start();
 
-    await app.failing('auth.required', 401);
+    await app.failing('auth.required', 401, true);
 
     expect(app.auth.session()).toBeNull();
     expect(app.router.url).toBe('/login');

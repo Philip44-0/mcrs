@@ -1,5 +1,7 @@
 import { HTTP_INTERCEPTORS } from '@angular/common/http';
-import { AREA_ACCESS, type ClientModule } from '@mcrs/core-client';
+import { inject } from '@angular/core';
+import { AREA_ACCESS, CURRENT_USER, type ClientModule } from '@mcrs/core-client';
+import { AuthService } from './auth.service';
 import { areaAccess, requireSession, startRedirect } from './guards';
 import { SessionExpiredInterceptor } from './session-expired.interceptor';
 import { UserMenu } from './user-menu';
@@ -32,6 +34,15 @@ const auth: ClientModule = {
   ],
   slots: [{ slot: 'shell.topbar.right', component: UserMenu, order: 90 }],
   providers: [
+    // Who is logged in, for modules that show things by role (settings) without knowing auth.
+    {
+      provide: CURRENT_USER,
+      useFactory: () => {
+        const auth = inject(AuthService);
+        void auth.ensureLoaded();
+        return auth.user;
+      },
+    },
     // A session that ends while the app is open sends the user back to /login.
     { provide: HTTP_INTERCEPTORS, useClass: SessionExpiredInterceptor, multi: true },
     {

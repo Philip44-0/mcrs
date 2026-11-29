@@ -39,7 +39,8 @@ mcrs/
   packages/
     shared/      Contracts and types shared by client and server
     core-client/ Angular shell, slot system, client module registration and design tokens
-  modules/       Modules: storage-sqlite (database), auth (users, sessions, login screen)
+  modules/       Modules: storage-sqlite (database), auth (users, sessions, login screen),
+                 settings (cog and settings page)
   tools/         gen-client-modules.mjs: the client's module list from mcrs.config.json
   docs/          Specification and guides
 ```
