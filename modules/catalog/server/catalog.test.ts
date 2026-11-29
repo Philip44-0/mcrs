@@ -28,12 +28,13 @@ describe('categories', () => {
       parentId: null,
       active: true,
       sortOrder: 0,
+      rev: 1,
     });
     expect(top.body.categories[1].sortOrder).toBe(1);
 
     const children = await call('GET', `/categories?parentId=${drinks.id}`, 'waiter');
     expect(children.body.categories).toEqual([
-      { id: soft.id, name: 'Soft drinks', parentId: drinks.id, active: true, sortOrder: 0 },
+      { id: soft.id, name: 'Soft drinks', parentId: drinks.id, active: true, sortOrder: 0, rev: 1 },
     ]);
     expect((await call('GET', `/categories/${food.id}`, 'waiter')).body.category.name).toBe('Food');
   });
@@ -92,6 +93,7 @@ describe('items', () => {
         priceCents: 350,
         active: true,
         sortOrder: 0,
+        rev: 1,
       },
       {
         id: water.id,
@@ -100,6 +102,7 @@ describe('items', () => {
         priceCents: 200,
         active: true,
         sortOrder: 1,
+        rev: 1,
       },
     ]);
     expect((await call('GET', `/items/${cola.id}`, 'waiter')).body.item.name).toBe('Cola');
@@ -325,5 +328,90 @@ describe('the catalog@1 contract', () => {
       `catalog.item.updated ${beer.id}`,
       `catalog.item.removed ${beer.id}`,
     ]);
+  });
+});
+
+describe('editing at the same time', () => {
+  it('reports a change that happened meanwhile, when ifRev is given', async () => {
+    const { call, cola, soft } = await menu();
+    const seen = (await call('GET', `/items/${cola.id}`, 'admin')).body.item;
+    expect(seen.rev).toBe(1);
+
+    await call('PATCH', `/items/${cola.id}`, 'admin', { priceCents: 380, ifRev: 1 });
+    const late = await call('PATCH', `/items/${cola.id}`, 'admin', { name: 'Coke', ifRev: 1 });
+
+    expect(late.status).toBe(409);
+    expect(late.body.error.code).toBe('catalog.conflict');
+    expect(late.body.error.details).toMatchObject({ expected: 1, actual: 2 });
+    expect((await call('GET', `/items/${cola.id}`, 'admin')).body.item).toMatchObject({
+      name: 'Cola',
+      priceCents: 380,
+      rev: 2,
+    });
+
+    const category = await call('PATCH', `/categories/${soft.id}`, 'admin', {
+      name: 'X',
+      ifRev: 7,
+    });
+    expect(category.body.error.code).toBe('catalog.conflict');
+    expect((await call('PATCH', `/categories/${soft.id}`, 'admin', { ifRev: 'one' })).status).toBe(
+      400,
+    );
+  });
+});
+
+describe('deleting with contents', () => {
+  it('tells what a category contains', async () => {
+    const { call, drinks, soft, admin } = await menu();
+    await admin.category('Beer', drinks.id);
+
+    expect((await call('GET', `/categories/${drinks.id}/contents`, 'admin')).body).toEqual({
+      subCategories: 2,
+      items: 2,
+    });
+    expect((await call('GET', `/categories/${soft.id}/contents`, 'admin')).body).toEqual({
+      subCategories: 0,
+      items: 2,
+    });
+    expect((await call('GET', `/categories/${soft.id}/contents`, 'waiter')).status).toBe(403);
+  });
+
+  it('refuses a non-empty category without withContents, and says what is inside', async () => {
+    const { call, drinks } = await menu();
+
+    const refused = await call('DELETE', `/categories/${drinks.id}`, 'admin');
+
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatchObject({
+      code: 'catalog.notEmpty',
+      details: { subCategories: 1, items: 2 },
+    });
+  });
+
+  it('deletes a category with everything in it, softly, and tells about every item', async () => {
+    const { call, drinks, food, soft, cola, water, storage, events } = await menu();
+    const removed: string[] = [];
+    events
+      .scoped('live')
+      .on(
+        'catalog.item.removed',
+        (payload) => void removed.push((payload as { itemId: string }).itemId),
+      );
+
+    const answer = await call('DELETE', `/categories/${drinks.id}?withContents=true`, 'admin');
+
+    expect(answer.status).toBe(204);
+    expect(
+      (await call('GET', '/categories', 'admin')).body.categories.map((c: { id: string }) => c.id),
+    ).toEqual([food.id]);
+    expect((await call('GET', `/items/${cola.id}`, 'admin')).status).toBe(404);
+    // Soft: still in storage, only marked as removed.
+    const kept = await storage.collection('catalog_items').get(water.id, { includeDeleted: true });
+    expect(kept?.deletedAt).not.toBeNull();
+    expect(
+      await storage.collection('catalog_categories').get(soft.id, { includeDeleted: true }),
+    ).not.toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(removed.sort()).toEqual([cola.id, water.id].sort());
   });
 });

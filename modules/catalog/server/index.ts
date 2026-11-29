@@ -67,11 +67,19 @@ const catalog: ServerModule = {
         void response.json({ category: await store.updateCategory(id(request), body(request)) }),
     });
     routes.add({
+      method: 'GET',
+      path: '/categories/:id/contents',
+      access: admin,
+      handler: async (request, response) => void response.json(await store.contents(id(request))),
+    });
+    // ?withContents=true removes the sub-categories and items too; without it a non-empty category
+    // is refused (409 catalog.notEmpty with its contents).
+    routes.add({
       method: 'DELETE',
       path: '/categories/:id',
       access: admin,
       handler: async (request, response) => {
-        await store.removeCategory(id(request));
+        await store.removeCategory(id(request), request.query.withContents === 'true');
         response.status(204).end();
       },
     });

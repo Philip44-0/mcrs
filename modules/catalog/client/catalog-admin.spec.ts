@@ -13,6 +13,7 @@ const drinks: CatalogCategory = {
   parentId: null,
   active: true,
   sortOrder: 0,
+  rev: 1,
 };
 const food: CatalogCategory = {
   id: 'c2',
@@ -20,6 +21,7 @@ const food: CatalogCategory = {
   parentId: null,
   active: true,
   sortOrder: 1,
+  rev: 1,
 };
 const soft: CatalogCategory = {
   id: 's1',
@@ -27,6 +29,7 @@ const soft: CatalogCategory = {
   parentId: 'c1',
   active: true,
   sortOrder: 0,
+  rev: 1,
 };
 const cola: CatalogItem = {
   id: 'i1',
@@ -35,6 +38,7 @@ const cola: CatalogItem = {
   priceCents: 350,
   active: true,
   sortOrder: 0,
+  rev: 1,
 };
 
 /** A dialog service that records what is opened and answers with `next`. */
@@ -46,8 +50,11 @@ class FakeDialogs implements DialogService {
     const result = this.next as R;
     return { closed: Promise.resolve(result), close() {} };
   }
-  confirm() {
-    return Promise.resolve(true);
+  confirmed: Array<{ title: string; message?: string; danger?: boolean }> = [];
+  confirmAnswer = true;
+  confirm(options: { title: string; message?: string; danger?: boolean }) {
+    this.confirmed.push(options);
+    return Promise.resolve(this.confirmAnswer);
   }
   close() {}
 }
@@ -267,7 +274,7 @@ describe('catalog admin: the tree of choices', () => {
     toggle().click();
     const off = app.http.expectOne('/api/catalog/items/i1');
     expect(off.request.method).toBe('PATCH');
-    expect(off.request.body).toEqual({ active: false });
+    expect(off.request.body).toEqual({ active: false, ifRev: 1 });
     off.flush({ item: { ...cola, active: false } });
     await app.respond({});
     expect(toggle().getAttribute('aria-checked')).toBe('false');
@@ -277,7 +284,7 @@ describe('catalog admin: the tree of choices', () => {
 
     toggle().click();
     const on = app.http.expectOne('/api/catalog/items/i1');
-    expect(on.request.body).toEqual({ active: true });
+    expect(on.request.body).toEqual({ active: true, ifRev: 1 });
     on.flush({ item: cola });
     await app.respond({});
     expect(page.querySelector('.mcrs-catalog-entry')!.classList).not.toContain(
@@ -293,7 +300,7 @@ describe('catalog admin: the tree of choices', () => {
 
     page.querySelector<HTMLButtonElement>('.mcrs-catalog-entry [role="switch"]')!.click();
     const request = app.http.expectOne('/api/catalog/categories/c1');
-    expect(request.request.body).toEqual({ active: false });
+    expect(request.request.body).toEqual({ active: false, ifRev: 1 });
     request.flush({ category: { ...drinks, active: false } });
     await app.respond({});
 
@@ -318,5 +325,137 @@ describe('catalog admin: the tree of choices', () => {
     expect(page.querySelector('.mcrs-catalog-inherited')?.textContent).toContain(
       'Drinks is switched off',
     );
+  });
+
+  it('has Edit and Delete on every entry', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog', {
+      'GET /api/catalog/categories': { categories: [drinks, food] },
+    });
+
+    for (const entry of page.querySelectorAll('.mcrs-catalog-entry')) {
+      const labels = [...entry.querySelectorAll('.mcrs-catalog-actions button')].map((b) =>
+        b.getAttribute('aria-label'),
+      );
+      expect(labels).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^Edit: /),
+          expect.stringMatching(/^Delete: /),
+        ]),
+      );
+    }
+  });
+
+  it('Edit on a category opens the name dialog, filled in, and saves with ifRev', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog', {
+      'GET /api/catalog/categories': { categories: [drinks] },
+    });
+    app.dialogs.next = { name: 'Beverages' };
+
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-edit')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const request = app.http.expectOne('/api/catalog/categories/c1');
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ name: 'Beverages', ifRev: 1 });
+    request.flush({ category: { ...drinks, name: 'Beverages', rev: 2 } });
+    await app.respond({});
+
+    expect(app.dialogs.opened[0]?.options).toMatchObject({
+      title: 'Rename',
+      data: { name: 'Drinks' },
+    });
+    expect(app.tiles(page)).toEqual(['Beverages', '+ New category']);
+  });
+
+  it('Edit on an item opens the item form', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1', {
+      'GET /api/catalog/categories/c1': { category: drinks },
+      'GET /api/catalog/categories/s1': { category: soft },
+      'GET /api/catalog/categories/s1/items': { items: [cola] },
+    });
+    app.dialogs.next = undefined;
+
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-edit')!.click();
+    await app.respond({});
+
+    expect(app.dialogs.opened[0]?.options).toMatchObject({
+      title: 'Edit item',
+      data: { item: cola },
+    });
+  });
+
+  it('Delete asks first, and removes the item only after a yes', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1', {
+      'GET /api/catalog/categories/c1': { category: drinks },
+      'GET /api/catalog/categories/s1': { category: soft },
+      'GET /api/catalog/categories/s1/items': { items: [cola] },
+    });
+
+    app.dialogs.confirmAnswer = false;
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-delete')!.click();
+    await app.respond({});
+    expect(app.dialogs.confirmed[0]).toMatchObject({ title: 'Delete "Cola"?', danger: true });
+    app.http.expectNone('/api/catalog/items/i1');
+
+    app.dialogs.confirmAnswer = true;
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-delete')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const request = app.http.expectOne('/api/catalog/items/i1');
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await app.respond({});
+
+    expect(app.tiles(page)).toEqual(['+ New item']);
+  });
+
+  it('Delete on a category warns about its contents and deletes them with it', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog', {
+      'GET /api/catalog/categories': { categories: [drinks, food] },
+    });
+
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-delete')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    app.http.expectOne('/api/catalog/categories/c1/contents').flush({ subCategories: 2, items: 7 });
+    await new Promise((resolve) => setTimeout(resolve));
+    const request = app.http.expectOne('/api/catalog/categories/c1?withContents=true');
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await app.respond({});
+
+    expect(app.dialogs.confirmed[0]).toMatchObject({
+      title: 'Delete "Drinks"?',
+      message: 'It contains 2 sub-categories and 7 items. They are deleted with it.',
+      danger: true,
+    });
+    expect(app.tiles(page)).toEqual(['Food', '+ New category']);
+  });
+
+  it('says when somebody else changed an entry meanwhile, and reloads the list', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog', {
+      'GET /api/catalog/categories': { categories: [drinks] },
+    });
+    app.dialogs.next = { name: 'Beverages' };
+
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-edit')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    app.http
+      .expectOne('/api/catalog/categories/c1')
+      .flush(
+        { error: { code: 'catalog.conflict', message: 'x' } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await app.respond({
+      'GET /api/catalog/categories': { categories: [{ ...drinks, name: 'Drinks & more', rev: 2 }] },
+    });
+
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain(
+      'Somebody else changed this meanwhile. The list was reloaded.',
+    );
+    expect(app.tiles(page)).toEqual(['Drinks & more', '+ New category']);
   });
 });

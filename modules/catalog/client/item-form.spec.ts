@@ -22,6 +22,7 @@ const cola: CatalogItem = {
   priceCents: 350,
   active: true,
   sortOrder: 0,
+  rev: 1,
 };
 
 /** A field another module adds (like stock's quantity): it validates and saves through the host. */
@@ -158,7 +159,7 @@ describe('the item form', () => {
     await form.submit();
     const request = form.http.expectOne('/api/catalog/items/i1');
     expect(request.request.method).toBe('PATCH');
-    expect(request.request.body).toEqual({ priceCents: 380 });
+    expect(request.request.body).toEqual({ priceCents: 380, ifRev: 1 });
     request.flush({ item: { ...cola, priceCents: 380 } });
     await form.settle();
 
@@ -195,5 +196,21 @@ describe('the item form', () => {
 
     expect(stockSaves).toEqual(['i9']); // with the id of the new item
     expect(form.closed).toHaveLength(1);
+  });
+
+  it('says when somebody else changed the item meanwhile', async () => {
+    const form = render({ categoryId: 's1', item: cola });
+    form.type('price', '4');
+
+    await form.submit();
+    form.http
+      .expectOne('/api/catalog/items/i1')
+      .flush({ error: { code: 'catalog.conflict' } }, { status: 409, statusText: 'Conflict' });
+    await form.settle();
+
+    expect(form.errors()).toContain(
+      'Somebody else changed this meanwhile. Close the form and open it again.',
+    );
+    expect(form.closed).toEqual([]);
   });
 });

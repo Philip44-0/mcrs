@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { CatalogCategory, CatalogItem } from '@mcrs/shared';
+import type { CatalogCategory, CatalogItem, CategoryContents } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 
 /** The catalog API of the server part (`/api/catalog`). */
@@ -47,7 +47,9 @@ export class CatalogApi {
 
   async updateItem(
     id: string,
-    changes: Partial<Pick<CatalogItem, 'name' | 'priceCents' | 'active' | 'categoryId'>>,
+    changes: Partial<Pick<CatalogItem, 'name' | 'priceCents' | 'active' | 'categoryId'>> & {
+      ifRev?: number;
+    },
   ): Promise<CatalogItem> {
     const answer = await firstValueFrom(
       this.http.patch<{ item: CatalogItem }>(`/api/catalog/items/${id}`, changes),
@@ -57,11 +59,30 @@ export class CatalogApi {
 
   async updateCategory(
     id: string,
-    changes: Partial<Pick<CatalogCategory, 'name' | 'active'>>,
+    changes: Partial<Pick<CatalogCategory, 'name' | 'active'>> & { ifRev?: number },
   ): Promise<CatalogCategory> {
     const answer = await firstValueFrom(
       this.http.patch<{ category: CatalogCategory }>(`/api/catalog/categories/${id}`, changes),
     );
     return answer.category;
+  }
+
+  async contents(id: string): Promise<CategoryContents> {
+    return firstValueFrom(
+      this.http.get<CategoryContents>(`/api/catalog/categories/${id}/contents`),
+    );
+  }
+
+  /** Soft-deletes a category; with `withContents` its sub-categories and items too. */
+  async removeCategory(id: string, withContents: boolean): Promise<void> {
+    await firstValueFrom(
+      this.http.delete(`/api/catalog/categories/${id}`, {
+        params: withContents ? { withContents: 'true' } : {},
+      }),
+    );
+  }
+
+  async removeItem(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/catalog/items/${id}`));
   }
 }
