@@ -261,6 +261,26 @@ describe('ModuleHost context', () => {
     expect(lines).toContainEqual(['[a]', 'hello', 42]);
   });
 
+  it('lists every installed module, read-only, also those without a server part', async () => {
+    let seen: ModuleContext | undefined;
+    const h = host(
+      [mod('a', { config: { retries: 3 }, optional: ['x@1'] }), mod('ui', { parts: ['client'] })],
+      { a: { register: (context) => void (seen = context) } },
+    );
+
+    await h.start();
+
+    expect(seen?.modules.map((module) => module.id)).toEqual(['a', 'ui']);
+    expect(seen?.modules[0]).toMatchObject({
+      id: 'a',
+      manifest: { id: 'a', version: '1.0.0', parts: ['server'], optional: ['x@1'] },
+      config: { retries: 3 },
+    });
+    expect(Object.isFrozen(seen?.modules)).toBe(true);
+    expect(Object.isFrozen(seen?.modules[0]?.config)).toBe(true);
+    expect(Object.isFrozen(seen?.modules[0]?.manifest.parts)).toBe(true);
+  });
+
   it('says that routes need a route registry', async () => {
     const h = host([mod('a')], {
       a: {

@@ -2,6 +2,7 @@ export type * from './auth';
 export type * from './events';
 export type * from './handshake';
 export type * from './manifest';
+export type * from './settings';
 export * from './api-error';
 export * from './fingerprint';
 export * from './reject';

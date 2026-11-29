@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.24 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.25 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -273,6 +273,7 @@ export interface ModuleContext {
   readonly routes: ModuleRoutes; // routes.add({ method, path, access, handler })
   readonly events: ModuleEvents; // listen, emit, outbox
   readonly hooks: ModuleHooks; // guard, filter, runGuards, applyFilters
+  readonly modules: readonly InstalledModule[]; // every installed module: { id, manifest, config }, frozen
   readonly capabilities: {
     provide<T>(name: string, implementation: T): void; // only inside register(), only what "provides" declares
     get<T>(name: string): T; // listed in "requires"; throws when there are several providers
@@ -885,8 +886,13 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 - Who sees a section (`canSeeSection`): `global` sections only users with the role `admin`; if `roles` is not empty, only users with one of them. The user comes from the token `CURRENT_USER` of `@mcrs/core-client`, which the auth module provides; without it nobody counts as logged in.
 - The page lists the visible sections by `order` (default 100, then registration order) as accordions (`<details>`), all closed at first. A section's component is only created when it is opened; several can be open at once.
 
-- `device` settings (theme, language) are stored on the phone/browser, so every waiter has their own.
-- `global` settings (printer setup, stock rules, module config) are stored on the server through `storage`, admin only, validated against the module's `configSchema`.
+- `device` settings (theme, language) are stored on the phone/browser, so every waiter has their own: under the key `mcrs.settings.<moduleId>` (JSON), through `DeviceSettings` of `@mcrs/core-client`. When the browser does not allow storage, reading gives `null` and saving does nothing.
+- `global` settings (printer setup, stock rules, module config) are stored on the server through `storage`, admin only, validated against the module's `configSchema`:
+  - `GET /api/settings/:moduleId` (role `admin`) answers `{ moduleId, values, source }`: what an admin saved (`source: "stored"`), or while nothing was saved the module's config block from `mcrs.config.json` with defaults (`source: "config"`).
+  - `PUT /api/settings/:moduleId` (role `admin`) with `{ values }` replaces all values of the module. They are checked against its `configSchema` (defaults filled in; unlike in the config file, unknown fields are refused): 400 `settings.invalid` with `details.problems`. Stored in the collection `settings_values` (one record per module).
+  - An unknown module gets 404 `settings.unknownModule`, a module without `configSchema` 404 `settings.notConfigurable`.
+  - The settings module provides `settings@1`: `get(moduleId)` gives other server modules the same values (null for a module without `configSchema`). `ctx.config` stays the config block from the file; a module that lets admins change its settings while it runs reads them through `settings@1`.
+  - In the client, `GlobalSettings` of `@mcrs/core-client` reads and saves them.
 - Built-in admin section **Modules**: read-only list of installed modules (id, version, parts, provides, requires), `fingerprint` and `clientFingerprint` with a copy button. Modules cannot be switched here (section 1, principle 5).
 
 ### 12.3 `storage-sqlite`
@@ -1104,6 +1110,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.25    | Device and global settings (12.2): storage key, `GET`/`PUT /api/settings/:moduleId`, validation and errors, `settings@1`; `ctx.modules` in the module context (6.2).                                                                       |
 | 0.24    | Settings module (12.2): `/settings`, section contract in core-client, visibility rules, lazy accordions, `CURRENT_USER`; first `TranslateService` with `provideTranslations` and the `t` pipe (11.5); `settings@1` is the server side (7). |
 | 0.23    | A session that ends while the app is open returns to `/login` (12.1); modules can contribute HTTP interceptors (11.1).                                                                                                                     |
 | 0.22    | Login screen and areas (11.1, 11.3, 12.1): area home pages and fallbacks, `AREA_ACCESS` guards, route `canActivate`, setup on `/login`, `/` redirect, password change, logout in the top bar.                                              |
