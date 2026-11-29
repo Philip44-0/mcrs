@@ -2,9 +2,10 @@ import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslatePipe } from '@mcrs/core-client';
+import { DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
 import { BillStore, formatCents } from './bill.store';
-import { DraftService, type DraftLine } from './draft.service';
+import { DraftService, lineKey, type DraftLine } from './draft.service';
+import { NoteDialog, type NoteDialogData, type NoteDialogResult } from './note-dialog';
 
 /**
  * `/waiter/t/:tableId/bill` (spec 11.3, 13.3): the new lines of the table (the draft) with `-` and
@@ -25,10 +26,21 @@ import { DraftService, type DraftLine } from './draft.service';
           <p class="mcrs-orders-empty">{{ 'orders.nothingNew' | t }}</p>
         } @else {
           <ul class="mcrs-orders-lines">
-            @for (line of lines(); track line.itemId) {
+            @for (line of lines(); track key(line)) {
               <li class="mcrs-orders-line mcrs-orders-draft-line">
                 <span class="mcrs-orders-line-name">{{ line.name }}</span>
                 <span class="mcrs-orders-line-unit">{{ price(line.priceCents) }}</span>
+                @if (line.note) {
+                  <span class="mcrs-orders-line-note">{{ line.note }}</span>
+                }
+                <button
+                  type="button"
+                  class="mcrs-orders-note"
+                  [attr.aria-label]="'orders.noteFor' | t: { name: line.name }"
+                  (click)="editNote(line)"
+                >
+                  ✎ {{ (line.note ? 'orders.editNote' : 'orders.addNote') | t }}
+                </button>
                 <span class="mcrs-orders-stepper">
                   <button
                     type="button"
@@ -130,6 +142,19 @@ import { DraftService, type DraftLine } from './draft.service';
     .mcrs-orders-draft-line .mcrs-orders-line-name {
       grid-column: 1;
     }
+    .mcrs-orders-note {
+      grid-column: 1;
+      justify-self: start;
+      min-height: var(--mcrs-tap-target);
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--mcrs-color-accent);
+      font: inherit;
+    }
+    .mcrs-orders-draft-line .mcrs-orders-line-note {
+      font-style: italic;
+    }
     .mcrs-orders-stepper {
       grid-column: 2;
       grid-row: 1 / span 2;
@@ -194,6 +219,8 @@ export class BillPage {
   private readonly store = inject(BillStore);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
+  private readonly dialogs = inject(DIALOG_SERVICE);
+  private readonly translate = inject(TranslateService);
   /** Whether this page was reached from another page of the app (then back stays in the app). */
   private readonly cameFromApp = this.router.lastSuccessfulNavigation() !== null;
   /** The table of the address. */
@@ -227,8 +254,23 @@ export class BillPage {
     return formatCents(cents);
   }
 
+  protected key(line: DraftLine): string {
+    return lineKey(line);
+  }
+
   protected change(line: DraftLine, delta: number): void {
-    this.draft.change(this.id(), line.itemId, delta);
+    this.draft.change(this.id(), lineKey(line), delta);
+  }
+
+  /** Asks for the note of a line; with more than one piece it can go to one of them only. */
+  protected async editNote(line: DraftLine): Promise<void> {
+    const result = await this.dialogs.open<NoteDialogResult, NoteDialogData>(NoteDialog, {
+      title: this.translate.t('orders.note'),
+      size: 'small',
+      data: { name: line.name, note: line.note, qty: line.qty },
+    }).closed;
+    if (result === undefined) return;
+    this.draft.setNote(this.id(), lineKey(line), result.note, result.single);
   }
 
   /** Back to where the waiter came from, or to the table's menu when the bill was opened directly. */

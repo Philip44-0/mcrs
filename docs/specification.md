@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.39 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.40 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -937,22 +937,22 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 ## 13. Optional modules
 
-| Module          | Parts                      | Provides    | Requires (optional)                             | Notes                                  |
-| --------------- | -------------------------- | ----------- | ----------------------------------------------- | -------------------------------------- |
-| `catalog`       | both                       | `catalog@1` | `storage`, `auth`, `dialog` (`live`)            | Admin lists, waiter navigation         |
-| `tables`        | both                       | `tables@1`  | `storage`, `auth`, `dialog` (`live`)            | Admin defines table labels             |
-| `orders`        | both                       | `orders@1`  | `storage`, `auth`, `catalog`, `tables` (`live`) | Bills, sending, paying                 |
-| `stock`         | both                       | `stock@1`   | `storage`, `catalog`, `orders` (`live`)         | Quantities and sold-out                |
-| `reorder`       | client (+ server endpoint) | –           | `catalog`                                       | Up/down buttons, desktop drag and drop |
-| `dialogs`       | client                     | `dialog@1`  | –                                               | Dialog implementation                  |
-| `back-button`   | client                     | –           | –                                               | Visible back button                    |
-| `theme`         | client                     | –           | `settings`                                      | Light/dark/system                      |
-| `i18n`          | client                     | –           | `settings`                                      | Transloco, language picker             |
-| `output`        | both                       | –           | `orders`, `settings` (`output.target`)          | Routes jobs to printers/displays       |
-| `reports`       | both                       | –           | `orders`, `catalog`, `settings`                 | Daily summaries                        |
-| `cancellations` | both                       | –           | `orders`, `auth`                                | Audit log, cancelling sent lines       |
-| `import-export` | both                       | –           | `storage`, `settings`                           | JSON container (section 15)            |
-| `pwa`           | client                     | –           | –                                               | Service worker, offline queue          |
+| Module          | Parts                      | Provides    | Requires (optional)                                       | Notes                                  |
+| --------------- | -------------------------- | ----------- | --------------------------------------------------------- | -------------------------------------- |
+| `catalog`       | both                       | `catalog@1` | `storage`, `auth`, `dialog` (`live`)                      | Admin lists, waiter navigation         |
+| `tables`        | both                       | `tables@1`  | `storage`, `auth`, `dialog` (`live`)                      | Admin defines table labels             |
+| `orders`        | both                       | `orders@1`  | `storage`, `auth`, `catalog`, `tables`, `dialog` (`live`) | Bills, sending, paying                 |
+| `stock`         | both                       | `stock@1`   | `storage`, `catalog`, `orders` (`live`)                   | Quantities and sold-out                |
+| `reorder`       | client (+ server endpoint) | –           | `catalog`                                                 | Up/down buttons, desktop drag and drop |
+| `dialogs`       | client                     | `dialog@1`  | –                                                         | Dialog implementation                  |
+| `back-button`   | client                     | –           | –                                                         | Visible back button                    |
+| `theme`         | client                     | –           | `settings`                                                | Light/dark/system                      |
+| `i18n`          | client                     | –           | `settings`                                                | Transloco, language picker             |
+| `output`        | both                       | –           | `orders`, `settings` (`output.target`)                    | Routes jobs to printers/displays       |
+| `reports`       | both                       | –           | `orders`, `catalog`, `settings`                           | Daily summaries                        |
+| `cancellations` | both                       | –           | `orders`, `auth`                                          | Audit log, cancelling sent lines       |
+| `import-export` | both                       | –           | `storage`, `settings`                                     | JSON container (section 15)            |
+| `pwa`           | client                     | –           | –                                                         | Service worker, offline queue          |
 
 ### 13.1 `catalog`
 
@@ -1021,6 +1021,7 @@ Flow:
    - Other modules reach it through the core-client contract `ORDER_DRAFT` (`add(tableId, { id, name, priceCents })`, `quantity(tableId, itemId)`). The catalog's item tiles inject it optionally: without the orders module the items are listed but cannot be tapped.
    - A tap gives quick feedback: the tile pulses (an outline instead with reduced motion) and shows how many of the item are in the draft.
 3. In the bill view, `+` and `-` change draft lines. At 0 the line is removed. Each line can have a note.
+   - **Notes** ("no onions"): every draft line has an optional `note`, edited in a dialog (`dialog@1`) from the line's "Add a note" button. Notes are trimmed, at most 200 characters; an empty note removes it. A line is its item **and** its note: lines with different notes are kept apart, and a line that gets the same note as another one is joined with it. With more than one piece the dialog offers "Only for one of them", which splits one piece off. A tap in the menu always adds to the line without a note. The note is sent with the line and stored on it (`orders_lines.note`); the bill view shows it under sent lines.
    - **Bill bar** (slot `shell.bottom`, which the shell keeps at the bottom of the screen above the safe-area inset): on every waiter page below a table except the bill itself. It shows the number of new (unsent) pieces and the total of the bill (sent plus new) and opens `/waiter/t/:tableId/bill`.
    - **Bill view** (`/waiter/t/:tableId/bill`): the table's label, the new lines with unit price, `-` quantity `+` and line sum, then the sent lines (read-only, with their notes) and the total. "Back to the menu" goes back in the history (to the sub-category the waiter came from), or to `/waiter/t/:tableId` when the bill was opened directly.
    - `GET /api/orders/bills/:tableId` (roles `waiter` and `admin`) → `TableBill`: `{ table: { id, label }, bill: { id, status, lines } | null }` with the open bill's sent lines (`BillLine`: `id`, `orderId`, `itemId`, `name`, `priceCents`, `qty`, `note`) in the order they were sent. 404 `orders.tableNotFound`. The collections `orders_orders` (`billId`, `sentBy`) and `orders_lines` (`orderId`, `billId`, `itemId`, `name`, `priceCents`, `qty`, `note`, `position`: the place of the line in its bill, which keeps the lines of one order in their order) are defined; sending (step 4) fills them.
@@ -1175,6 +1176,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.40    | Notes on draft lines (13.3): note dialog, lines kept apart by note, one piece can get its own note; orders needs `dialog@1`.                                                                                                               |
 | 0.39    | Bill bar and bill view (11.2, 13.3): slot `shell.bottom`, `GET /api/orders/bills/:tableId`, `orders_orders` and `orders_lines`.                                                                                                            |
 | 0.38    | Draft bill (13.3): `DraftService` with local storage, `ORDER_DRAFT` in core-client, tap feedback on item tiles.                                                                                                                            |
 | 0.37    | Waiter screens (13.1): addresses below a table, `GET /categories/:id/orderables`, greyed and disabled unavailable entries.                                                                                                                 |

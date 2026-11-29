@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { DRAFTS_KEY, DraftService } from './draft.service';
+import { DRAFTS_KEY, DraftService, MAX_NOTE, cleanNote, lineKey } from './draft.service';
 
 const cola = { id: 'i1', name: 'Cola', priceCents: 350 };
 const water = { id: 'i2', name: 'Water', priceCents: 200 };
@@ -73,5 +73,39 @@ describe('the draft bill', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: DRAFTS_KEY, newValue: value }));
 
     expect(draft.quantity('t1', 'i2')).toBe(4);
+  });
+
+  it('keeps notes per line: the same note joins, an empty note removes it', () => {
+    const draft = service();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    const plain = lineKey({ itemId: 'i1' });
+
+    draft.setNote('t1', plain, 'no ice', true);
+    draft.setNote('t1', plain, 'no ice'); // the other piece gets the same note: one line again
+    expect(draft.lines('t1')).toEqual([
+      { itemId: 'i1', name: 'Cola', priceCents: 350, qty: 2, note: 'no ice' },
+    ]);
+
+    draft.setNote('t1', lineKey({ itemId: 'i1', note: 'no ice' }), '   ');
+    expect(draft.lines('t1')).toEqual([{ itemId: 'i1', name: 'Cola', priceCents: 350, qty: 2 }]);
+  });
+
+  it('changes the quantity of one line only', () => {
+    const draft = service();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.setNote('t1', lineKey({ itemId: 'i1' }), 'warm', true);
+
+    draft.change('t1', lineKey({ itemId: 'i1', note: 'warm' }), -1);
+
+    expect(draft.lines('t1')).toEqual([{ itemId: 'i1', name: 'Cola', priceCents: 350, qty: 1 }]);
+  });
+
+  it('trims notes and cuts them at the maximum length', () => {
+    expect(cleanNote('  no onions ')).toBe('no onions');
+    expect(cleanNote('')).toBeUndefined();
+    expect(cleanNote(null)).toBeUndefined();
+    expect([...cleanNote('x'.repeat(MAX_NOTE + 50))!]).toHaveLength(MAX_NOTE);
   });
 });

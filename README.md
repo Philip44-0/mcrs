@@ -18,7 +18,8 @@ everything beyond a small skeleton is a replaceable module.
   delete them.
 - Waiters pick their table (tables with an open bill stand out), walk the menu (unavailable items
   are greyed out) and tap items into a draft bill that survives a refresh. A bill bar at the bottom shows the total
-  and opens the bill, where new lines can be changed with plus and minus. Sending comes next.
+  and opens the bill, where new lines can be changed with plus and minus and get notes such as
+  "no onions". Sending comes next.
 - A settings page behind the cog, with per-device and global settings.
 - The client refuses to run against a server with different modules and says why.
 

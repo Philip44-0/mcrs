@@ -1,6 +1,7 @@
 # orders
 
-Bills, orders and paying (spec 13.3). Needs `storage@1`, `auth@1` and `tables@1`.
+Bills, orders and paying (spec 13.3). Needs `storage@1`, `auth@1`, `tables@1` and
+`dialog@1`.
 
 So far: the waiter's table selection, the draft bill, the bill bar and the bill view. Sending and
 paying follow in milestone M06.
@@ -19,6 +20,13 @@ on load, so a refresh keeps the draft; other tabs follow. Nothing goes to the se
 
 Other modules use it through `ORDER_DRAFT` from `@mcrs/core-client` (`add`, `quantity`); the catalog's
 item tiles do so. They never import this module.
+
+## Notes
+
+Every new line has an "Add a note" button. The note ("no onions", up to 200 characters) is edited in a
+dialog; an empty note removes it. Lines of the same item with different notes are separate lines, and
+lines that end up with the same note are joined. With more than one piece, the dialog can give the
+note to one piece only. A tap in the menu always adds to the line without a note.
 
 ## Bill bar and bill view
 

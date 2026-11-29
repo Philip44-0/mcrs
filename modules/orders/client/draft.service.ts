@@ -12,6 +12,34 @@ export interface DraftLine {
 
 type Drafts = Record<string, DraftLine[]>;
 
+/** The longest note, in characters. */
+export const MAX_NOTE = 200;
+
+/**
+ * What makes a line a line: the item and its note. Lines of the same item with different notes are kept
+ * apart ("Cola" and "Cola, no ice").
+ */
+export function lineKey(line: Pick<DraftLine, 'itemId' | 'note'>): string {
+  return `${line.itemId}\u0000${line.note ?? ''}`;
+}
+
+/** A note as it is kept: trimmed, at most MAX_NOTE characters; empty means no note. */
+export function cleanNote(note: string | undefined | null): string | undefined {
+  const text = [...(note ?? '').trim()].slice(0, MAX_NOTE).join('');
+  return text === '' ? undefined : text;
+}
+
+/** Lines with the same item and note become one, at the place of the first. */
+function merged(lines: DraftLine[]): DraftLine[] {
+  const byKey = new Map<string, DraftLine>();
+  for (const line of lines) {
+    const key = lineKey(line);
+    const first = byKey.get(key);
+    byKey.set(key, first ? { ...first, qty: first.qty + line.qty } : line);
+  }
+  return [...byKey.values()];
+}
+
 /** Where the drafts of this browser are kept, so they survive a page refresh. */
 export const DRAFTS_KEY = 'mcrs.orders.drafts';
 
@@ -53,6 +81,11 @@ function load(): Drafts {
   }
 }
 
+function withNote(line: DraftLine, note: string | undefined): DraftLine {
+  const { note: _old, ...rest } = line;
+  return note === undefined ? rest : { ...rest, note };
+}
+
 /**
  * The draft bills of all tables (spec 13.3): signals in memory, mirrored to local storage on every
  * change and restored on load. Nothing goes to the server until the order is sent. Other tabs of the
@@ -76,30 +109,49 @@ export class DraftService implements OrderDraft {
     return this.drafts()[tableId] ?? [];
   }
 
+  /** Adds one of the item to its line without a note (a tap in the menu). */
   add(tableId: string, item: DraftItem): void {
-    const lines = this.lines(tableId);
-    const existing = lines.find((line) => line.itemId === item.id);
-    this.save(
-      tableId,
-      existing
-        ? lines.map((line) => (line === existing ? { ...line, qty: line.qty + 1 } : line))
-        : [...lines, { itemId: item.id, name: item.name, priceCents: item.priceCents, qty: 1 }],
-    );
+    const line: DraftLine = {
+      itemId: item.id,
+      name: item.name,
+      priceCents: item.priceCents,
+      qty: 1,
+    };
+    this.save(tableId, merged([...this.lines(tableId), line]));
   }
 
-  /** Changes the quantity of a line by `delta` (+1 or -1); at 0 the line is removed. */
-  change(tableId: string, itemId: string, delta: number): void {
+  /** Changes the quantity of a line (see `lineKey`) by `delta`; at 0 the line is removed. */
+  change(tableId: string, key: string, delta: number): void {
     const lines = this.lines(tableId);
     this.save(
       tableId,
       lines
-        .map((line) => (line.itemId === itemId ? { ...line, qty: line.qty + delta } : line))
+        .map((line) => (lineKey(line) === key ? { ...line, qty: line.qty + delta } : line))
         .filter((line) => line.qty > 0),
     );
   }
 
+  /**
+   * Gives a line a note (empty removes it). With `single`, only one piece of the line gets it and
+   * becomes a line of its own. A line that ends up like another one is joined with it.
+   */
+  setNote(tableId: string, key: string, note: string | undefined, single = false): void {
+    const text = cleanNote(note);
+    const next: DraftLine[] = [];
+    for (const line of this.lines(tableId)) {
+      if (lineKey(line) !== key) next.push(line);
+      else if (single && line.qty > 1)
+        next.push({ ...line, qty: line.qty - 1 }, withNote({ ...line, qty: 1 }, text));
+      else next.push(withNote(line, text));
+    }
+    this.save(tableId, merged(next));
+  }
+
+  /** How many of the item are in the table's draft, whatever their notes. */
   quantity(tableId: string, itemId: string): number {
-    return this.lines(tableId).find((line) => line.itemId === itemId)?.qty ?? 0;
+    return this.lines(tableId)
+      .filter((line) => line.itemId === itemId)
+      .reduce((sum, line) => sum + line.qty, 0);
   }
 
   /** How many pieces the table's draft has. */

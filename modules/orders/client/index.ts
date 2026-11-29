@@ -80,6 +80,13 @@ const orders: ClientModule = {
       'orders.total': 'Total',
       'orders.backToMenu': 'Back to the menu',
       'orders.billFailed': 'The sent lines could not be loaded.',
+      'orders.note': 'Note',
+      'orders.noteFor': 'Note for {name}',
+      'orders.addNote': 'Add a note',
+      'orders.editNote': 'Change the note',
+      'orders.notePlaceholder': 'For example: no onions',
+      'orders.noteSingle': 'Only for one of the {count}',
+      'orders.saveNote': 'Save',
     }),
   ],
 };
