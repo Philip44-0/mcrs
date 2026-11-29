@@ -91,6 +91,35 @@ describe('storage-sqlite on disk', () => {
     expect(await second.collection<Thing>('shop_things').get('soup')).toEqual(thing);
   });
 
+  it('keeps a removed record in its table, and deletes a purged one for good', async () => {
+    const file = await databaseFile();
+    const storage = await storageOn(file);
+    const things = storage.collection<Thing>('shop_things');
+    const { id } = await things.insert({ name: 'Soup', code: 'A' });
+
+    /** What the table holds, read through a second connection (the file is in WAL mode, so that is fine). */
+    const rows = () => {
+      const db = new DatabaseSync(file);
+      try {
+        return db.prepare('SELECT "deletedAt" FROM "shop_things"').all() as Array<{
+          deletedAt: string | null;
+        }>;
+      } finally {
+        db.close();
+      }
+    };
+
+    await things.remove(id);
+    expect(rows()).toHaveLength(1); // soft delete: the row is still there
+    expect(rows()[0]?.deletedAt).not.toBeNull();
+
+    await things.restore(id);
+    expect(rows()[0]?.deletedAt).toBeNull();
+
+    await things.purge(id);
+    expect(rows()).toHaveLength(0); // purged: gone from the table
+  });
+
   it('can be migrated twice', async () => {
     const storage = await storageOn(await databaseFile());
 
