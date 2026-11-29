@@ -1,17 +1,40 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { LIST_ROW, TranslatePipe } from '@mcrs/core-client';
+import { CAN_DRAG, DragLists } from './drag-lists';
 
 /**
  * Two buttons on every row of a sortable list (slot `list.row.controls`, spec 11.2): one place
  * earlier, one place later. The list saves the new order through its own module (`move()` calls the
  * catalog's or the tables' reorder endpoint), and the live update shows it to waiters at once. The
  * lists are grids of tiles read left to right, hence the arrows to the left and right.
+ *
+ * With a mouse or pen there is also a grip: the whole tile can be dragged to its new place (Angular
+ * CDK, see DragLists). The buttons stay for touch and keyboard.
  */
 @Component({
   selector: 'mcrs-reorder-move',
   imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (canDrag) {
+      <span
+        #grip
+        class="mcrs-reorder-grip"
+        role="img"
+        [attr.aria-label]="'reorder.drag' | t"
+        [title]="'reorder.drag' | t"
+        >⠿</span
+      >
+    }
     <button
       type="button"
       class="mcrs-reorder-button mcrs-reorder-earlier"
@@ -48,6 +71,20 @@ import { LIST_ROW, TranslatePipe } from '@mcrs/core-client';
       font: inherit;
       font-size: 1rem;
     }
+    .mcrs-reorder-grip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: var(--mcrs-tap-target);
+      border-right: 1px solid var(--mcrs-color-border);
+      color: var(--mcrs-color-muted);
+      font-size: 1.25rem;
+      cursor: grab;
+      user-select: none;
+    }
+    .mcrs-reorder-grip:active {
+      cursor: grabbing;
+    }
     .mcrs-reorder-later {
       border-left: 1px solid var(--mcrs-color-border);
     }
@@ -59,6 +96,22 @@ import { LIST_ROW, TranslatePipe } from '@mcrs/core-client';
 export class MoveButtons {
   protected readonly row = inject(LIST_ROW);
   protected readonly moving = signal(false);
+  protected readonly canDrag = inject(CAN_DRAG);
+  private readonly grip = viewChild<ElementRef<HTMLElement>>('grip');
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const lists = inject(DragLists);
+    let undo: (() => void) | undefined;
+    afterNextRender(() => {
+      const grip = this.grip()?.nativeElement;
+      // The row is the element around the slot (the tile); the list is the row's parent.
+      const rowElement = host.closest('mcrs-slot')?.parentElement;
+      const container = rowElement?.parentElement;
+      if (grip && rowElement && container) undo = lists.add(container, rowElement, grip, this.row);
+    });
+    inject(DestroyRef).onDestroy(() => undo?.());
+  }
 
   protected async move(step: -1 | 1): Promise<void> {
     if (this.moving()) return;

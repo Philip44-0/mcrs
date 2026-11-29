@@ -2,5 +2,8 @@
   "name": "@mcrs/module-reorder",
   "version": "1.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "peerDependencies": {
+    "@angular/cdk": "^22.2.0"
+  }
 }
