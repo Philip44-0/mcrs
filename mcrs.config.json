@@ -39,6 +39,10 @@
     {
       "id": "back-button",
       "path": "modules/back-button"
+    },
+    {
+      "id": "theme",
+      "path": "modules/theme"
     }
   ]
 }

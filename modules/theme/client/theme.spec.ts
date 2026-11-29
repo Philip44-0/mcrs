@@ -1,0 +1,90 @@
+import { TestBed } from '@angular/core/testing';
+import { provideClientModules } from '@mcrs/core-client';
+// The Angular build reads files as text this way (esbuild's text loader). TypeScript sees a .js
+// file without types; it is text here.
+// @ts-expect-error TS7016: no declaration for a plain script imported as text
+import boot from '../../../apps/client/public/theme-boot.js' with { loader: 'text' };
+import theme from './index';
+import { ThemeSection, ThemeService } from './theme';
+
+const KEY = 'mcrs.settings.theme';
+const html = () => document.documentElement;
+
+function render() {
+  TestBed.configureTestingModule({ providers: [provideClientModules([theme])] });
+  const fixture = TestBed.createComponent(ThemeSection); // runs the app initializers too
+  fixture.detectChanges();
+  const element = fixture.nativeElement as HTMLElement;
+  const radios = () => [...element.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+  return { fixture, element, radios, service: TestBed.inject(ThemeService) };
+}
+
+describe('the theme module', () => {
+  afterEach(() => {
+    localStorage.clear();
+    html().removeAttribute('data-theme');
+  });
+
+  it('follows the device until something is chosen', () => {
+    const { radios } = render();
+
+    expect(html().hasAttribute('data-theme')).toBe(false);
+    expect(radios().map((r) => [r.textContent!.trim(), r.getAttribute('aria-checked')])).toEqual([
+      ['Like the device', 'true'],
+      ['Light', 'false'],
+      ['Dark', 'false'],
+    ]);
+  });
+
+  it('applies a choice at once with data-theme and keeps it on this device', () => {
+    const { radios, fixture } = render();
+
+    radios()[2]!.click();
+    fixture.detectChanges();
+
+    expect(html().getAttribute('data-theme')).toBe('dark');
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ mode: 'dark' });
+    expect(radios()[2]!.getAttribute('aria-checked')).toBe('true');
+
+    radios()[0]!.click();
+    expect(html().hasAttribute('data-theme')).toBe(false);
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ mode: 'system' });
+  });
+
+  it('applies the saved choice when the app starts', () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'light' }));
+
+    const { service } = render();
+
+    expect(service.mode()).toBe('light');
+    expect(html().getAttribute('data-theme')).toBe('light');
+  });
+
+  it('ignores a damaged saved value', () => {
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'purple' }));
+
+    const { service } = render();
+
+    expect(service.mode()).toBe('system');
+    expect(html().hasAttribute('data-theme')).toBe(false);
+  });
+
+  it('has a boot script that applies the saved choice before the app starts', () => {
+    const run = () => new Function(boot)();
+
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'dark' }));
+    run();
+    expect(html().getAttribute('data-theme')).toBe('dark');
+
+    html().removeAttribute('data-theme');
+    for (const saved of [
+      JSON.stringify({ mode: 'system' }),
+      'not json',
+      JSON.stringify({ mode: 'x' }),
+    ]) {
+      localStorage.setItem(KEY, saved);
+      run();
+      expect(html().hasAttribute('data-theme')).toBe(false);
+    }
+  });
+});
