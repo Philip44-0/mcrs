@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.40 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.41 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -1028,6 +1028,9 @@ Flow:
 4. **Send:** `POST /api/orders/bills/:tableId/orders` with `{ id, lines }`.
    - Runs in one transaction: guards `orders.order.sending` (stock reserves quantities), insert, commit, then event `orders.order.sent`.
    - If any guard rejects, nothing is saved and the client gets the reason (for example `stock.soldOut` with the item id).
+   - Body (`SendOrderRequest`): `id` (chosen by the client, a UUIDv7 from `createId()`), `lines`: 1 to 200 of `{ itemId, qty, note? }` with `qty` a whole number from 1 to 999 and `note` trimmed to at most 200 characters. Roles `waiter` and `admin`; the order stores who sent it (`sentBy`). Name and price come from `catalog@1` (`getOrderable`, inside the transaction), never from the client.
+   - Order of the checks, all inside the transaction: the table exists (404 `orders.tableNotFound`) and is active (409 `orders.tableInactive`); every item exists and is available (409 `orders.itemUnavailable` with `{ itemId, reason }`, `reason` `unknown`, `inactive`, `sold-out`, …); the guards (payload `{ orderId, tableId, lines }`; a `Reject` becomes 409 with its code). Then the open bill is reused or opened, the order and its lines are inserted (lines get the next `position`s of the bill) and the outbox announces `orders.order.sent` (`SentOrder`: `{ id, billId, tableId, lines }` with the stored lines) after the commit. A bad body is 400 `orders.invalidOrder`; an order id that exists already is 409 `orders.orderExists` (until step 5 makes a repeat with identical content safe).
+   - Answer: 201 `{ order: SentOrder }`. The client clears the table's draft only after this answer; on an error the draft stays and the bill view names the reason (the item for `stock.soldOut` and `orders.itemUnavailable`).
 5. **Idempotent:** if the same order `id` arrives again with identical content the server returns the existing order; with different content it returns `409`. A dropped connection can be retried safely.
 6. **Pay:** `POST /api/orders/bills/:id/pay` closes the bill (guard `orders.bill.paying`, event `orders.bill.paid`). A paid bill is read-only.
 7. Sent lines are read-only. Without the `cancellations` module they cannot be changed afterwards.
@@ -1176,6 +1179,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.41    | Sending (13.3): body and limits, order of the checks, error codes, `SentOrder` as answer and event payload; orders needs `catalog@1`.                                                                                                      |
 | 0.40    | Notes on draft lines (13.3): note dialog, lines kept apart by note, one piece can get its own note; orders needs `dialog@1`.                                                                                                               |
 | 0.39    | Bill bar and bill view (11.2, 13.3): slot `shell.bottom`, `GET /api/orders/bills/:tableId`, `orders_orders` and `orders_lines`.                                                                                                            |
 | 0.38    | Draft bill (13.3): `DraftService` with local storage, `ORDER_DRAFT` in core-client, tap feedback on item tiles.                                                                                                                            |

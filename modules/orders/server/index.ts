@@ -1,7 +1,10 @@
 import type { ServerModule } from '@mcrs/core-server';
 import { ApiError } from '@mcrs/shared';
+import { parseOrder, sendOrder } from './send';
 import type {
+  AuthUser,
   BaseRecord,
+  CatalogProvider,
   BillLine,
   BillStatus,
   CollectionDef,
@@ -83,13 +86,15 @@ const lineView = (line: LineRecord): BillLine => ({
 const staff = { roles: ['waiter', 'admin'] };
 
 /**
- * The orders module: bills, orders and paying (spec 13.3). For now: the waiter's table selection
- * (`GET /api/orders/tables`) and a table's open bill with its sent lines (`GET /api/orders/bills/:tableId`).
+ * The orders module: bills, orders and paying (spec 13.3): the waiter's table selection
+ * (`GET /api/orders/tables`), a table's open bill with its sent lines (`GET /api/orders/bills/:tableId`)
+ * and sending (`POST /api/orders/bills/:tableId/orders`).
  */
 const orders: ServerModule = {
   async register(context) {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     const tables = context.capabilities.get<TablesProvider>('tables@1');
+    const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
     await storage.defineCollection(BILLS);
     await storage.defineCollection(ORDERS);
     await storage.defineCollection(LINES);
@@ -145,6 +150,26 @@ const orders: ServerModule = {
                 },
         };
         response.json(answer);
+      },
+    });
+
+    // Sending an order: one transaction, guards, snapshot, then the event (spec 13.3, step 4).
+    const deps = {
+      storage,
+      tables,
+      catalog,
+      hooks: context.hooks,
+      outbox: () => context.events.outbox(),
+    };
+    context.routes.add({
+      method: 'POST',
+      path: '/bills/:tableId/orders',
+      access: staff,
+      handler: async (request, response) => {
+        const order = parseOrder(request.body);
+        const user = response.locals.user as AuthUser;
+        const sent = await sendOrder(deps, String(request.params.tableId), order, user.id);
+        response.status(201).json({ order: sent });
       },
     });
   },

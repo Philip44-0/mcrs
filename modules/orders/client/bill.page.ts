@@ -1,8 +1,11 @@
 import { Location } from '@angular/common';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
+import { createId, type SendOrderRequest } from '@mcrs/shared';
+import { firstValueFrom } from 'rxjs';
 import { BillStore, formatCents } from './bill.store';
 import { DraftService, lineKey, type DraftLine } from './draft.service';
 import { NoteDialog, type NoteDialogData, type NoteDialogResult } from './note-dialog';
@@ -91,6 +94,22 @@ import { NoteDialog, type NoteDialogData, type NoteDialogResult } from './note-d
         <span>{{ 'orders.total' | t }}</span>
         <span class="mcrs-orders-total-sum">{{ total() }}</span>
       </p>
+      @if (sendError(); as error) {
+        <p class="mcrs-orders-error mcrs-orders-send-error" role="alert">
+          {{ error.key | t: error.params }}
+        </p>
+      }
+      @if (justSent()) {
+        <p class="mcrs-orders-sent-notice" role="status">{{ 'orders.sentNotice' | t }}</p>
+      }
+      <button
+        type="button"
+        class="mcrs-orders-send"
+        [disabled]="lines().length === 0 || sending()"
+        (click)="send()"
+      >
+        {{ (sending() ? 'orders.sending' : 'orders.send') | t }}
+      </button>
       <button type="button" class="mcrs-orders-back" (click)="back()">
         {{ 'orders.backToMenu' | t }}
       </button>
@@ -204,6 +223,24 @@ import { NoteDialog, type NoteDialogData, type NoteDialogResult } from './note-d
       font-size: 1.25rem;
       font-weight: 700;
     }
+    .mcrs-orders-send {
+      min-height: calc(var(--mcrs-tap-target) + var(--mcrs-space-2));
+      border: 1px solid var(--mcrs-color-accent);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-accent);
+      color: var(--mcrs-color-on-accent);
+      font: inherit;
+      font-size: 1.125rem;
+      font-weight: 700;
+    }
+    .mcrs-orders-send:disabled {
+      opacity: 0.5;
+    }
+    .mcrs-orders-sent-notice {
+      margin: 0;
+      color: var(--mcrs-color-accent);
+      font-weight: 600;
+    }
     .mcrs-orders-back {
       min-height: var(--mcrs-tap-target);
       border: 1px solid var(--mcrs-color-border);
@@ -220,6 +257,13 @@ export class BillPage {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly dialogs = inject(DIALOG_SERVICE);
+  private readonly http = inject(HttpClient);
+  protected readonly sending = signal(false);
+  protected readonly justSent = signal(false);
+  /** Why the last sending failed (translation key and its values). */
+  protected readonly sendError = signal<{ key: string; params: Record<string, string> } | null>(
+    null,
+  );
   private readonly translate = inject(TranslateService);
   /** Whether this page was reached from another page of the app (then back stays in the app). */
   private readonly cameFromApp = this.router.lastSuccessfulNavigation() !== null;
@@ -263,6 +307,55 @@ export class BillPage {
   }
 
   /** Asks for the note of a line; with more than one piece it can go to one of them only. */
+  /**
+   * Sends the new lines as one order (`POST /api/orders/bills/:tableId/orders`). The draft is only
+   * cleared when the server confirmed the order; on an error it stays, with the reason shown.
+   */
+  protected async send(): Promise<void> {
+    const tableId = this.id();
+    const lines = this.draft.lines(tableId);
+    if (lines.length === 0 || this.sending()) return;
+    this.sending.set(true);
+    this.sendError.set(null);
+    this.justSent.set(false);
+    const order: SendOrderRequest = {
+      id: createId(),
+      lines: lines.map((line) => ({
+        itemId: line.itemId,
+        qty: line.qty,
+        ...(line.note === undefined ? {} : { note: line.note }),
+      })),
+    };
+    try {
+      await firstValueFrom(
+        this.http.post(`/api/orders/bills/${encodeURIComponent(tableId)}/orders`, order),
+      );
+      this.draft.clear(tableId);
+      this.justSent.set(true);
+    } catch (error) {
+      this.sendError.set(this.reason(error, lines));
+    } finally {
+      this.sending.set(false);
+      void this.store.load(tableId);
+    }
+  }
+
+  /** The message for a failed sending, naming the item when the server names one. */
+  private reason(
+    error: unknown,
+    lines: DraftLine[],
+  ): { key: string; params: Record<string, string> } {
+    const body = error instanceof HttpErrorResponse ? error.error : null;
+    const code: unknown = body?.error?.code;
+    const itemId: unknown = body?.error?.details?.itemId;
+    const name = lines.find((line) => line.itemId === itemId)?.name ?? '';
+    if (code === 'stock.soldOut') return { key: 'orders.soldOut', params: { name } };
+    if (code === 'orders.itemUnavailable')
+      return { key: 'orders.itemUnavailable', params: { name } };
+    if (code === 'orders.tableInactive') return { key: 'orders.tableInactive', params: {} };
+    return { key: 'orders.sendFailed', params: {} };
+  }
+
   protected async editNote(line: DraftLine): Promise<void> {
     const result = await this.dialogs.open<NoteDialogResult, NoteDialogData>(NoteDialog, {
       title: this.translate.t('orders.note'),

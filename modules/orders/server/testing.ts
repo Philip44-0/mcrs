@@ -7,7 +7,7 @@ import {
   createLogger,
   type ModuleContext,
 } from '@mcrs/core-server';
-import type { AuthProvider, AuthUser, StorageProvider, TableInfo } from '@mcrs/shared';
+import type { AuthProvider, AuthUser, Orderable, StorageProvider, TableInfo } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import orders from './index';
 
@@ -42,18 +42,27 @@ export interface Answer {
   body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
-/** `tables` stands in for the tables module (`tables@1`), in its order. */
+/**
+ * `tables` stands in for the tables module (`tables@1`), in its order; `items` for the catalog
+ * (`catalog@1`, `getOrderable`). The arrays can be changed while the test runs.
+ */
 export async function startOrders(
   tables: TableInfo[],
   storage: StorageProvider = createMemoryStorage(),
+  items: Orderable[] = [],
 ) {
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
+  const events = new EventBus(log);
+  const hooks = new HookRegistry(log);
   const capabilities: Record<string, unknown> = {
     'storage@1': storage,
     'tables@1': {
       listTables: async () => tables,
       getTable: async (id: string) => tables.find((t) => t.id === id) ?? null,
+    },
+    'catalog@1': {
+      getOrderable: async (id: string) => items.find((item) => item.id === id) ?? null,
     },
   };
   const context = {
@@ -62,8 +71,8 @@ export async function startOrders(
     dataDir: '/data',
     log: silent,
     routes: http.routes.scoped('orders'),
-    events: new EventBus(log).scoped('orders'),
-    hooks: new HookRegistry(log).scoped('orders'),
+    events: events.scoped('orders'),
+    hooks: hooks.scoped('orders'),
     modules: [],
     capabilities: { get: (name: string) => capabilities[name], provide: () => {} },
   } as unknown as ModuleContext;
@@ -75,18 +84,20 @@ export async function startOrders(
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/orders`;
 
-  async function call(method: string, path: string, as?: string): Promise<Answer> {
+  async function call(method: string, path: string, as?: string, body?: unknown): Promise<Answer> {
     const response = await fetch(`${base}${path}`, {
       method,
       headers: {
         ...(as === undefined ? {} : { 'x-test-user': as }),
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         cookie: `mcrs_csrf=${TOKEN}`,
         'x-csrf-token': TOKEN,
       },
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await response.text();
     return { status: response.status, body: text === '' ? null : JSON.parse(text) };
   }
 
-  return { call, storage };
+  return { call, storage, events, hooks };
 }
