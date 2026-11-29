@@ -1,8 +1,8 @@
 # stock
 
 How many of an item are left (spec 13.4). Needs `storage@1`, `auth@1` and `catalog@1`; provides
-`stock@1`. So far the server part: the levels, their API, the contract, reserving on sending and the
-sold-out filter. The quantity field in the item form and live updates follow in milestone M07.
+`stock@1`. The levels, their API and contract, reserving on sending, the sold-out filter and the
+quantity field in the item form. Live updates follow in milestone M07.
 
 ## Levels
 
@@ -25,6 +25,13 @@ A filter on `catalog.items.list` marks items with nothing left as `available: fa
 `unavailableReason: 'sold-out'`; the waiter screens show them greyed out with "Sold out" and they cannot
 be tapped. Filters are synchronous, so the module keeps the limited levels in memory (loaded in
 `start()`, updated after every committed change). Admins keep seeing the real numbers.
+
+## The quantity field
+
+The client part adds "Remaining quantity" to the catalog's item form through the slot
+`catalog.item.form.field`; the catalog does not know about it. Empty means unlimited, 0 means sold
+out; anything else than a whole number stops the save. After the form saved the item, the field saves
+the level (only when it changed).
 
 ## API
 
