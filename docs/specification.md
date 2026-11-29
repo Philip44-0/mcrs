@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.47 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.48 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -1055,6 +1055,7 @@ Flow:
   - Filters run synchronously (section 8), so the stock module keeps the limited levels in memory: loaded in `start()`, updated after every committed change (setting a level, an order that was sent). The guard never relies on this copy; it counts down in the storage inside the transaction, so a level that changed a moment ago can at worst show an item as available that the guard then refuses.
   - An item that is unavailable for another reason keeps that reason. Only the waiter list (`listOrderables`) is filtered; the admin lists and `/api/stock/levels` show the real numbers.
   - The waiter screens show such an item greyed out with **"Sold out"** instead of `(No longer available)`, so waiters can tell an empty stock from a switched-off item.
+- **Quantity field** in the catalog's item form (slot `catalog.item.form.field`, 11.2): the catalog knows nothing about stock; the field is there only when the stock module is installed. It shows the item's level (empty = unlimited), stops the save for anything but a whole number from 0 to 1,000,000 or empty (`stock.quantityInvalid`), and after the form saved the item it saves the level with `PUT /api/stock/levels/:itemId`, only when it changed. A new item left empty stays unlimited without a request.
 - Listens to `orders.order.cancelled` and restocks (config `restockOnCancel`, default `true`).
 - Emits `stock.changed`; `live` pushes it so other phones update at once.
 
@@ -1195,6 +1196,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.48    | Quantity field (13.4): stock's field in the item form through `catalog.item.form.field`.                                                                                                                                                   |
 | 0.47    | Sold-out filter (13.4): levels kept in memory for the synchronous filter, other reasons kept, "Sold out" on the waiter screens.                                                                                                            |
 | 0.46    | Reserving stock (13.4): guard details, `remaining` in `stock.soldOut`, `stock.changed` after the commit.                                                                                                                                   |
 | 0.45    | Stock levels (13.4): record per item with the item id, API under `/api/stock`, `stock@1` with `getLevel` and `listLevels`.                                                                                                                 |

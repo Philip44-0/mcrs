@@ -15,8 +15,9 @@ everything beyond a small skeleton is a replaceable module.
 
 - First-run setup: the first visitor creates the first administrator; after that everybody logs in.
 - Administrators manage users (through the API for now), build the menu (categories,
-  sub-categories and items with prices), define tables, switch entries off and on, and edit or
-  delete them.
+  sub-categories and items with prices and an optional remaining quantity), define tables, switch
+  entries off and on, and edit or delete them. Items with nothing left show as sold out, and sending
+  an order takes its quantities at once.
 - Waiters pick their table (tables with an open bill stand out), walk the menu (unavailable items
   are greyed out) and tap items into a draft bill that survives a refresh. A bill bar at the bottom shows the total
   and opens the bill, where new lines can be changed with plus and minus and get notes such as
