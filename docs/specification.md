@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.56 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.57 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -814,6 +814,9 @@ The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch scr
 
 `list.row.controls` is on every row of an admin list (catalog, tables). Each row passes its own injector (`<mcrs-slot [injector]>`, `listRowInjector()`), so a contributed component injects `LIST_ROW`: the entry's `id`, its `index` (from 0), the list's `count` and `move(toIndex)`, which moves the entry, saves the new order of that list through the module's `reorder` endpoint and shows it. Without a contributing module the slot stays empty and the list keeps its stored order.
 
+- In the tiles of the catalog and tables lists the slot is a row of its own between the entry and its actions (hidden while empty): a phone tile has no room for more buttons next to the switch, Edit and Delete.
+- The `reorder` module (client only) puts two buttons there: one place earlier (◀) and one place later (▶), because the lists are grids read left to right. Their labels say the position ("Move one place later (now 2 of 3)"). They are disabled at the ends and while a move is being saved. The order is saved by the list's own module (the reorder endpoints of catalog and tables), whose live update shows it to waiters at once.
+
 `bill.footer.actions` is below the bill view's Send button. The bill view provides `BILL_CONTEXT` (core-client) to it: `tableId`, `tableLabel`, `billId` (null without an open bill), `sentCents`, `newCount`, `pending` (signals) and `reload()`. The orders module puts Pay there (order 10).
 
 ### 11.3 Routes and back navigation
@@ -970,22 +973,22 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 ## 13. Optional modules
 
-| Module          | Parts                      | Provides    | Requires (optional)                                       | Notes                                  |
-| --------------- | -------------------------- | ----------- | --------------------------------------------------------- | -------------------------------------- |
-| `catalog`       | both                       | `catalog@1` | `storage`, `auth`, `dialog` (`live`)                      | Admin lists, waiter navigation         |
-| `tables`        | both                       | `tables@1`  | `storage`, `auth`, `dialog` (`live`)                      | Admin defines table labels             |
-| `orders`        | both                       | `orders@1`  | `storage`, `auth`, `catalog`, `tables`, `dialog` (`live`) | Bills, sending, paying                 |
-| `stock`         | both                       | `stock@1`   | `storage`, `catalog`, `orders` (`live`)                   | Quantities and sold-out                |
-| `reorder`       | client (+ server endpoint) | –           | `catalog`                                                 | Up/down buttons, desktop drag and drop |
-| `dialogs`       | client                     | `dialog@1`  | –                                                         | Dialog implementation                  |
-| `back-button`   | client                     | –           | –                                                         | Visible back button                    |
-| `theme`         | client                     | –           | `settings`                                                | Light/dark/system                      |
-| `i18n`          | client                     | –           | `settings`                                                | Other languages, language picker       |
-| `output`        | both                       | –           | `orders`, `settings` (`output.target`)                    | Routes jobs to printers/displays       |
-| `reports`       | both                       | –           | `orders`, `catalog`, `settings`                           | Daily summaries                        |
-| `cancellations` | both                       | –           | `orders`, `auth`                                          | Audit log, cancelling sent lines       |
-| `import-export` | both                       | –           | `storage`, `settings`                                     | JSON container (section 15)            |
-| `pwa`           | client                     | –           | –                                                         | Service worker, offline queue          |
+| Module          | Parts  | Provides    | Requires (optional)                                       | Notes                               |
+| --------------- | ------ | ----------- | --------------------------------------------------------- | ----------------------------------- |
+| `catalog`       | both   | `catalog@1` | `storage`, `auth`, `dialog` (`live`)                      | Admin lists, waiter navigation      |
+| `tables`        | both   | `tables@1`  | `storage`, `auth`, `dialog` (`live`)                      | Admin defines table labels          |
+| `orders`        | both   | `orders@1`  | `storage`, `auth`, `catalog`, `tables`, `dialog` (`live`) | Bills, sending, paying              |
+| `stock`         | both   | `stock@1`   | `storage`, `catalog`, `orders` (`live`)                   | Quantities and sold-out             |
+| `reorder`       | client | –           | –                                                         | Move buttons, desktop drag and drop |
+| `dialogs`       | client | `dialog@1`  | –                                                         | Dialog implementation               |
+| `back-button`   | client | –           | –                                                         | Visible back button                 |
+| `theme`         | client | –           | `settings`                                                | Light/dark/system                   |
+| `i18n`          | client | –           | `settings`                                                | Other languages, language picker    |
+| `output`        | both   | –           | `orders`, `settings` (`output.target`)                    | Routes jobs to printers/displays    |
+| `reports`       | both   | –           | `orders`, `catalog`, `settings`                           | Daily summaries                     |
+| `cancellations` | both   | –           | `orders`, `auth`                                          | Audit log, cancelling sent lines    |
+| `import-export` | both   | –           | `storage`, `settings`                                     | JSON container (section 15)         |
+| `pwa`           | client | –           | –                                                         | Service worker, offline queue       |
 
 ### 13.1 `catalog`
 
@@ -1227,6 +1230,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.57    | Reorder module (11.2): move buttons in `list.row.controls`, the slot as a row of its own in the tiles; it needs no server part.                                                                                                            |
 | 0.56    | Translation (11.5): German for every module and the core, keys for core screens, auth and dialogs, `check:i18n`, translation guide.                                                                                                        |
 | 0.55    | Translation (11.5): English in `i18n/en.json`, `use()` and fallback, language files copied by the generator, the `i18n` module without Transloco.                                                                                          |
 | 0.54    | Theme module (11.4): Appearance section, `data-theme` per device, boot script against a flash of the wrong palette.                                                                                                                        |

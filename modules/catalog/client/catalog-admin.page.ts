@@ -90,12 +90,13 @@ interface Tile {
                   }
                 </button>
               }
+              <!-- list.row.controls (spec 11.2): its own row, so it fits next to nothing on a phone -->
+              <mcrs-slot
+                class="mcrs-catalog-row-controls"
+                name="list.row.controls"
+                [injector]="rowInjector(tile.id, index, tiles.length)"
+              />
               <div class="mcrs-catalog-actions">
-                <mcrs-slot
-                  class="mcrs-catalog-row-controls"
-                  name="list.row.controls"
-                  [injector]="rowInjector(tile.id, index, tiles.length)"
-                />
                 <button
                   type="button"
                   role="switch"
@@ -219,6 +220,10 @@ interface Tile {
     }
     .mcrs-catalog-row-controls {
       display: flex;
+      border-top: 1px solid var(--mcrs-color-border);
+    }
+    .mcrs-catalog-row-controls:empty {
+      display: none;
     }
     .mcrs-catalog-icon {
       display: inline-flex;
