@@ -49,15 +49,26 @@ export const SHELL_TOPBAR_RIGHT = slotToken('shell.topbar.right');
 /** Below the page, kept at the bottom of the screen, for example the bill bar of the orders module. */
 export const SHELL_BOTTOM = slotToken('shell.bottom');
 
-/** Shows the components of a slot, in their order. Shows nothing when no module contributes. */
+/**
+ * Shows the components of a slot, in their order. Shows nothing when no module contributes. Each
+ * contribution sits in an element `data-mcrs-module="<id>"` of its module (`display: contents`, so the
+ * layout does not change): a module's CSS reaches its own components with `[data-mcrs-module="<id>"]`.
+ */
 @Component({
   selector: 'mcrs-slot',
   imports: [NgComponentOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[attr.name]': 'name()' },
+  styles: `
+    .mcrs-slot-entry {
+      display: contents;
+    }
+  `,
   template: `
     @for (entry of entries(); track $index) {
-      <ng-container *ngComponentOutlet="entry.component; injector: injector() ?? own" />
+      <span class="mcrs-slot-entry" [attr.data-mcrs-module]="entry.module">
+        <ng-container *ngComponentOutlet="entry.component; injector: injector() ?? own" />
+      </span>
     }
   `,
 })

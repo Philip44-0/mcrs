@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideClientModules } from './client-module';
 import { ShellComponent } from './shell';
@@ -50,6 +51,19 @@ describe('the shell', () => {
     expect(bottom.previousElementSibling?.tagName).toBe('MAIN');
   });
 
+  it('marks <main> with the module of the page that is shown', async () => {
+    const fixture = TestBed.createComponent(ShellComponent);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/waiter/tables');
+    fixture.detectChanges();
+    const main = (fixture.nativeElement as HTMLElement).querySelector('main')!;
+    expect(main.getAttribute('data-mcrs-module')).toBe('back-button');
+
+    await router.navigateByUrl('/waiter'); // the area's home page belongs to the core
+    fixture.detectChanges();
+    expect(main.hasAttribute('data-mcrs-module')).toBe(false);
+  });
+
   it('shows the page of the route inside the frame', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/waiter/tables');
@@ -67,6 +81,9 @@ describe('the design tokens', () => {
       '--mcrs-color-muted',
       '--mcrs-color-accent',
       '--mcrs-color-danger',
+      '--mcrs-color-on-danger',
+      '--mcrs-color-backdrop',
+      '--mcrs-shadow',
       '--mcrs-radius',
       '--mcrs-space-1',
       '--mcrs-space-4',
@@ -75,6 +92,14 @@ describe('the design tokens', () => {
     ])
       expect(css).toContain(`${token}:`);
     expect(css).toContain('prefers-color-scheme: dark');
+  });
+
+  it('give the dark palette every colour of the light one', () => {
+    const light = /:root \{([^}]*)\}/.exec(css)![1]!;
+    const dark = /:root\[data-theme='dark'\] \{([^}]*)\}/.exec(css)![1]!;
+    const colours = (block: string) =>
+      [...block.matchAll(/(--mcrs-(?:color-[a-z-]+|shadow)):/g)].map((m) => m[1]).sort();
+    expect(colours(dark)).toEqual(colours(light));
   });
 
   it('make tap targets at least 44 px', () => {

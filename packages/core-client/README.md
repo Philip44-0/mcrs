@@ -23,7 +23,7 @@ src/
   handshake.ts      HandshakeService: POST /api/_core/handshake on startup, CLIENT_API
   mismatch-screen.ts the screen when client and server modules differ (no module needed)
   start-page.ts     the page at / while no module provides one
-  styles/tokens.css the design tokens (light and dark) and the 44 px tap targets
+  styles/tokens.css the design tokens (light and dark) and the 44 px tap targets; see docs/styling.md
 ```
 
 ## A module's client part

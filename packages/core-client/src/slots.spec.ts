@@ -55,6 +55,28 @@ describe('slots', () => {
     expect(element.textContent).not.toContain('back'); // contributed to another slot
   });
 
+  it('put every contribution into the scope of its module (data-mcrs-module)', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([
+          { id: 'settings', slots: [{ slot: 'shell.topbar.right', component: Cog }] },
+          { id: 'help', slots: [{ slot: 'shell.topbar.right', component: Help }] },
+        ]),
+      ],
+    });
+
+    const element = render();
+
+    const scoped = [...element.querySelectorAll('mcrs-slot [data-mcrs-module]')].map((e) => [
+      e.getAttribute('data-mcrs-module'),
+      e.textContent,
+    ]);
+    expect(scoped).toEqual([
+      ['settings', 'cog'],
+      ['help', 'help'],
+    ]);
+  });
+
   it('render nothing for a slot that no installed module contributes to', () => {
     TestBed.configureTestingModule({ providers: [provideClientModules([])] });
 

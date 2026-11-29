@@ -14,6 +14,10 @@
   --mcrs-color-accent: #1f6feb;
   --mcrs-color-on-accent: #ffffff;
   --mcrs-color-danger: #c62828;
+  --mcrs-color-on-danger: #ffffff;
+  /* Behind dialogs, and the shadow of things that float above the page. */
+  --mcrs-color-backdrop: rgb(0 0 0 / 45%);
+  --mcrs-shadow: 0 12px 40px rgb(0 0 0 / 30%);
 
   --mcrs-radius: 8px;
   --mcrs-space-1: 4px;
@@ -38,6 +42,9 @@
     --mcrs-color-accent: #4c8dff;
     --mcrs-color-on-accent: #0b0d10;
     --mcrs-color-danger: #ff6b6b;
+    --mcrs-color-on-danger: #0b0d10;
+    --mcrs-color-backdrop: rgb(0 0 0 / 60%);
+    --mcrs-shadow: 0 12px 40px rgb(0 0 0 / 60%);
   }
 }
 
@@ -50,6 +57,9 @@
   --mcrs-color-accent: #4c8dff;
   --mcrs-color-on-accent: #0b0d10;
   --mcrs-color-danger: #ff6b6b;
+  --mcrs-color-on-danger: #0b0d10;
+  --mcrs-color-backdrop: rgb(0 0 0 / 60%);
+  --mcrs-shadow: 0 12px 40px rgb(0 0 0 / 60%);
 }
 
 *,

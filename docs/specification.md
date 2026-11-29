@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.52 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.53 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -845,14 +845,16 @@ The core defines design tokens as CSS custom properties, with light and dark pal
 
 ```
 --mcrs-color-bg  --mcrs-color-surface  --mcrs-color-text  --mcrs-color-muted  --mcrs-color-border
---mcrs-color-accent  --mcrs-color-on-accent  --mcrs-color-danger  --mcrs-radius  --mcrs-space-1…4
+--mcrs-color-accent  --mcrs-color-on-accent  --mcrs-color-danger  --mcrs-color-on-danger
+--mcrs-color-backdrop  --mcrs-shadow  --mcrs-radius  --mcrs-space-1…4
 --mcrs-font-size-base  --mcrs-font-family  --mcrs-tap-target (min 44px)
 ```
 
 They are defined in `packages/core-client/src/styles/tokens.css`, which the client build loads first. It also sets the page background, text and font, and gives buttons, inputs and selects at least `--mcrs-tap-target` height (buttons also width). `data-theme="light"` or `"dark"` on `<html>` overrides `prefers-color-scheme`.
 
 - The `theme` module adds a manual light/dark/system choice (`data-theme` attribute, stored per device).
-- A module can override tokens inside its own scope by wrapping its root element with `data-mcrs-module="<id>"` and its own CSS.
+- A module can override tokens inside its own scope with `[data-mcrs-module="<id>"]` in the `styles` of its `ClientModule`. The core sets the attribute: on `<main>` the module of the page shown (`data.module` of the route; none on core pages), and around every slot contribution an element with its module's id (`display: contents`, so the layout does not change).
+- The dark palette defines every colour token of the light one. The styling guide for module authors is `docs/styling.md`.
 - Minimum tap target 44 px, bill bar fixed at the bottom of the screen, safe-area insets respected.
 
 ### 11.5 Translation abstraction
@@ -1213,6 +1215,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.53    | Theming (11.4): tokens `on-danger`, `backdrop`, `shadow`; the core sets `data-mcrs-module` on pages and slot contributions; styling guide.                                                                                                 |
 | 0.52    | Back button (11.3): history depth, `data.parent` with parameters, area home as fallback, start pages without it.                                                                                                                           |
 | 0.51    | Live updates (10): `catalog.changed`, `tables.changed`, `stock.changed` from the modules; waiter screens reload quietly.                                                                                                                   |
 | 0.50    | Realtime client (10): `LiveService` with `on`, `changes`, `status`, reconnect with backoff and resume, closed on logout.                                                                                                                   |

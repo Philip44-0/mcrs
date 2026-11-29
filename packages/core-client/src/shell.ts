@@ -1,9 +1,18 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterOutlet, type ActivatedRouteSnapshot } from '@angular/router';
 import { HandshakeService } from './handshake';
 import { LiveService } from './live';
 import { MismatchScreen } from './mismatch-screen';
 import { SlotOutlet } from './slots';
+
+/** The module of the page that is shown: `data.module` of the deepest route (null for core pages). */
+function moduleOf(root: ActivatedRouteSnapshot): string | null {
+  let route = root;
+  while (route.firstChild !== null) route = route.firstChild;
+  const module: unknown = route.data['module'];
+  return typeof module === 'string' ? module : null;
+}
 
 /**
  * The frame around every page (spec 11.2): a top bar with the slots `shell.topbar.left` and
@@ -22,7 +31,7 @@ import { SlotOutlet } from './slots';
       <span class="mcrs-topbar-title">MCRS</span>
       <mcrs-slot class="mcrs-topbar-side mcrs-topbar-end" name="shell.topbar.right" />
     </header>
-    <main class="mcrs-page">
+    <main class="mcrs-page" [attr.data-mcrs-module]="pageModule()">
       @if (handshake.showMismatch()) {
         <mcrs-mismatch-screen />
       } @else {
@@ -91,4 +100,17 @@ export class ShellComponent {
   protected readonly handshake = inject(HandshakeService);
   /** Started with the app: it connects while somebody is logged in (spec 10, "Realtime"). */
   protected readonly live = inject(LiveService);
+  /**
+   * The module of the current page, on `<main>` as `data-mcrs-module` (spec 11.4): a module's CSS reaches
+   * its pages with `[data-mcrs-module="<id>"]`, also to override tokens there.
+   */
+  protected readonly pageModule = signal<string | null>(null);
+
+  constructor() {
+    const router = inject(Router);
+    router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationEnd)
+        this.pageModule.set(moduleOf(router.routerState.snapshot.root));
+    });
+  }
 }
