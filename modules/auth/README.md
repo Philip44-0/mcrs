@@ -3,7 +3,7 @@
 The default auth module: users and their passwords, sessions, and the capability `auth@1` (see
 `packages/shared/src/auth.ts`). Required: MCRS does not start without a provider of `auth@1`.
 
-The user management API comes in a later issue of milestone M03. CSRF protection is not part of this
+CSRF protection is not part of this
 module: the core checks the `mcrs_csrf` token for every module's POST, PUT, PATCH and DELETE, login
 and setup included (see the specification, section 12.1).
 
@@ -87,6 +87,37 @@ Guessing passwords is slowed down per username and per address:
 - The counts are kept in memory: a restart forgets them.
 - The address is the one of the connection. Behind a reverse proxy, every client has the proxy's
   address, and the per-address limit counts them together; raise `loginAttemptsPerIp` there.
+
+## Changing the own password
+
+`POST /api/auth/change-password` (logged in) with `{ "currentPassword", "newPassword" }`. A wrong
+current password gets 403 `auth.passwordRequired`. The new password follows the usual rules. It clears
+`mustChangePassword`, logs the user out on their other devices and gives this device a fresh cookie.
+
+## User management (admins)
+
+All under `/api/auth/users`, only for the role `admin`:
+
+| Request                          | Body                                                                  | Answer         |
+| -------------------------------- | --------------------------------------------------------------------- | -------------- |
+| `GET /users`                     |                                                                       | `{ users }`    |
+| `GET /users/:id`                 |                                                                       | `{ user }`     |
+| `POST /users`                    | `username`, `displayName`, `password`, `roles`, `mustChangePassword`? | 201 `{ user }` |
+| `PATCH /users/:id`               | any of `displayName`, `roles`, `active`, `mustChangePassword`         | `{ user }`     |
+| `POST /users/:id/reset-password` | `password`, `adminPassword`                                           | `{ user }`     |
+| `DELETE /users/:id`              | `adminPassword`                                                       | 204            |
+
+- Users are shown without password hash and token version.
+- A new user has to change the password on first login unless `mustChangePassword: false` is sent.
+  A reset password has to be changed too.
+- **Destructive actions need the admin's own password** (`adminPassword`): deactivating
+  (`active: false`), resetting a password and deleting. Missing or wrong: 403
+  `auth.passwordRequired`.
+- Deactivating, resetting and deleting log the user out on every device. Deleting is a soft delete,
+  and the username can be used again.
+- **The last active admin** cannot be deleted, deactivated or lose the role `admin` (409
+  `auth.lastAdmin`). Make another user an admin first.
+- The username cannot be changed.
 
 ## Users
 
