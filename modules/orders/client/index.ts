@@ -87,6 +87,13 @@ const orders: ClientModule = {
       'orders.notePlaceholder': 'For example: no onions',
       'orders.noteSingle': 'Only for one of the {count}',
       'orders.saveNote': 'Save',
+      'orders.send': 'Send',
+      'orders.sending': 'Sending…',
+      'orders.sentNotice': 'Sent. The new lines are now on the bill.',
+      'orders.sendFailed': 'Sending did not work. The lines are kept; please try again.',
+      'orders.soldOut': '{name} is sold out. Remove it and send again.',
+      'orders.itemUnavailable': '{name} cannot be ordered now. Remove it and send again.',
+      'orders.tableInactive': 'This table is switched off. Nothing was sent.',
     }),
   ],
 };

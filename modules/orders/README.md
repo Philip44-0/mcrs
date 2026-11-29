@@ -1,10 +1,10 @@
 # orders
 
-Bills, orders and paying (spec 13.3). Needs `storage@1`, `auth@1`, `tables@1` and
-`dialog@1`.
+Bills, orders and paying (spec 13.3). Needs `storage@1`, `auth@1`, `catalog@1`,
+`tables@1` and `dialog@1`.
 
-So far: the waiter's table selection, the draft bill, the bill bar and the bill view. Sending and
-paying follow in milestone M06.
+So far: the waiter's table selection, the draft bill, the bill bar, the bill view and sending. Safe
+retries and paying follow in milestone M06.
 
 ## Table selection
 
@@ -35,6 +35,15 @@ pieces are new and the total of the bill (sent plus new), and opens `/waiter/t/:
 view lists the new lines with `-` and `+` (a line at 0 disappears), then the sent lines, which cannot be
 changed, and the total. "Back to the menu" returns to the sub-category the waiter came from.
 
+## Sending
+
+"Send" on the bill view sends the new lines as one order with an id made on the phone (UUIDv7). The
+server does everything in one transaction: it checks the table and every item (name and price are
+taken from the catalog as a snapshot), runs the guards `orders.order.sending` (for example stock),
+opens the bill if needed and stores order and lines. Only after the commit is `orders.order.sent`
+announced. If anything refuses, nothing is stored and the bill view says why; the draft is cleared
+only when the server confirmed the order.
+
 ## Data
 
 - `orders_bills`: `tableId`, `status` (`open` or `paid`). One open bill per table.
@@ -44,10 +53,11 @@ changed, and the total. "Back to the menu" returns to the sub-category the waite
 
 ## API
 
-| Request                          | Access            | Answer                                                               |
-| -------------------------------- | ----------------- | -------------------------------------------------------------------- |
-| `GET /api/orders/tables`         | `waiter`, `admin` | `{ tables }`: `{ id, label, openBillId }`                            |
-| `GET /api/orders/bills/:tableId` | `waiter`, `admin` | `{ table, bill }`: the open bill and its sent lines, or `bill: null` |
+| Request                                  | Access            | Answer                                                               |
+| ---------------------------------------- | ----------------- | -------------------------------------------------------------------- |
+| `GET /api/orders/tables`                 | `waiter`, `admin` | `{ tables }`: `{ id, label, openBillId }`                            |
+| `GET /api/orders/bills/:tableId`         | `waiter`, `admin` | `{ table, bill }`: the open bill and its sent lines, or `bill: null` |
+| `POST /api/orders/bills/:tableId/orders` | `waiter`, `admin` | 201 `{ order }`; body `{ id, lines: [{ itemId, qty, note? }] }`      |
 
 `tables` holds only active tables, in the order of `tables@1`. `openBillId` is null when the table
 has no open bill.

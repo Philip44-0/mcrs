@@ -27,3 +27,24 @@ export interface TableBill {
   /** The open bill with its sent lines in the order they were sent, or null when there is none. */
   bill: { id: string; status: BillStatus; lines: BillLine[] } | null;
 }
+
+/** A line as the client sends it: the server takes name and price from the catalog. */
+export interface SendOrderLine {
+  itemId: string;
+  qty: number;
+  note?: string;
+}
+
+/** The body of `POST /api/orders/bills/:tableId/orders`. The id is chosen by the client (UUIDv7). */
+export interface SendOrderRequest {
+  id: string;
+  lines: SendOrderLine[];
+}
+
+/** A sent order: the answer of sending and the payload of the event `orders.order.sent`. */
+export interface SentOrder {
+  id: string;
+  billId: string;
+  tableId: string;
+  lines: BillLine[];
+}

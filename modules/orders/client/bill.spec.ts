@@ -84,7 +84,9 @@ async function start() {
   async function settle(answer: TableBill = sent) {
     for (let round = 0; round < 3; round++) {
       await new Promise((resolve) => setTimeout(resolve));
-      for (const request of http.match((r) => r.url.startsWith('/api/orders/bills/')))
+      for (const request of http.match(
+        (r) => r.method === 'GET' && r.url.startsWith('/api/orders/bills/'),
+      ))
         request.flush(answer);
     }
     await harness.fixture.whenStable();
@@ -287,5 +289,62 @@ describe('the bill view', () => {
     await settle();
 
     expect(draft.lines('t1')).toEqual([{ itemId: 'i1', name: 'Cola', priceCents: 350, qty: 1 }]);
+  });
+
+  it('sends the new lines as one order and clears the draft when the server confirms', async () => {
+    const { draft, http, go, page, settle } = await start();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.add('t1', water);
+    draft.setNote('t1', `i2\u0000`, 'warm');
+    await go('/waiter/t/t1/bill');
+
+    page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const request = http.expectOne('/api/orders/bills/t1/orders');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect(request.request.body.lines).toEqual([
+      { itemId: 'i1', qty: 2 },
+      { itemId: 'i2', qty: 1, note: 'warm' },
+    ]);
+    expect(page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.disabled).toBe(true);
+    request.flush({ order: {} }, { status: 201, statusText: 'Created' });
+    await settle(); // the bill is loaded again
+
+    expect(draft.lines('t1')).toEqual([]);
+    expect(page().querySelector('[role="status"]')!.textContent).toContain('Sent.');
+    expect(page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.disabled).toBe(true);
+  });
+
+  it('keeps the draft and names the item when the server refuses', async () => {
+    const { draft, http, go, page, settle } = await start();
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+
+    page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    http
+      .expectOne('/api/orders/bills/t1/orders')
+      .flush(
+        { error: { code: 'stock.soldOut', message: 'x', details: { itemId: 'i1' } } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle();
+
+    expect(draft.lines('t1')).toHaveLength(1);
+    expect(page().querySelector('.mcrs-orders-send-error')!.textContent).toContain(
+      'Cola is sold out.',
+    );
+    expect(page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.disabled).toBe(false);
+  });
+
+  it('cannot send an empty draft', async () => {
+    const { go, page } = await start();
+    await go('/waiter/t/t1/bill', { table: sent.table, bill: null });
+
+    expect(page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.disabled).toBe(true);
   });
 });

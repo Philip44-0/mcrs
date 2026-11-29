@@ -1,4 +1,5 @@
 import type { Orderable } from './catalog';
+import type { SendOrderLine, SentOrder } from './orders';
 
 /**
  * Typed payloads for events, guards and filters.
@@ -15,6 +16,8 @@ export interface EventPayloads {
   'catalog.item.updated': { itemId: string };
   'catalog.item.removed': { itemId: string };
   'tables.table.changed': { tableId: string };
+  /** After the commit of a sent order, with the stored lines (snapshots of name and price). */
+  'orders.order.sent': SentOrder;
 }
 
 /** Guard name -> payload that is passed to the guards. */
@@ -22,7 +25,7 @@ export interface GuardPayloads {
   'orders.order.sending': {
     orderId: string;
     tableId: string;
-    lines: Array<{ itemId: string; qty: number }>;
+    lines: SendOrderLine[];
   };
 }
 
