@@ -35,6 +35,7 @@ const tables: ClientModule = {
       area: 'admin',
       path: 'tables',
       loadComponent: () => import('./tables-admin.page').then((m) => m.TablesAdminPage),
+      data: { parent: '/admin' },
     },
   ],
   slots: [{ slot: 'area.menu.admin', component: TablesMenuEntry, order: 20 }],

@@ -37,12 +37,38 @@ const waiter = () => import('./catalog-waiter.page').then((m) => m.CatalogWaiter
 const catalog: ClientModule = {
   id: 'catalog',
   routes: [
-    { area: 'admin', path: 'catalog', loadComponent: page },
-    { area: 'admin', path: 'catalog/:categoryId', loadComponent: page },
-    { area: 'admin', path: 'catalog/:categoryId/:subCategoryId', loadComponent: page },
-    { area: 'waiter', path: 't/:tableId', loadComponent: waiter },
-    { area: 'waiter', path: 't/:tableId/c/:categoryId', loadComponent: waiter },
-    { area: 'waiter', path: 't/:tableId/c/:categoryId/s/:subId', loadComponent: waiter },
+    // data.parent: where the back button leads after a direct open (spec 11.3)
+    { area: 'admin', path: 'catalog', loadComponent: page, data: { parent: '/admin' } },
+    {
+      area: 'admin',
+      path: 'catalog/:categoryId',
+      loadComponent: page,
+      data: { parent: '/admin/catalog' },
+    },
+    {
+      area: 'admin',
+      path: 'catalog/:categoryId/:subCategoryId',
+      loadComponent: page,
+      data: { parent: '/admin/catalog/:categoryId' },
+    },
+    {
+      area: 'waiter',
+      path: 't/:tableId',
+      loadComponent: waiter,
+      data: { parent: '/waiter/tables' },
+    },
+    {
+      area: 'waiter',
+      path: 't/:tableId/c/:categoryId',
+      loadComponent: waiter,
+      data: { parent: '/waiter/t/:tableId' },
+    },
+    {
+      area: 'waiter',
+      path: 't/:tableId/c/:categoryId/s/:subId',
+      loadComponent: waiter,
+      data: { parent: '/waiter/t/:tableId/c/:categoryId' },
+    },
   ],
   slots: [{ slot: 'area.menu.admin', component: CatalogMenuEntry, order: 10 }],
   providers: [

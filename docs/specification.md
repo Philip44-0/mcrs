@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.51 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.52 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -833,6 +833,12 @@ State is part of the URL, so the browser's own back button always works and a re
 
 Bill → back returns to the previous history entry, which is the sub-category the waiter came from. The `back-button` module only adds the visible button (`Location.back()`, with a `data.parent` fallback when there is no history).
 
+- **Back button** (`back-button`, client only, slot `shell.topbar.left`): "‹ Back", at least 44 px.
+  - It counts how many pages of the app lie behind the current one (a new page +1, the browser's back −1, a page opened with `replaceUrl` ±0). Above 0 it calls `Location.back()`; at 0 (the page was opened directly or reloaded) it never leaves the app but goes to the parent page.
+  - The parent is the route's `data.parent`, with `:name` filled in from the address (for example `{ parent: '/waiter/t/:tableId' }`); without one, the home page of the area (`/admin`, `/waiter`); outside an area none, and then the button is only shown when history lies behind.
+  - Not shown on `/`, `/login`, `/admin` and `/waiter`.
+  - Parents of the installed pages: `/admin/catalog` → `/admin`, its categories and sub-categories → one level up; `/admin/tables` → `/admin`; `/waiter/tables` → `/waiter`; `/waiter/t/:tableId` → `/waiter/tables`, then one level up each; the bill → `/waiter/t/:tableId`.
+
 ### 11.4 Theming
 
 The core defines design tokens as CSS custom properties, with light and dark palettes selected through `prefers-color-scheme`:
@@ -1207,6 +1213,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.52    | Back button (11.3): history depth, `data.parent` with parameters, area home as fallback, start pages without it.                                                                                                                           |
 | 0.51    | Live updates (10): `catalog.changed`, `tables.changed`, `stock.changed` from the modules; waiter screens reload quietly.                                                                                                                   |
 | 0.50    | Realtime client (10): `LiveService` with `on`, `changes`, `status`, reconnect with backoff and resume, closed on logout.                                                                                                                   |
 | 0.49    | Realtime (10): `live@1` from the core, wire format, roles on resume, ring buffer of 200 and `live.reset`, shutdown.                                                                                                                        |

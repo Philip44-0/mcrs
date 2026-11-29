@@ -35,6 +35,10 @@
     {
       "id": "stock",
       "path": "modules/stock"
+    },
+    {
+      "id": "back-button",
+      "path": "modules/back-button"
     }
   ]
 }
