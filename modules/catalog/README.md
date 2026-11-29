@@ -21,7 +21,10 @@ dialogs module) for its "+" dialogs.
 - Every entry has an **Available** switch. An entry that is switched off, or that lies in a
   switched-off category, is greyed out and marked `(No longer available)`; waiters cannot order it
   (`Orderable.available` is false).
-- Deleting and reordering come with the next issues of M05.
+- Every entry has **Edit** (item form, or the name dialog for categories) and **Delete**, which asks
+  first; for a category it names what is inside, and that is deleted with it.
+- When somebody else changed an entry meanwhile, the page says so and reloads the list.
+- Reordering comes with the next issue of M05.
 
 ## The item form
 
@@ -52,27 +55,32 @@ class QuantityField {
 - `catalog_items`: `categoryId` (always a sub-category), `name`, `priceCents`, `active`, `sortOrder`.
 - Names have 1 to 100 characters. Prices are whole cents (3.50 is `350`), from 0 to 10,000,000.
 - Every list has its own order (`sortOrder`); new entries go to the end. It is the order waiters see.
-- Deleting is a soft delete. A category that still has sub-categories or items cannot be deleted.
+- Deleting is a soft delete: the records stay in storage, marked as removed. Deleting a category
+  with contents needs `?withContents=true` and then removes its sub-categories and items too.
 
 ## API (`/api/catalog`)
 
 Reading needs a login, writing the role `admin`.
 
-| Request                     | Body                                                          | Answer                         |
-| --------------------------- | ------------------------------------------------------------- | ------------------------------ |
-| `GET /categories`           | (`?parentId=<id>` for the sub-categories)                     | `{ categories }`               |
-| `GET /categories/:id`       |                                                               | `{ category }`                 |
-| `GET /categories/:id/items` |                                                               | `{ items }`                    |
-| `GET /items/:id`            |                                                               | `{ item }`                     |
-| `POST /categories`          | `name`, `parentId`?                                           | 201 `{ category }`             |
-| `PATCH /categories/:id`     | `name`?, `active`?                                            | `{ category }`                 |
-| `DELETE /categories/:id`    |                                                               | 204, or 409 `catalog.notEmpty` |
-| `POST /items`               | `categoryId`, `name`, `priceCents`                            | 201 `{ item }`                 |
-| `PATCH /items/:id`          | `name`?, `priceCents`?, `active`?, `categoryId`?              | `{ item }`                     |
-| `DELETE /items/:id`         |                                                               | 204                            |
-| `POST /reorder`             | `parentId` (null, a category or a sub-category), `orderedIds` | 204                            |
+| Request                        | Body                                                          | Answer                         |
+| ------------------------------ | ------------------------------------------------------------- | ------------------------------ |
+| `GET /categories`              | (`?parentId=<id>` for the sub-categories)                     | `{ categories }`               |
+| `GET /categories/:id`          |                                                               | `{ category }`                 |
+| `GET /categories/:id/items`    |                                                               | `{ items }`                    |
+| `GET /items/:id`               |                                                               | `{ item }`                     |
+| `POST /categories`             | `name`, `parentId`?                                           | 201 `{ category }`             |
+| `PATCH /categories/:id`        | `name`?, `active`?                                            | `{ category }`                 |
+| `GET /categories/:id/contents` | (admin)                                                       | `{ subCategories, items }`     |
+| `DELETE /categories/:id`       | (`?withContents=true`)                                        | 204, or 409 `catalog.notEmpty` |
+| `POST /items`                  | `categoryId`, `name`, `priceCents`                            | 201 `{ item }`                 |
+| `PATCH /items/:id`             | `name`?, `priceCents`?, `active`?, `categoryId`?              | `{ item }`                     |
+| `DELETE /items/:id`            |                                                               | 204                            |
+| `POST /reorder`                | `parentId` (null, a category or a sub-category), `orderedIds` | 204                            |
 
-Errors: `catalog.invalidName`, `catalog.invalidPrice`, `catalog.tooDeep`, `catalog.notASubCategory`,
+Entries carry `rev`; send it back as `ifRev` in a `PATCH` to get 409 `catalog.conflict` instead of
+overwriting a change somebody else made meanwhile.
+
+Errors: `catalog.conflict`, `catalog.invalidName`, `catalog.invalidPrice`, `catalog.tooDeep`, `catalog.notASubCategory`,
 `catalog.invalidOrder`, `catalog.categoryNotFound`, `catalog.itemNotFound`.
 
 ## catalog@1

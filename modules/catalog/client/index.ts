@@ -55,6 +55,16 @@ const catalog: ClientModule = {
       'catalog.create': 'Create',
       'catalog.save': 'Save',
       'catalog.available': 'Available',
+      'catalog.edit': 'Edit',
+      'catalog.rename': 'Rename',
+      'catalog.delete': 'Delete',
+      'catalog.cancel': 'Cancel',
+      'catalog.deleteTitle': 'Delete "{name}"?',
+      'catalog.deleteContents':
+        'It contains {subCategories} sub-categories and {items} items. They are deleted with it.',
+      'catalog.conflict': 'Somebody else changed this meanwhile. The list was reloaded.',
+      'catalog.conflictInForm':
+        'Somebody else changed this meanwhile. Close the form and open it again.',
       'catalog.item.unavailable': '(No longer available)',
       'catalog.inheritedOff': '{name} is switched off, so nothing in it can be ordered.',
       'catalog.editItem': 'Edit item',

@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.31 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.32 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -955,8 +955,9 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 - **Data:** collections `catalog_categories` (`name`, `parentId`, `active`, `sortOrder`) and `catalog_items` (`categoryId`, `name`, `priceCents`, `active`, `sortOrder`). A category with `parentId` null is a top-level category; one whose parent is top-level is a sub-category. A third level is refused (`catalog.tooDeep`), and items only belong to sub-categories (`catalog.notASubCategory`). Names have 1 to 100 characters; prices are whole cents from 0 to 10,000,000. A new entry goes to the end of its list.
 - **API** under `/api/catalog` (reading: logged in; writing: role `admin`):
   - `GET /categories` (top level) or `GET /categories?parentId=<id>` (sub-categories) → `{ categories }`, `GET /categories/:id` → `{ category }`, `GET /categories/:id/items` → `{ items }`, `GET /items/:id` → `{ item }`. Lists are in `sortOrder` and include deactivated entries.
-  - `POST /categories` (`{ name, parentId? }`), `PATCH /categories/:id` (`name`, `active`), `DELETE /categories/:id` (soft delete; a category that still has sub-categories or items gets 409 `catalog.notEmpty`).
-  - `POST /items` (`{ categoryId, name, priceCents }`), `PATCH /items/:id` (`name`, `priceCents`, `active`, `categoryId`: moving it puts it at the end of the new list), `DELETE /items/:id` (soft delete).
+  - `POST /categories` (`{ name, parentId? }`), `PATCH /categories/:id` (`name`, `active`, `ifRev`), `GET /categories/:id/contents` (admin: `{ subCategories, items }`), `DELETE /categories/:id` (soft delete; a category that still has sub-categories or items gets 409 `catalog.notEmpty` with its contents, unless `?withContents=true`: then the category, its sub-categories and all their items are soft-deleted in one transaction, and `catalog.item.removed` is emitted for each item).
+  - `POST /items` (`{ categoryId, name, priceCents }`), `PATCH /items/:id` (`name`, `priceCents`, `active`, `categoryId`: moving it puts it at the end of the new list; `ifRev`), `DELETE /items/:id` (soft delete).
+  - Categories and items carry `rev`. A `PATCH` with `ifRev` that no longer matches (somebody else changed the entry meanwhile) changes nothing and gets 409 `catalog.conflict` with `details.expected` and `details.actual`.
   - `POST /reorder` with `{ parentId, orderedIds }` (as `catalog@1.reorder`), 400 `catalog.invalidOrder` otherwise.
   - Not found: 404 `catalog.categoryNotFound` / `catalog.itemNotFound`.
 - **Events** `catalog.item.created` / `updated` / `removed` with `{ itemId }`.
@@ -970,6 +971,8 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - Messages are translation keys, shown at their field (`catalog.nameRequired`, `catalog.nameInvalid`, `catalog.priceInvalid`); the server's `catalog.invalidName` / `catalog.invalidPrice` are shown the same way.
   - Fields of other modules inject `FORM_FIELD_HOST` (`FormFieldHost` of `@mcrs/core-client`): `record()` is the item (null while it is new), `onValidate(check)` can stop the save with a translation key, and `onSave(save)` is called with the saved item, so a module can store its own data under the item's id. The catalog never saves other modules' data.
 - **Every entry** has Edit and Delete (soft delete), a drag/up/down area through `list.row.controls`, and items and categories can be **deactivated**.
+  - Edit opens the item form for items and the name dialog (filled in) for categories. Delete asks first through `dialog@1` (`confirm`, as a warning); for a category the question names its contents ("It contains 2 sub-categories and 7 items. They are deleted with it."), and confirming deletes them with it.
+  - Every change is sent with `ifRev`. On `catalog.conflict` (or an entry that is gone) the page reloads its list and says that somebody else changed it meanwhile; the item form says so and stays open.
 - **Deactivated or unavailable** entries are greyed out and show `(No longer available)` (key `catalog.item.unavailable`).
   - Every entry in the admin screens has an **Available** switch (`role="switch"`), which sends `PATCH … { active }` for the item or category.
   - An entry is unavailable when it or a category above it is switched off; then it is greyed out (name struck through) with `(No longer available)`, and a list inside a switched-off category says so above its tiles (`catalog.inheritedOff`). The entry's own switch still shows its own state.
@@ -1146,6 +1149,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.32    | Edit and delete (13.1): row actions, confirmation, deleting a category with its contents, `rev`/`ifRev` and `catalog.conflict`.                                                                                                            |
 | 0.31    | Deactivation (13.1): Available switch, inherited unavailability, greyed look; unavailable items cannot be ordered.                                                                                                                         |
 | 0.30    | Item form (13.1): create and edit, messages as keys, `FORM_FIELD_HOST` for fields of other modules (11.2).                                                                                                                                 |
 | 0.29    | Catalog admin screens (13.1): addresses, tiles, "+" dialogs, typing prices; dialogs focus the first field of the content (11.6).                                                                                                           |

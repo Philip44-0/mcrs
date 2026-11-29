@@ -1,7 +1,9 @@
 import type { ModuleEvents, ModuleHooks } from '@mcrs/core-server';
 import {
   ApiError,
+  StorageError,
   type BaseRecord,
+  type CategoryContents,
   type CatalogCategory,
   type CatalogItem,
   type CollectionDef,
@@ -35,8 +37,8 @@ export const ITEMS: CollectionDef = {
   indexes: [['categoryId']],
 };
 
-interface CategoryRecord extends BaseRecord, Omit<CatalogCategory, 'id'> {}
-interface ItemRecord extends BaseRecord, Omit<CatalogItem, 'id'> {}
+interface CategoryRecord extends BaseRecord, Omit<CatalogCategory, 'id' | 'rev'> {}
+interface ItemRecord extends BaseRecord, Omit<CatalogItem, 'id' | 'rev'> {}
 
 const MAX_NAME = 100;
 /** 100,000.00 in the currency of the installation. */
@@ -98,28 +100,43 @@ export class Catalog {
   }
 
   async updateCategory(id: string, change: Record<string, unknown>): Promise<CatalogCategory> {
-    only(change, ['name', 'active']);
+    only(change, ['name', 'active', 'ifRev']);
     const patch: Partial<CategoryRecord> = {};
     if (change.name !== undefined) patch.name = checkName(change.name);
     if (change.active !== undefined) patch.active = checkBoolean(change.active, 'active');
+    const ifRev = checkRev(change.ifRev);
     await this.categoryRecord(id);
-    return category(await this.categories.update(id, patch));
+    return category(await conflicts(() => this.categories.update(id, patch, { ifRev })));
   }
 
-  /** Removes an empty category (soft delete). One with sub-categories or items is refused. */
-  async removeCategory(id: string): Promise<void> {
-    await this.storage.transaction(async (tx) => {
-      await this.categoryRecord(id, { tx });
-      const children = await this.categories.list({ where: { parentId: id }, limit: 1 }, { tx });
-      const items = await this.items.list({ where: { categoryId: id }, limit: 1 }, { tx });
-      if (children.length > 0 || items.length > 0)
-        throw new ApiError(
-          409,
-          'catalog.notEmpty',
-          'The category still contains entries. Delete or move them first.',
-        );
+  /** How many sub-categories and items a category contains (items of its sub-categories included). */
+  async contents(id: string, options?: Options): Promise<CategoryContents> {
+    await this.categoryRecord(id, options);
+    const subs = await this.categories.list({ where: { parentId: id } }, options);
+    const parents = [id, ...subs.map((sub) => sub.id)];
+    const items = await this.items.list({ where: { categoryId: { in: parents } } }, options);
+    return { subCategories: subs.length, items: items.length };
+  }
+
+  /**
+   * Removes a category (soft delete). One that still has sub-categories or items is refused with 409
+   * `catalog.notEmpty` and its contents, unless `withContents` is set: then the category, its
+   * sub-categories and all their items are removed together, in one transaction.
+   */
+  async removeCategory(id: string, withContents = false): Promise<void> {
+    const removedItems = await this.storage.transaction(async (tx) => {
+      const found = await this.contents(id, { tx });
+      if (!withContents && (found.subCategories > 0 || found.items > 0))
+        throw new ApiError(409, 'catalog.notEmpty', 'The category still contains entries.', found);
+      const subs = await this.categories.list({ where: { parentId: id } }, { tx });
+      const parents = [id, ...subs.map((sub) => sub.id)];
+      const items = await this.items.list({ where: { categoryId: { in: parents } } }, { tx });
+      for (const record of items) await this.items.remove(record.id, { tx });
+      for (const sub of subs) await this.categories.remove(sub.id, { tx });
       await this.categories.remove(id, { tx });
+      return items.map((record) => record.id);
     });
+    for (const itemId of removedItems) this.events.emit('catalog.item.removed', { itemId });
   }
 
   // ---------------------------------------------------------------- items
@@ -151,7 +168,8 @@ export class Catalog {
   }
 
   async updateItem(id: string, change: Record<string, unknown>): Promise<CatalogItem> {
-    only(change, ['name', 'priceCents', 'active', 'categoryId']);
+    only(change, ['name', 'priceCents', 'active', 'categoryId', 'ifRev']);
+    const ifRev = checkRev(change.ifRev);
     const patch: Partial<ItemRecord> = {};
     if (change.name !== undefined) patch.name = checkName(change.name);
     if (change.priceCents !== undefined) patch.priceCents = checkPrice(change.priceCents);
@@ -164,7 +182,7 @@ export class Catalog {
         patch.categoryId = target;
         patch.sortOrder = await this.nextSortOrder('items', target, tx); // at the end of the new list
       }
-      return this.items.update(id, patch, { tx });
+      return conflicts(() => this.items.update(id, patch, { tx, ifRev }));
     });
     this.events.emit('catalog.item.updated', { itemId: id });
     return item(updated);
@@ -281,6 +299,7 @@ const category = (record: CategoryRecord): CatalogCategory => ({
   parentId: record.parentId ?? null,
   active: record.active,
   sortOrder: record.sortOrder,
+  rev: record.rev,
 });
 
 const item = (record: ItemRecord): CatalogItem => ({
@@ -290,6 +309,7 @@ const item = (record: ItemRecord): CatalogItem => ({
   priceCents: record.priceCents,
   active: record.active,
   sortOrder: record.sortOrder,
+  rev: record.rev,
 });
 
 function checkName(value: unknown): string {
@@ -313,6 +333,30 @@ function checkBoolean(value: unknown, field: string): boolean {
   if (typeof value !== 'boolean')
     throw new ApiError(400, 'request.invalid', `"${field}" has to be true or false.`);
   return value;
+}
+
+/** `ifRev` from a request: a whole number, or undefined when not given. */
+function checkRev(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1)
+    throw new ApiError(400, 'request.invalid', '"ifRev" has to be a whole number.');
+  return value;
+}
+
+/** A storage conflict (somebody changed the record meanwhile) becomes 409 `catalog.conflict`. */
+async function conflicts<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof StorageError && error.code === 'conflict')
+      throw new ApiError(
+        409,
+        'catalog.conflict',
+        'Somebody else changed this entry meanwhile.',
+        error.details,
+      );
+    throw error;
+  }
 }
 
 function only(change: Record<string, unknown>, allowed: string[]): void {

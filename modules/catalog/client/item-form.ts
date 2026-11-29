@@ -153,6 +153,7 @@ export class ItemForm {
     return {
       ...(name !== item.name ? { name } : {}),
       ...(priceCents !== item.priceCents ? { priceCents } : {}),
+      ifRev: item.rev,
     };
   }
 
@@ -164,6 +165,7 @@ export class ItemForm {
     const known = code === undefined ? undefined : FIELD_ERRORS[code];
     if (known?.field === 'name') this.nameError.set(known.key);
     else if (known?.field === 'price') this.priceError.set(known.key);
+    else if (code === 'catalog.conflict') this.formError.set('catalog.conflictInForm');
     else this.formError.set('catalog.saveFailed');
   }
 }

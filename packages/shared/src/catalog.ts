@@ -36,6 +36,8 @@ export interface CatalogCategory {
   parentId: string | null;
   active: boolean;
   sortOrder: number;
+  /** Goes up with every change; send it back as `ifRev` to detect changes made meanwhile. */
+  rev: number;
 }
 
 /** An item as the API shows it. */
@@ -47,4 +49,12 @@ export interface CatalogItem {
   priceCents: number;
   active: boolean;
   sortOrder: number;
+  /** Goes up with every change; send it back as `ifRev` to detect changes made meanwhile. */
+  rev: number;
+}
+
+/** What a category contains (`GET /api/catalog/categories/:id/contents`). */
+export interface CategoryContents {
+  subCategories: number;
+  items: number;
 }

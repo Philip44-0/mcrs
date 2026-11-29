@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
+import { HttpErrorResponse } from '@angular/common/http';
 import type { CatalogCategory, CatalogItem } from '@mcrs/shared';
 import { CatalogApi } from './catalog-api';
 import { ItemForm, type ItemFormData } from './item-form';
@@ -20,6 +21,8 @@ interface Tile {
   active: boolean;
   /** Can be ordered: it and every category above it are switched on. */
   available: boolean;
+  /** The revision the page knows, sent back as `ifRev`. */
+  rev: number;
 }
 
 /**
@@ -48,6 +51,9 @@ interface Tile {
         <p class="mcrs-catalog-inherited">{{ 'catalog.inheritedOff' | t: { name } }}</p>
       }
 
+      @if (notice(); as key) {
+        <p class="mcrs-catalog-error" role="alert">{{ key | t }}</p>
+      }
       @if (failed()) {
         <p class="mcrs-catalog-error" role="alert">{{ 'catalog.loadFailed' | t }}</p>
       } @else if (tiles(); as tiles) {
@@ -80,7 +86,47 @@ interface Tile {
                   (click)="toggle(tile)"
                 >
                   <span class="mcrs-catalog-switch-track" aria-hidden="true"></span>
-                  {{ 'catalog.available' | t }}
+                  <span class="mcrs-catalog-switch-label">{{ 'catalog.available' | t }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="mcrs-catalog-icon mcrs-catalog-edit"
+                  [attr.aria-label]="('catalog.edit' | t) + ': ' + tile.name"
+                  [title]="'catalog.edit' | t"
+                  (click)="editTile(tile)"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="20"
+                    height="20"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path
+                      fill="currentColor"
+                      d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25Zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="mcrs-catalog-icon mcrs-catalog-delete"
+                  [attr.aria-label]="('catalog.delete' | t) + ': ' + tile.name"
+                  [title]="'catalog.delete' | t"
+                  (click)="remove(tile)"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="20"
+                    height="20"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path
+                      fill="currentColor"
+                      d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12Zm13-15h-3.5l-1-1h-5l-1 1H5v2h14V4Z"
+                    />
+                  </svg>
                 </button>
               </div>
             </div>
@@ -122,6 +168,7 @@ interface Tile {
       gap: var(--mcrs-space-2);
     }
     .mcrs-catalog-entry {
+      container-type: inline-size;
       display: grid;
       border: 1px solid var(--mcrs-color-border);
       border-radius: var(--mcrs-radius);
@@ -150,6 +197,30 @@ interface Tile {
     .mcrs-catalog-actions {
       display: flex;
       border-top: 1px solid var(--mcrs-color-border);
+    }
+    .mcrs-catalog-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: var(--mcrs-tap-target);
+      height: var(--mcrs-tap-target);
+      border: 0;
+      border-left: 1px solid var(--mcrs-color-border);
+      background: transparent;
+      color: var(--mcrs-color-muted);
+    }
+    .mcrs-catalog-delete {
+      color: var(--mcrs-color-danger);
+    }
+    /* Narrow tiles: the switch keeps its track, the word goes. */
+    @container (max-width: 13rem) {
+      .mcrs-catalog-switch-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
     }
     .mcrs-catalog-switch {
       display: flex;
@@ -245,6 +316,8 @@ export class CatalogAdminPage {
   protected readonly tiles = signal<Tile[] | null>(null);
   protected readonly failed = signal(false);
   protected readonly addKey = signal('catalog.newCategory');
+  /** A message for the whole page (translation key), for example after a conflict. */
+  protected readonly notice = signal<string | null>(null);
   /** The name of a switched-off category above this list, if any. */
   protected readonly inheritedOff = signal<string | null>(null);
   /** Whether the categories above this list are all switched on. */
@@ -340,11 +413,90 @@ export class CatalogAdminPage {
   /** Switches an entry on or off (PATCH active) and shows the answer. */
   async toggle(tile: Tile): Promise<void> {
     const active = !tile.active;
-    const next =
-      tile.kind === 'item'
-        ? this.itemTile(await this.api.updateItem(tile.id, { active }))
-        : this.categoryTile(await this.api.updateCategory(tile.id, { active }));
+    await this.guarded(async () => {
+      const next =
+        tile.kind === 'item'
+          ? this.itemTile(await this.api.updateItem(tile.id, { active, ifRev: tile.rev }))
+          : this.categoryTile(await this.api.updateCategory(tile.id, { active, ifRev: tile.rev }));
+      this.replace(next);
+    });
+  }
+
+  /** Edit: the item form for items, the name dialog for categories. */
+  async editTile(tile: Tile): Promise<void> {
+    if (tile.kind === 'item') return this.edit(tile.id);
+    const input = await this.dialogs.open<{ name: string }, { name: string }>(NameDialog, {
+      title: this.translate.t('catalog.rename'),
+      size: 'small',
+      data: { name: tile.name },
+    }).closed;
+    if (input === undefined || input.name === tile.name) return;
+    await this.guarded(async () =>
+      this.replace(
+        this.categoryTile(
+          await this.api.updateCategory(tile.id, { name: input.name, ifRev: tile.rev }),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Delete, after a confirmation through the dialog service. A category names what it contains,
+   * which is deleted with it. Deleting is a soft delete on the server.
+   */
+  async remove(tile: Tile): Promise<void> {
+    await this.guarded(async () => {
+      let message: string | undefined;
+      let withContents = false;
+      if (tile.kind === 'category') {
+        const contents = await this.api.contents(tile.id);
+        withContents = contents.subCategories > 0 || contents.items > 0;
+        if (withContents)
+          message = this.translate.t('catalog.deleteContents', {
+            subCategories: contents.subCategories,
+            items: contents.items,
+          });
+      }
+      const yes = await this.dialogs.confirm({
+        title: this.translate.t('catalog.deleteTitle', { name: tile.name }),
+        message,
+        confirmLabel: this.translate.t('catalog.delete'),
+        cancelLabel: this.translate.t('catalog.cancel'),
+        danger: true,
+      });
+      if (!yes) return;
+      if (tile.kind === 'item') await this.api.removeItem(tile.id);
+      else await this.api.removeCategory(tile.id, withContents);
+      this.items.delete(tile.id);
+      this.tiles.update((tiles) => (tiles ?? []).filter((t) => t.id !== tile.id));
+    });
+  }
+
+  private replace(next: Tile): void {
     this.tiles.update((tiles) => (tiles ?? []).map((t) => (t.id === next.id ? next : t)));
+  }
+
+  /** Runs a change; when somebody else changed the entry meanwhile, says so and reloads the list. */
+  private async guarded(work: () => Promise<void>): Promise<void> {
+    this.notice.set(null);
+    try {
+      await work();
+    } catch (failure) {
+      const code =
+        failure instanceof HttpErrorResponse
+          ? (failure.error as { error?: { code?: string } } | null)?.error?.code
+          : undefined;
+      if (
+        code === 'catalog.conflict' ||
+        code === 'catalog.categoryNotFound' ||
+        code === 'catalog.itemNotFound'
+      ) {
+        await this.load();
+        this.notice.set('catalog.conflict');
+      } else {
+        this.notice.set('catalog.saveFailed');
+      }
+    }
   }
 
   private setParents(parents: CatalogCategory[]): void {
@@ -366,6 +518,7 @@ export class CatalogAdminPage {
       price: null,
       active: category.active,
       available: category.active && this.parentsOn,
+      rev: category.rev,
     };
   }
 
@@ -382,6 +535,7 @@ export class CatalogAdminPage {
       price: formatPrice(item.priceCents),
       active: item.active,
       available: item.active && this.parentsOn,
+      rev: item.rev,
     };
   }
 }
