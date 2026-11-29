@@ -3,15 +3,17 @@ import { ChangeDetectionStrategy, Component, inject, output, signal } from '@ang
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import type { AuthUser } from '@mcrs/shared';
 import { SetupService } from './setup.service';
+import { AUTH_FORM_STYLES } from './styles';
 
 /**
- * The first-run setup screen: creates the first admin while no user exists. It is not routed yet; the
- * login screen (issue #31) shows it when `SetupService.isNeeded()` says so, and listens to `done`.
+ * The first-run setup screen: creates the first admin while no user exists. The login page shows it
+ * when `SetupService.isNeeded()` says so, and listens to `done`.
  */
 @Component({
   selector: 'mcrs-auth-setup',
   imports: [ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: AUTH_FORM_STYLES,
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" data-mcrs-module="auth">
       <h1>Welcome to MCRS</h1>
@@ -19,7 +21,13 @@ import { SetupService } from './setup.service';
 
       <label>
         Username
-        <input formControlName="username" autocomplete="username" autocapitalize="none" />
+        <input
+          formControlName="username"
+          autocomplete="username"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+        />
       </label>
       <label>
         Display name

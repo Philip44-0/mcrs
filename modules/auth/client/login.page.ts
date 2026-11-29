@@ -1,0 +1,140 @@
+import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+import { AuthService, errorMessage, homeOf } from './auth.service';
+import { SetupComponent } from './setup.component';
+import { SetupService } from './setup.service';
+import { AUTH_FORM_STYLES } from './styles';
+
+type View = 'loading' | 'setup' | 'login' | 'choose';
+
+/**
+ * The one door (spec 12.1): `/login` for waiters and admins. A fresh installation shows the first-run
+ * setup here first. After login, admins go to /admin, waiters to /waiter/tables, users with both roles
+ * choose, and users who have to change their password go to /change-password.
+ */
+@Component({
+  selector: 'mcrs-auth-login',
+  imports: [ReactiveFormsModule, SetupComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="mcrs-auth" data-mcrs-module="auth">
+      @switch (view()) {
+        @case ('setup') {
+          <mcrs-auth-setup (done)="setupDone()" />
+        }
+        @case ('login') {
+          <form [formGroup]="form" (ngSubmit)="submit()">
+            <h1>Log in</h1>
+            @if (notice(); as text) {
+              <p class="mcrs-auth-notice">{{ text }}</p>
+            }
+            <label>
+              Username
+              <input
+                formControlName="username"
+                autocomplete="username"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                enterkeyhint="next"
+              />
+            </label>
+            <label>
+              Password
+              <input
+                formControlName="password"
+                type="password"
+                autocomplete="current-password"
+                enterkeyhint="go"
+              />
+            </label>
+            @if (error(); as message) {
+              <p class="mcrs-auth-error" role="alert">{{ message }}</p>
+            }
+            <button type="submit" class="mcrs-auth-primary" [disabled]="busy()">Log in</button>
+          </form>
+        }
+        @case ('choose') {
+          <section class="mcrs-auth-choose">
+            <h1>Hello, {{ auth.user()?.displayName }}</h1>
+            <p>Where do you want to work?</p>
+            <button type="button" class="mcrs-auth-primary" (click)="go('/waiter/tables')">
+              Waiter
+            </button>
+            <button type="button" class="mcrs-auth-primary" (click)="go('/admin')">Admin</button>
+          </section>
+        }
+        @default {
+          <p class="mcrs-auth-notice">Loading…</p>
+        }
+      }
+    </div>
+  `,
+  styles: AUTH_FORM_STYLES,
+})
+export class LoginPage implements OnInit {
+  protected readonly auth = inject(AuthService);
+  private readonly setup = inject(SetupService);
+  private readonly router = inject(Router);
+
+  protected readonly view = signal<View>('loading');
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly notice = signal<string | null>(null);
+
+  protected readonly form = inject(NonNullableFormBuilder).group({
+    username: ['', Validators.required],
+    password: ['', Validators.required],
+  });
+
+  async ngOnInit(): Promise<void> {
+    await this.auth.ensureLoaded();
+    const session = this.auth.session();
+    if (session !== null) {
+      // Logged in already: the same way as after a login.
+      if (session.mustChangePassword) return void this.router.navigateByUrl('/change-password');
+      const home = homeOf(session.user);
+      if (home === null) return this.view.set('choose');
+      if (home !== '/login') return void this.router.navigateByUrl(home);
+    }
+    let needed = false;
+    try {
+      needed = await this.setup.isNeeded();
+    } catch {
+      // The server cannot say: show the login, which reports the problem when it is used.
+    }
+    this.view.set(needed ? 'setup' : 'login');
+  }
+
+  protected setupDone(): void {
+    this.notice.set('The administrator was created. Please log in.');
+    this.view.set('login');
+  }
+
+  async submit(): Promise<void> {
+    const { username, password } = this.form.getRawValue();
+    if (this.form.invalid) return this.error.set('Please enter your username and password.');
+
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const session = await this.auth.login(username, password);
+      this.form.controls.password.reset();
+      if (session.mustChangePassword)
+        return void (await this.router.navigateByUrl('/change-password'));
+      const home = homeOf(session.user);
+      if (home === null) return this.view.set('choose');
+      if (home === '/login') return this.error.set('This user has no area to work in.');
+      await this.router.navigateByUrl(home);
+    } catch (failure) {
+      this.error.set(errorMessage(failure, 'Logging in did not work. Please try again.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected go(url: string): void {
+    void this.router.navigateByUrl(url);
+  }
+}

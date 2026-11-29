@@ -3,7 +3,7 @@
   "name": "Authentication",
   "version": "1.0.0",
   "mcrs": "^1.0.0",
-  "parts": ["server"],
+  "parts": ["server", "client"],
   "provides": ["auth@1"],
   "requires": ["storage@1"],
   "configSchema": {

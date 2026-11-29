@@ -1,7 +1,8 @@
 # auth
 
-The default auth module: users and their passwords, sessions, and the capability `auth@1` (see
-`packages/shared/src/auth.ts`). Required: MCRS does not start without a provider of `auth@1`.
+The default auth module: users and their passwords, sessions, the capability `auth@1` (see
+`packages/shared/src/auth.ts`), and in the client the login screen. Required: MCRS does not start
+without a provider of `auth@1`.
 
 CSRF protection is not part of this
 module: the core checks the `mcrs_csrf` token for every module's POST, PUT, PATCH and DELETE, login
@@ -49,8 +50,7 @@ The setup is public because nobody can log in before the first user exists: whoe
 server first becomes its admin. Do the setup right after installing, before the server is reachable
 from a network you do not trust.
 
-The client part (`client/`) has `SetupService` and the setup screen `SetupComponent`. The screen is
-not routed yet: the login screen (issue #31) shows it while setup is needed.
+In the client, `/login` shows the setup screen while setup is needed.
 
 ## Sessions
 
@@ -87,6 +87,24 @@ Guessing passwords is slowed down per username and per address:
 - The counts are kept in memory: a restart forgets them.
 - The address is the one of the connection. Behind a reverse proxy, every client has the proxy's
   address, and the per-address limit counts them together; raise `loginAttemptsPerIp` there.
+
+## Client part
+
+`client/index.ts` (default export, listed by the generator because `parts` has `"client"`):
+
+| Address            | What                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `/`                | Sends logged-in users to their area and everybody else to `/login`                     |
+| `/login`           | The first-run setup while no user exists, then the login; users with both roles choose |
+| `/change-password` | Choose a new password (logged-in users; required while `mustChangePassword` is set)    |
+
+- After login, admins go to `/admin`, waiters to `/waiter/tables`, users with both roles choose.
+- Guards for `/admin` (role `admin`) and `/waiter` (role `waiter`) through `AREA_ACCESS` of
+  `@mcrs/core-client`. Visitors go to `/login`, users without the role to their own area. The server
+  checks every request anyway.
+- The top bar shows the display name and **Log out**.
+- The screens are one column, full width on a phone, with 44 px controls and inputs of at least
+  16 px font (phones do not zoom in).
 
 ## Changing the own password
 
