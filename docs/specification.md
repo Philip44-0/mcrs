@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.38 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.39 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -793,6 +793,7 @@ The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch scr
 | --------------------------------------------- | -------------------------------------------------------------- |
 | `shell.topbar.left`                           | `back-button`                                                  |
 | `shell.topbar.right`                          | `settings` (cog)                                               |
+| `shell.bottom`                                | `orders` (bill bar)                                            |
 | `settings.section` (12.2)                     | `theme`, `i18n`, `settings` (module overview), `output`, `pwa` |
 | `area.menu.admin` / `area.menu.waiter`        | `catalog`, `tables`, `reports`, …                              |
 | `list.row.controls`                           | `reorder` (up/down buttons, drag handle on desktop)            |
@@ -1020,6 +1021,9 @@ Flow:
    - Other modules reach it through the core-client contract `ORDER_DRAFT` (`add(tableId, { id, name, priceCents })`, `quantity(tableId, itemId)`). The catalog's item tiles inject it optionally: without the orders module the items are listed but cannot be tapped.
    - A tap gives quick feedback: the tile pulses (an outline instead with reduced motion) and shows how many of the item are in the draft.
 3. In the bill view, `+` and `-` change draft lines. At 0 the line is removed. Each line can have a note.
+   - **Bill bar** (slot `shell.bottom`, which the shell keeps at the bottom of the screen above the safe-area inset): on every waiter page below a table except the bill itself. It shows the number of new (unsent) pieces and the total of the bill (sent plus new) and opens `/waiter/t/:tableId/bill`.
+   - **Bill view** (`/waiter/t/:tableId/bill`): the table's label, the new lines with unit price, `-` quantity `+` and line sum, then the sent lines (read-only, with their notes) and the total. "Back to the menu" goes back in the history (to the sub-category the waiter came from), or to `/waiter/t/:tableId` when the bill was opened directly.
+   - `GET /api/orders/bills/:tableId` (roles `waiter` and `admin`) → `TableBill`: `{ table: { id, label }, bill: { id, status, lines } | null }` with the open bill's sent lines (`BillLine`: `id`, `orderId`, `itemId`, `name`, `priceCents`, `qty`, `note`) in the order they were sent. 404 `orders.tableNotFound`. The collections `orders_orders` (`billId`, `sentBy`) and `orders_lines` (`orderId`, `billId`, `itemId`, `name`, `priceCents`, `qty`, `note`, `position`: the place of the line in its bill, which keeps the lines of one order in their order) are defined; sending (step 4) fills them.
 4. **Send:** `POST /api/orders/bills/:tableId/orders` with `{ id, lines }`.
    - Runs in one transaction: guards `orders.order.sending` (stock reserves quantities), insert, commit, then event `orders.order.sent`.
    - If any guard rejects, nothing is saved and the client gets the reason (for example `stock.soldOut` with the item id).
@@ -1171,6 +1175,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.39    | Bill bar and bill view (11.2, 13.3): slot `shell.bottom`, `GET /api/orders/bills/:tableId`, `orders_orders` and `orders_lines`.                                                                                                            |
 | 0.38    | Draft bill (13.3): `DraftService` with local storage, `ORDER_DRAFT` in core-client, tap feedback on item tiles.                                                                                                                            |
 | 0.37    | Waiter screens (13.1): addresses below a table, `GET /categories/:id/orderables`, greyed and disabled unavailable entries.                                                                                                                 |
 | 0.36    | Table selection (13.2, 13.3): `GET /api/orders/tables`, `/waiter/tables` with open bills highlighted.                                                                                                                                      |

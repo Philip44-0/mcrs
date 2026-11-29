@@ -2,8 +2,8 @@
 
 Bills, orders and paying (spec 13.3). Needs `storage@1`, `auth@1` and `tables@1`.
 
-So far: the waiter's table selection and the draft bill. The bill bar, sending and paying follow in
-milestone M06.
+So far: the waiter's table selection, the draft bill, the bill bar and the bill view. Sending and
+paying follow in milestone M06.
 
 ## Table selection
 
@@ -20,15 +20,26 @@ on load, so a refresh keeps the draft; other tabs follow. Nothing goes to the se
 Other modules use it through `ORDER_DRAFT` from `@mcrs/core-client` (`add`, `quantity`); the catalog's
 item tiles do so. They never import this module.
 
+## Bill bar and bill view
+
+Below a table, the bill bar (slot `shell.bottom`) sticks to the bottom of the screen. It shows how many
+pieces are new and the total of the bill (sent plus new), and opens `/waiter/t/:tableId/bill`. The bill
+view lists the new lines with `-` and `+` (a line at 0 disappears), then the sent lines, which cannot be
+changed, and the total. "Back to the menu" returns to the sub-category the waiter came from.
+
 ## Data
 
 - `orders_bills`: `tableId`, `status` (`open` or `paid`). One open bill per table.
+- `orders_orders`: `billId`, `sentBy` (user id). The id is chosen by the client.
+- `orders_lines`: `orderId`, `billId`, `itemId`, snapshot `name` and `priceCents`, `qty`, `note`,
+  `position` (place in the bill; the bill view sorts by it).
 
 ## API
 
-| Request                  | Access            | Answer                                    |
-| ------------------------ | ----------------- | ----------------------------------------- |
-| `GET /api/orders/tables` | `waiter`, `admin` | `{ tables }`: `{ id, label, openBillId }` |
+| Request                          | Access            | Answer                                                               |
+| -------------------------------- | ----------------- | -------------------------------------------------------------------- |
+| `GET /api/orders/tables`         | `waiter`, `admin` | `{ tables }`: `{ id, label, openBillId }`                            |
+| `GET /api/orders/bills/:tableId` | `waiter`, `admin` | `{ table, bill }`: the open bill and its sent lines, or `bill: null` |
 
 `tables` holds only active tables, in the order of `tables@1`. `openBillId` is null when the table
 has no open bill.

@@ -1,9 +1,12 @@
 import type { ServerModule } from '@mcrs/core-server';
+import { ApiError } from '@mcrs/shared';
 import type {
   BaseRecord,
+  BillLine,
   BillStatus,
   CollectionDef,
   StorageProvider,
+  TableBill,
   TablesProvider,
   WaiterTable,
 } from '@mcrs/shared';
@@ -24,18 +27,74 @@ export interface BillRecord extends BaseRecord {
   status: BillStatus;
 }
 
+/** The orders ("rounds") sent for a bill. Their ids are chosen by the client (spec 13.3). */
+export const ORDERS: CollectionDef = {
+  name: 'orders_orders',
+  schemaVersion: 1,
+  fields: { billId: 'string', sentBy: 'string' },
+  indexes: [['billId']],
+};
+
+export interface OrderRecord extends BaseRecord {
+  billId: string;
+  /** The id of the user who sent it. */
+  sentBy: string;
+}
+
+/** The lines of the orders, with a snapshot of the item's name and price. */
+export const LINES: CollectionDef = {
+  name: 'orders_lines',
+  schemaVersion: 1,
+  fields: {
+    orderId: 'string',
+    billId: 'string',
+    itemId: 'string',
+    name: 'string',
+    priceCents: 'number',
+    qty: 'number',
+    note: 'string',
+    position: 'number',
+  },
+  indexes: [['billId'], ['orderId']],
+};
+
+export interface LineRecord extends BaseRecord {
+  orderId: string;
+  billId: string;
+  itemId: string;
+  name: string;
+  priceCents: number;
+  qty: number;
+  note: string | null;
+  /** The place of the line in its bill (0, 1, …): the order in which lines were sent. */
+  position: number;
+}
+
+const lineView = (line: LineRecord): BillLine => ({
+  id: line.id,
+  orderId: line.orderId,
+  itemId: line.itemId,
+  name: line.name,
+  priceCents: line.priceCents,
+  qty: line.qty,
+  note: line.note ?? null,
+});
+
 const staff = { roles: ['waiter', 'admin'] };
 
 /**
- * The orders module: bills, orders and paying (spec 13.3). For now: the waiter's table selection,
- * `GET /api/orders/tables`, with the open bill of every table.
+ * The orders module: bills, orders and paying (spec 13.3). For now: the waiter's table selection
+ * (`GET /api/orders/tables`) and a table's open bill with its sent lines (`GET /api/orders/bills/:tableId`).
  */
 const orders: ServerModule = {
   async register(context) {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     const tables = context.capabilities.get<TablesProvider>('tables@1');
     await storage.defineCollection(BILLS);
+    await storage.defineCollection(ORDERS);
+    await storage.defineCollection(LINES);
     const bills = () => storage.collection<BillRecord>(BILLS.name);
+    const lines = () => storage.collection<LineRecord>(LINES.name);
 
     context.routes.add({
       method: 'GET',
@@ -55,6 +114,37 @@ const orders: ServerModule = {
             openBillId: billOf.get(table.id) ?? null,
           }));
         response.json({ tables: list });
+      },
+    });
+
+    // A table with its open bill and the lines sent so far (the bill view).
+    context.routes.add({
+      method: 'GET',
+      path: '/bills/:tableId',
+      access: staff,
+      handler: async (request, response) => {
+        const tableId = String(request.params.tableId);
+        const table = await tables.getTable(tableId);
+        if (table === null)
+          throw new ApiError(404, 'orders.tableNotFound', 'There is no such table.', { tableId });
+        const [bill] = await bills().list({ where: { tableId, status: 'open' } });
+        const answer: TableBill = {
+          table: { id: table.id, label: table.label },
+          bill:
+            bill === undefined
+              ? null
+              : {
+                  id: bill.id,
+                  status: bill.status,
+                  lines: (
+                    await lines().list({
+                      where: { billId: bill.id },
+                      orderBy: [['position', 'asc']],
+                    })
+                  ).map(lineView),
+                },
+        };
+        response.json(answer);
       },
     });
   },

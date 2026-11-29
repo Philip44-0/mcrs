@@ -6,6 +6,8 @@ import {
   provideTranslations,
   type ClientModule,
 } from '@mcrs/core-client';
+import { BillBar } from './bill-bar';
+import { BillStore } from './bill.store';
 import { DraftService } from './draft.service';
 
 /** The table selection's entry on the waiter home page (slot `area.menu.waiter`). */
@@ -34,8 +36,9 @@ import { DraftService } from './draft.service';
 export class OrdersMenuEntry {}
 
 /**
- * The client part of the orders module (spec 13.3): the waiter's table selection and the draft bill
- * of every table (`ORDER_DRAFT`, used by the catalog's item tiles).
+ * The client part of the orders module (spec 13.3): the waiter's table selection, the draft bill of
+ * every table (`ORDER_DRAFT`, used by the catalog's item tiles), the bill bar (`shell.bottom`) and
+ * the bill view at /waiter/t/:tableId/bill.
  */
 const orders: ClientModule = {
   id: 'orders',
@@ -45,10 +48,19 @@ const orders: ClientModule = {
       path: 'tables',
       loadComponent: () => import('./waiter-tables.page').then((m) => m.WaiterTablesPage),
     },
+    {
+      area: 'waiter',
+      path: 't/:tableId/bill',
+      loadComponent: () => import('./bill.page').then((m) => m.BillPage),
+    },
   ],
-  slots: [{ slot: 'area.menu.waiter', component: OrdersMenuEntry, order: 10 }],
+  slots: [
+    { slot: 'area.menu.waiter', component: OrdersMenuEntry, order: 10 },
+    { slot: 'shell.bottom', component: BillBar },
+  ],
   providers: [
     DraftService,
+    BillStore,
     { provide: ORDER_DRAFT, useExisting: DraftService },
     provideTranslations({
       'orders.tables': 'Tables',
@@ -58,6 +70,16 @@ const orders: ClientModule = {
       'orders.retry': 'Try again',
       'orders.noTables': 'There are no tables yet. An administrator adds them under Tables.',
       'orders.openBill': 'Open bill',
+      'orders.newCount': '{count} new',
+      'orders.showBill': 'Bill',
+      'orders.newLines': 'New',
+      'orders.nothingNew': 'Nothing new yet. Tap items in the menu to add them.',
+      'orders.sentLines': 'Sent',
+      'orders.less': 'One less {name}',
+      'orders.more': 'One more {name}',
+      'orders.total': 'Total',
+      'orders.backToMenu': 'Back to the menu',
+      'orders.billFailed': 'The sent lines could not be loaded.',
     }),
   ],
 };
