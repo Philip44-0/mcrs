@@ -2,6 +2,7 @@ import { MAX_STOCK, type Orderable } from '@mcrs/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LEVELS, type LevelRecord } from './index';
 import { startStock, stopAll } from './testing';
+import { createMemoryStorage } from '@mcrs/shared/conformance';
 
 afterEach(stopAll);
 
@@ -98,5 +99,61 @@ describe('stock levels', () => {
     expect((await set('cola', 1, 'waiter')).status).toBe(403);
     expect((await call('GET', '/levels'))?.status).toBe(401);
     expect((await call('GET', '/levels', 'waiter')).status).toBe(200);
+  });
+});
+
+describe('the sold-out filter on catalog.items.list', () => {
+  const list = (hooks: Awaited<ReturnType<typeof start>>['hooks'], ids: string[]) =>
+    hooks.scoped('catalog').applyFilters(
+      'catalog.items.list',
+      ids.map((id) => item(id, id)),
+    ) as Orderable[];
+
+  it('marks items with nothing left as sold out, and only those', async () => {
+    const { set, hooks } = await start();
+    await set('cola', 0);
+    await set('beer', 4);
+
+    expect(
+      list(hooks, ['cola', 'beer', 'wine']).map((i) => [i.id, i.available, i.unavailableReason]),
+    ).toEqual([
+      ['cola', false, 'sold-out'],
+      ['beer', true, undefined],
+      ['wine', true, undefined],
+    ]);
+
+    await set('cola', 2);
+    expect(list(hooks, ['cola'])[0]!.available).toBe(true);
+    await set('cola', 0);
+    await set('cola', null);
+    expect(list(hooks, ['cola'])[0]!.available).toBe(true);
+  });
+
+  it('keeps another reason when an item is unavailable anyway', async () => {
+    const { set, hooks } = await start();
+    await set('cola', 0);
+
+    const [cola] = hooks
+      .scoped('catalog')
+      .applyFilters('catalog.items.list', [
+        { ...item('cola', 'Cola'), available: false, unavailableReason: 'inactive' },
+      ]) as Orderable[];
+
+    expect(cola!.unavailableReason).toBe('inactive');
+  });
+
+  it('knows the levels again after a restart', async () => {
+    const storage = createMemoryStorage();
+    const first = await startStock([item('cola', 'Cola')], storage);
+    await first.call('PUT', '/levels/cola', 'admin', { quantity: 0 });
+
+    const second = await startStock([item('cola', 'Cola')], storage);
+
+    const [cola] = second.hooks
+      .scoped('catalog')
+      .applyFilters('catalog.items.list', [item('cola', 'Cola')]) as Orderable[];
+    expect(cola!.unavailableReason).toBe('sold-out');
+    // The admin side keeps the real number.
+    expect((await second.call('GET', '/levels/cola', 'admin')).body.level.quantity).toBe(0);
   });
 });
