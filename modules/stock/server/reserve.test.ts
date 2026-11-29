@@ -85,6 +85,7 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
   ] as Array<[string, ServerModule]>)
     await module.register(context(id));
   await storage.migrate();
+  await stock.start?.(context('stock'));
   http.finish();
   const server = http.app.listen(0);
   servers.push(server);
@@ -115,7 +116,7 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
   const changes: unknown[] = [];
   events.on('stock.changed', (change) => void changes.push(change));
   const lineCount = async () => (await storage.collection('orders_lines').list({})).length;
-  return { call, setLevel, send, level, events, changes, lineCount };
+  return { call, setLevel, send, level, events, hooks, changes, lineCount };
 }
 
 describe('reserving stock when an order is sent', () => {
@@ -218,5 +219,18 @@ describe('reserving stock when an order is sent', () => {
     expect(answers.filter((a) => a.body.error?.code === 'stock.soldOut')).toHaveLength(17);
     expect(await level('cola')).toBe(0);
     expect(await lineCount()).toBe(3);
+  });
+
+  it('shows an item as sold out to waiters once an order took the last piece', async () => {
+    const { setLevel, send, events, hooks } = await start();
+    await setLevel('cola', 1);
+    const shown = () =>
+      (hooks.scoped('catalog').applyFilters('catalog.items.list', [items[0]!]) as Orderable[])[0]!;
+    expect(shown().available).toBe(true);
+
+    await send([{ itemId: 'cola', qty: 1 }]);
+    await events.idle();
+
+    expect(shown()).toMatchObject({ available: false, unavailableReason: 'sold-out' });
   });
 });

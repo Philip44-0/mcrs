@@ -1,8 +1,8 @@
 # stock
 
 How many of an item are left (spec 13.4). Needs `storage@1`, `auth@1` and `catalog@1`; provides
-`stock@1`. So far the server part: the levels, their API, the contract and reserving on sending. The
-sold-out filter, the quantity field in the item form and live updates follow in milestone M07.
+`stock@1`. So far the server part: the levels, their API, the contract, reserving on sending and the
+sold-out filter. The quantity field in the item form and live updates follow in milestone M07.
 
 ## Levels
 
@@ -18,6 +18,13 @@ When an order is sent, the guard on `orders.order.sending` counts every limited 
 order's transaction (`adjust` with `min: 0`; lines of the same item are added up). If one item has too
 few, the order is refused with `stock.soldOut` (`{ itemId, remaining }`) and nothing is taken for the
 other lines either. After the order was committed, `stock.changed` announces the new levels.
+
+## Sold out
+
+A filter on `catalog.items.list` marks items with nothing left as `available: false`,
+`unavailableReason: 'sold-out'`; the waiter screens show them greyed out with "Sold out" and they cannot
+be tapped. Filters are synchronous, so the module keeps the limited levels in memory (loaded in
+`start()`, updated after every committed change). Admins keep seeing the real numbers.
 
 ## API
 

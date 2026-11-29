@@ -56,11 +56,24 @@ function body(request: ApiRequest): Record<string, unknown> {
 }
 
 /**
+ * The limited levels as the last commit left them, for the filter `catalog.items.list`: filters run
+ * synchronously, so they cannot ask the storage. Loaded in `start()`, updated after every committed
+ * change. The guard never uses it: it counts down in the storage itself, inside the transaction.
+ */
+let known = new Map<string, number>();
+let loadKnown: () => Promise<void> = async () => {};
+
+/**
  * The stock module: remaining quantities per item at /api/stock/levels and the capability `stock@1`.
  * Logged-in users read; admins set. Sending an order reserves its quantities (guard
- * `orders.order.sending`). Every change is announced with `stock.changed`.
+ * `orders.order.sending`); items with nothing left are shown as sold out (filter
+ * `catalog.items.list`). Every change is announced with `stock.changed`.
  */
 const stock: ServerModule = {
+  async start() {
+    await loadKnown();
+  },
+
   async register(context) {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
@@ -74,6 +87,17 @@ const stock: ServerModule = {
     /** The items with a limited quantity, in the order they were first given one. */
     const limited = async (): Promise<StockLevel[]> =>
       (await levels().list({})).filter((record) => record.quantity !== null).map(view);
+
+    known = new Map();
+    loadKnown = async () => {
+      known = new Map((await limited()).map((level) => [level.itemId, level.quantity!]));
+    };
+    /** A committed change: remember it for the filter and announce it. */
+    const changed = (level: StockLevel) => {
+      if (level.quantity === null) known.delete(level.itemId);
+      else known.set(level.itemId, level.quantity);
+      context.events.emit('stock.changed', level);
+    };
 
     context.routes.add({
       method: 'GET',
@@ -103,7 +127,7 @@ const stock: ServerModule = {
           else await levels().update(itemId, { quantity }, { tx });
           return { itemId, quantity };
         });
-        context.events.emit('stock.changed', level);
+        changed(level);
         response.json({ level });
       },
     });
@@ -130,9 +154,19 @@ const stock: ServerModule = {
       const itemIds = new Set(order.lines.map((line) => line.itemId));
       for (const itemId of itemIds) {
         const level = await getLevel(itemId);
-        if (level.quantity !== null) context.events.emit('stock.changed', level);
+        if (level.quantity !== null) changed(level);
       }
     });
+
+    // Sold out means sold out (spec 13.4): what the waiters see of an item with nothing left. Items
+    // that are unavailable for another reason keep that reason.
+    context.hooks.filter('catalog.items.list', (items) =>
+      items.map((item) =>
+        item.available && known.get(item.id) === 0
+          ? { ...item, available: false, unavailableReason: 'sold-out' }
+          : item,
+      ),
+    );
 
     context.capabilities.provide<StockProvider>('stock@1', { getLevel, listLevels: limited });
   },

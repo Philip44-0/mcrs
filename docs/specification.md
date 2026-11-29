@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.46 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.47 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -1052,6 +1052,9 @@ Flow:
   - Lines of the same item (for example with different notes) are added up first; unlimited items are not touched. Too few left: `Reject('stock.soldOut', { itemId, remaining })` (409 for the client); the order's transaction rolls back what was taken for its other lines, so it is all or nothing. A repeated order id (13.3, step 5) runs no guards and reserves nothing again.
   - `stock.changed` for the reserved items is emitted from a listener on `orders.order.sent`, which only comes after the commit; a refused order announces nothing. The bill view says "Only N × Item left" when `remaining` is above 0, otherwise that the item is sold out.
 - Filter on `catalog.items.list`: `quantity === 0` becomes `available: false, unavailableReason: 'sold-out'`.
+  - Filters run synchronously (section 8), so the stock module keeps the limited levels in memory: loaded in `start()`, updated after every committed change (setting a level, an order that was sent). The guard never relies on this copy; it counts down in the storage inside the transaction, so a level that changed a moment ago can at worst show an item as available that the guard then refuses.
+  - An item that is unavailable for another reason keeps that reason. Only the waiter list (`listOrderables`) is filtered; the admin lists and `/api/stock/levels` show the real numbers.
+  - The waiter screens show such an item greyed out with **"Sold out"** instead of `(No longer available)`, so waiters can tell an empty stock from a switched-off item.
 - Listens to `orders.order.cancelled` and restocks (config `restockOnCancel`, default `true`).
 - Emits `stock.changed`; `live` pushes it so other phones update at once.
 
@@ -1192,6 +1195,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.47    | Sold-out filter (13.4): levels kept in memory for the synchronous filter, other reasons kept, "Sold out" on the waiter screens.                                                                                                            |
 | 0.46    | Reserving stock (13.4): guard details, `remaining` in `stock.soldOut`, `stock.changed` after the commit.                                                                                                                                   |
 | 0.45    | Stock levels (13.4): record per item with the item id, API under `/api/stock`, `stock@1` with `getLevel` and `listLevels`.                                                                                                                 |
 | 0.44    | Testing (17): load tests for orders (parallel sends, rollbacks, same table, last piece, paying while sending).                                                                                                                             |

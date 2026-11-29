@@ -79,6 +79,7 @@ export async function startStock(
   } as unknown as ModuleContext;
   await stock.register(context);
   await storage.migrate();
+  await stock.start?.(context);
   http.finish();
   const server = http.app.listen(0);
   servers.push(server);
