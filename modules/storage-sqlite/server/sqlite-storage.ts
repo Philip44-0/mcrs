@@ -78,6 +78,17 @@ function translate(error: unknown): unknown {
 
 class TxHandle {
   active = true;
+  /** A migration's transaction: its operations may run before the storage is migrated. */
+  readonly migration: boolean;
+
+  constructor(migration = false) {
+    this.migration = migration;
+  }
+}
+
+/** The fields of a stored shape (see `shapeOf`). */
+function fieldsOfShape(shape: string): Map<string, FieldType> {
+  return new Map((JSON.parse(shape) as { fields: Array<[string, FieldType]> }).fields);
 }
 
 /**
@@ -124,14 +135,26 @@ export class SqliteStorage implements StorageProvider {
     this.definitions.set(definition.name, definition);
   }
 
+  /**
+   * First checks every collection against what the database holds, and refuses (changing nothing)
+   * when one of them cannot be brought up to date: all problems in one message. Then creates the new
+   * collections and upgrades the older ones, each upgrade in one transaction of its own: new columns,
+   * `migrations[N]` for every version above the stored one, the indexes of the new version. When a step
+   * throws, the collection stays at its stored version, with all of its data.
+   */
   async migrate(): Promise<void> {
     if (this.migrated) return;
     await this.transaction(async () => {
       this.db.exec(
         `CREATE TABLE IF NOT EXISTS ${META} ("name" TEXT PRIMARY KEY NOT NULL, "schemaVersion" INTEGER NOT NULL, "shape" TEXT NOT NULL)`,
       );
-      for (const definition of this.definitions.values()) this.prepareCollection(definition);
+      const problems = [...this.definitions.values()].flatMap((definition) =>
+        this.problemsOf(definition),
+      );
+      if (problems.length > 0)
+        throw new StorageError('invalid-collection', problems.join('; '), { problems });
     });
+    for (const definition of this.definitions.values()) await this.prepareCollection(definition);
     this.migrated = true;
   }
 
@@ -142,9 +165,13 @@ export class SqliteStorage implements StorageProvider {
     return new SqliteCollection<T>(this, definition) as unknown as Collection<T>;
   }
 
-  async transaction<R>(work: (tx: Tx) => Promise<R>): Promise<R> {
+  transaction<R>(work: (tx: Tx) => Promise<R>): Promise<R> {
+    return this.inTransaction(work, false);
+  }
+
+  private async inTransaction<R>(work: (tx: Tx) => Promise<R>, migration: boolean): Promise<R> {
     while (this.current !== null) await this.current; // one after another
-    const handle = new TxHandle();
+    const handle = new TxHandle(migration);
     let release!: () => void;
     this.current = new Promise<void>((resolve) => (release = resolve));
     try {
@@ -189,13 +216,13 @@ export class SqliteStorage implements StorageProvider {
     operation: () => R,
     access: 'read' | 'write' = 'write',
   ): Promise<R> {
-    if (!this.migrated) {
+    const tx = options?.tx as unknown as TxHandle | undefined;
+    if (!this.migrated && !(tx instanceof TxHandle && tx.migration)) {
       throw new StorageError(
         'invalid-collection',
-        'the storage has not been migrated yet: use collections from start() on, after migrate()',
+        'the storage has not been migrated yet: use collections from start() on, after migrate() (inside a migration, pass its tx)',
       );
     }
-    const tx = options?.tx as unknown as TxHandle | undefined;
     if (tx !== undefined) {
       if (!(tx instanceof TxHandle) || !tx.active)
         throw new StorageError('invalid-value', 'the transaction is not active any more');
@@ -252,42 +279,127 @@ export class SqliteStorage implements StorageProvider {
 
   // ---------------------------------------------------------------- tables
 
-  private prepareCollection(definition: CollectionDef): void {
-    const stored = this.first(`SELECT "schemaVersion", "shape" FROM ${META} WHERE "name" = ?`, [
-      definition.name,
-    ]);
-    const shape = shapeOf(definition);
+  private stored(name: string): { version: number; shape: string } | undefined {
+    const row = this.first(`SELECT "schemaVersion", "shape" FROM ${META} WHERE "name" = ?`, [name]);
+    return row === undefined
+      ? undefined
+      : { version: Number(row.schemaVersion), shape: row.shape as string };
+  }
 
-    if (stored === undefined) {
-      this.createTable(definition);
-      this.write(`INSERT INTO ${META} ("name", "schemaVersion", "shape") VALUES (?, ?, ?)`, [
-        definition.name,
-        definition.schemaVersion,
-        shape,
-      ]);
+  /** Why the collection cannot be brought from the stored version to its definition (empty: it can). */
+  private problemsOf(definition: CollectionDef): string[] {
+    const stored = this.stored(definition.name);
+    if (stored === undefined) return [];
+    const { name, schemaVersion } = definition;
+
+    if (stored.version > schemaVersion)
+      return [
+        `the database has ${name} at version ${stored.version}, which is newer than the code (version ${schemaVersion})`,
+      ];
+    if (stored.version === schemaVersion)
+      return stored.shape === shapeOf(definition)
+        ? []
+        : [
+            `the definition of ${name} changed without raising its schemaVersion (${schemaVersion})`,
+          ];
+
+    const problems: string[] = [];
+    const missing: string[] = [];
+    for (let version = stored.version + 1; version <= schemaVersion; version++)
+      if (typeof definition.migrations?.[version] !== 'function')
+        missing.push(`migrations[${version}]`);
+    if (missing.length > 0)
+      problems.push(
+        `${name} is at version ${stored.version} in the database and the code has version ${schemaVersion}, but ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing: every version above the stored one needs its step`,
+      );
+
+    const before = fieldsOfShape(stored.shape);
+    const columns = new Set(this.columnsOf(name));
+    for (const [field, type] of Object.entries(definition.fields)) {
+      const old = before.get(field);
+      if (old !== undefined && old !== type)
+        problems.push(
+          `field "${field}" of ${name} changed its type from ${old} to ${type}: add a field with a new name and copy the values over in a migration`,
+        );
+      else if (old === undefined && columns.has(field))
+        problems.push(
+          `field "${field}" of ${name} was dropped by an earlier version and its old values are still in the table: give the field a new name`,
+        );
+    }
+    return problems;
+  }
+
+  private columnsOf(table: string): string[] {
+    return this.all(`SELECT "name" FROM pragma_table_info(?)`, [table]).map(
+      (row) => row.name as string,
+    );
+  }
+
+  private async prepareCollection(definition: CollectionDef): Promise<void> {
+    const { name, schemaVersion } = definition;
+    const stored = await this.transaction(async () => this.stored(name));
+
+    if (stored === undefined || stored.version === schemaVersion) {
+      await this.transaction(async () => {
+        if (this.stored(name) === undefined) {
+          this.createTable(definition);
+          this.write(`INSERT INTO ${META} ("name", "schemaVersion", "shape") VALUES (?, ?, ?)`, [
+            name,
+            schemaVersion,
+            shapeOf(definition),
+          ]);
+        } else this.createIndexes(definition); // makes sure they exist
+      });
       return;
     }
 
-    const version = Number(stored.schemaVersion);
-    if (version > definition.schemaVersion) {
-      throw new StorageError(
-        'invalid-collection',
-        `the database has ${definition.name} at version ${version}, which is newer than the code (version ${definition.schemaVersion})`,
-      );
-    }
-    if (version < definition.schemaVersion) {
-      throw new StorageError(
-        'invalid-collection',
-        `${definition.name} is at version ${version} in the database and the code has version ${definition.schemaVersion}: upgrading is not supported yet`,
-      );
-    }
-    if (stored.shape !== shape) {
-      throw new StorageError(
-        'invalid-collection',
-        `the definition of ${definition.name} changed without raising its schemaVersion (${version})`,
-      );
-    }
-    this.createIndexes(definition); // makes sure they exist
+    await this.inTransaction(async (tx) => {
+      // Checked again inside the transaction: another process may have upgraded it meanwhile.
+      const problems = this.problemsOf(definition);
+      if (problems.length > 0)
+        throw new StorageError('invalid-collection', problems.join('; '), { problems });
+      const now = this.stored(name);
+      if (now === undefined || now.version === schemaVersion) return;
+
+      const columns = new Set(this.columnsOf(name));
+      for (const [field, type] of Object.entries(definition.fields))
+        if (!columns.has(field))
+          this.db.exec(
+            `ALTER TABLE ${quote(name)} ADD COLUMN ${quote(field)} ${COLUMN_TYPE[type]}`,
+          );
+      this.dropIndexes(name); // the groups of the old version; the new ones come after the steps
+
+      for (let version = now.version + 1; version <= schemaVersion; version++) {
+        try {
+          await definition.migrations![version]!(tx);
+        } catch (error) {
+          throw new StorageError(
+            'invalid-collection',
+            `migrations[${version}] of ${name} failed: ${error instanceof Error ? error.message : String(error)}`,
+            { collection: name, version, cause: error },
+          );
+        }
+      }
+
+      try {
+        this.createIndexes(definition);
+      } catch (error) {
+        throw translate(error);
+      }
+      this.write(`UPDATE ${META} SET "schemaVersion" = ?, "shape" = ? WHERE "name" = ?`, [
+        schemaVersion,
+        shapeOf(definition),
+        name,
+      ]);
+    }, true);
+  }
+
+  private dropIndexes(table: string): void {
+    const indexes = this.all(
+      `SELECT "name" FROM sqlite_master WHERE "type" = 'index' AND "tbl_name" = ? AND "sql" IS NOT NULL`,
+      [table],
+    );
+    for (const index of indexes) this.db.exec(`DROP INDEX ${quote(index.name as string)}`);
   }
 
   private createTable(definition: CollectionDef): void {
