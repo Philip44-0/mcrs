@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.29 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.30 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -788,16 +788,16 @@ export interface ClientModule {
 
 The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch screen and the slot outlets. Slots are Angular injection tokens with multi providers (`slotToken(name)`; the same name always gives the same token). `<mcrs-slot name="...">` shows the contributions of a slot sorted by `order` (default 100; equal numbers keep the module order) and nothing when no installed module contributes. The top bar is sticky, at least `--mcrs-tap-target` high and respects the safe-area insets.
 
-| Slot                                   | Typical contributors                                           |
-| -------------------------------------- | -------------------------------------------------------------- |
-| `shell.topbar.left`                    | `back-button`                                                  |
-| `shell.topbar.right`                   | `settings` (cog)                                               |
-| `settings.section` (12.2)              | `theme`, `i18n`, `settings` (module overview), `output`, `pwa` |
-| `area.menu.admin` / `area.menu.waiter` | `catalog`, `tables`, `reports`, …                              |
-| `list.row.controls`                    | `reorder` (up/down buttons, drag handle on desktop)            |
-| `catalog.item.form.field`              | `stock` (quantity field)                                       |
-| `bill.line.actions`                    | `cancellations`                                                |
-| `bill.footer.actions`                  | `orders` (send, pay), `output` (reprint)                       |
+| Slot                                          | Typical contributors                                           |
+| --------------------------------------------- | -------------------------------------------------------------- |
+| `shell.topbar.left`                           | `back-button`                                                  |
+| `shell.topbar.right`                          | `settings` (cog)                                               |
+| `settings.section` (12.2)                     | `theme`, `i18n`, `settings` (module overview), `output`, `pwa` |
+| `area.menu.admin` / `area.menu.waiter`        | `catalog`, `tables`, `reports`, …                              |
+| `list.row.controls`                           | `reorder` (up/down buttons, drag handle on desktop)            |
+| `catalog.item.form.field` (`FORM_FIELD_HOST`) | `stock` (quantity field)                                       |
+| `bill.line.actions`                           | `cancellations`                                                |
+| `bill.footer.actions`                         | `orders` (send, pay), `output` (reprint)                       |
 
 ### 11.3 Routes and back navigation
 
@@ -966,6 +966,9 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - The "+" tile opens a dialog (`dialog@1`, so the catalog `requires` it): a name for categories and sub-categories, name and price for items. A new entry is added at the end of the list.
   - Prices are typed with up to two decimals, with a point or a comma (`3,5` is 3.50), and shown with two decimals.
 - **Item form:** name (required), price (required, two decimals, stored as integer cents). Other modules add fields through the slot `catalog.item.form.field` (for example stock's optional remaining quantity).
+  - The same form creates an item (the "+" tile) and edits one (tapping an item's tile); editing sends only what changed. It saves the item itself and closes with the saved item.
+  - Messages are translation keys, shown at their field (`catalog.nameRequired`, `catalog.nameInvalid`, `catalog.priceInvalid`); the server's `catalog.invalidName` / `catalog.invalidPrice` are shown the same way.
+  - Fields of other modules inject `FORM_FIELD_HOST` (`FormFieldHost` of `@mcrs/core-client`): `record()` is the item (null while it is new), `onValidate(check)` can stop the save with a translation key, and `onSave(save)` is called with the saved item, so a module can store its own data under the item's id. The catalog never saves other modules' data.
 - **Every entry** has Edit and Delete (soft delete), a drag/up/down area through `list.row.controls`, and items and categories can be **deactivated**.
 - **Deactivated or unavailable** entries are greyed out and show `(No longer available)` (key `catalog.item.unavailable`).
 - The order set by the admin is the order shown to waiters (`sortOrder`).
@@ -1140,6 +1143,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.30    | Item form (13.1): create and edit, messages as keys, `FORM_FIELD_HOST` for fields of other modules (11.2).                                                                                                                                 |
 | 0.29    | Catalog admin screens (13.1): addresses, tiles, "+" dialogs, typing prices; dialogs focus the first field of the content (11.6).                                                                                                           |
 | 0.28    | Catalog data and API (13.1, 7.3): collections, two levels, validation, endpoints, deleting, reorder, events; `listOrderables` request optional.                                                                                            |
 | 0.27    | Dialogs (11.6): `dialog@1` contract in shared, tokens in core-client, `dialogs` module on the Angular CDK, sizes and the sheet on small screens.                                                                                           |

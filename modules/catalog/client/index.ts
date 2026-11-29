@@ -53,8 +53,14 @@ const catalog: ClientModule = {
       'catalog.name': 'Name',
       'catalog.price': 'Price',
       'catalog.create': 'Create',
+      'catalog.save': 'Save',
+      'catalog.editItem': 'Edit item',
       'catalog.nameRequired': 'Please enter a name.',
+      'catalog.nameInvalid': 'A name has at most 100 characters.',
       'catalog.priceInvalid': 'Please enter a price like 3.50.',
+      'catalog.saveFailed': 'Saving did not work. Please try again.',
+      'catalog.fieldsFailed':
+        'The item was saved, but not all of its extra fields. Please try again.',
     }),
   ],
 };

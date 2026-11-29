@@ -182,26 +182,45 @@ describe('catalog admin: the tree of choices', () => {
     expect(app.tiles(page)).toEqual(['Soft drinks', 'Beer', '+ New sub-category']);
   });
 
-  it('creates items with name and price in cents', async () => {
+  it('the + tile opens the item form for the sub-category and adds what it saved', async () => {
     const app = await start();
     const page = await app.open('/admin/catalog/c1/s1', {
       'GET /api/catalog/categories/c1': { category: drinks },
       'GET /api/catalog/categories/s1': { category: soft },
       'GET /api/catalog/categories/s1/items': { items: [cola] },
     });
-    app.dialogs.next = { name: 'Water', priceCents: 200 };
+    const water = { ...cola, id: 'i2', name: 'Water', priceCents: 200, sortOrder: 1 };
+    app.dialogs.next = water; // the form saves the item itself and closes with it
 
     page.querySelector<HTMLButtonElement>('.mcrs-catalog-add')!.click();
-    await new Promise((resolve) => setTimeout(resolve));
-    const create = app.http.expectOne('/api/catalog/items');
-    expect(create.request.body).toEqual({ categoryId: 's1', name: 'Water', priceCents: 200 });
-    create.flush(
-      { item: { ...cola, id: 'i2', name: 'Water', priceCents: 200, sortOrder: 1 } },
-      { status: 201, statusText: 'Created' },
-    );
     await app.respond({});
 
+    expect(app.dialogs.opened[0]?.options).toMatchObject({
+      title: 'New item',
+      data: { categoryId: 's1' },
+    });
     expect(app.tiles(page)).toEqual(['Cola 3.50', 'Water 2.00', '+ New item']);
+  });
+
+  it('tapping an item opens the same form, filled in, and shows the change', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1', {
+      'GET /api/catalog/categories/c1': { category: drinks },
+      'GET /api/catalog/categories/s1': { category: soft },
+      'GET /api/catalog/categories/s1/items': { items: [cola] },
+    });
+    app.dialogs.next = { ...cola, priceCents: 380 };
+
+    page
+      .querySelector<HTMLButtonElement>('.mcrs-catalog-tiles button:not(.mcrs-catalog-add)')!
+      .click();
+    await app.respond({});
+
+    expect(app.dialogs.opened[0]?.options).toMatchObject({
+      title: 'Edit item',
+      data: { categoryId: 's1', item: cola },
+    });
+    expect(app.tiles(page)).toEqual(['Cola 3.80', '+ New item']);
   });
 
   it('does nothing when the dialog is closed without an answer', async () => {

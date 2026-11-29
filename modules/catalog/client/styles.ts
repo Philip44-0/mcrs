@@ -26,6 +26,23 @@ export const CATALOG_FORM_STYLES = `
     color: var(--mcrs-color-on-accent);
     font-weight: 600;
   }
+  .mcrs-catalog-field-error {
+    color: var(--mcrs-color-danger);
+    font-weight: 400;
+  }
+  input[aria-invalid='true'] {
+    border-color: var(--mcrs-color-danger);
+  }
+  .mcrs-catalog-fields {
+    display: grid;
+    gap: var(--mcrs-space-3);
+  }
+  .mcrs-catalog-fields:empty {
+    display: none;
+  }
+  button:disabled {
+    opacity: 0.6;
+  }
   .mcrs-catalog-error {
     margin: 0;
     color: var(--mcrs-color-danger);

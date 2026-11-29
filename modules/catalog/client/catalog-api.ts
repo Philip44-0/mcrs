@@ -44,4 +44,14 @@ export class CatalogApi {
     );
     return answer.item;
   }
+
+  async updateItem(
+    id: string,
+    changes: Partial<Pick<CatalogItem, 'name' | 'priceCents' | 'active' | 'categoryId'>>,
+  ): Promise<CatalogItem> {
+    const answer = await firstValueFrom(
+      this.http.patch<{ item: CatalogItem }>(`/api/catalog/items/${id}`, changes),
+    );
+    return answer.item;
+  }
 }
