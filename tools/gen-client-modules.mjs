@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+/**
+ * Writes apps/client/src/app/modules.generated.ts from mcrs.config.json (spec 4.1 and 11.1): one
+ * import per installed module with a client part, so that modules which are not installed are not
+ * in the bundle at all.
+ *
+ * - Modules in the repository's modules/ folder are imported through the path alias
+ *   `@mcrs/modules/<folder>` (apps/client/tsconfig.json maps it to modules/<folder>/client/index.ts).
+ * - Other folders (`path` outside modules/) are imported with a relative path to client/index.ts.
+ * - npm packages (`package`) are imported as `<package>/client`.
+ * - Modules without "client" in `parts` are skipped. Modules that cannot be found are skipped with a
+ *   warning (the server reports them when it starts). A module that lists "client" but has no
+ *   client/index.ts stops the generator.
+ *
+ * The client part exports its `ClientModule` as default export.
+ *
+ * Usage: node tools/gen-client-modules.mjs [--config <file>] [--out <file>]
+ * Without --config, MCRS_CONFIG or the mcrs.config.json in the repository root is used.
+ */
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * @param {{ configFile: string, outFile: string, repoRoot?: string, warn?: (message: string) => void }} options
+ * @returns {Promise<{ written: boolean, modules: Array<{ id: string, version: string, specifier: string }> }>}
+ */
+export async function generate({ configFile, outFile, repoRoot = REPO_ROOT, warn = console.warn }) {
+  const config = await readJson(configFile, 'the config');
+  const entries = Array.isArray(config.modules) ? config.modules : [];
+  const configDir = path.dirname(configFile);
+  const modulesDir = path.join(repoRoot, 'modules');
+
+  const included = [];
+  const skipped = [];
+  for (const entry of entries) {
+    const id = String(entry?.id ?? '?');
+    const found = locate(entry, configDir);
+    if (found === null) {
+      const source = entry?.package ?? entry?.path ?? '(no source)';
+      warn(
+        `gen-client-modules: module "${id}" (${source}) was not found and is left out of the client`,
+      );
+      skipped.push(`${id}: not found`);
+      continue;
+    }
+
+    const manifest = await readJson(path.join(found.dir, 'module.json'), `module "${id}"`);
+    const parts = Array.isArray(manifest.parts) ? manifest.parts : [];
+    if (!parts.includes('client')) {
+      skipped.push(`${id}: server only`);
+      continue;
+    }
+
+    let specifier;
+    if (found.kind === 'package') {
+      specifier = `${entry.package}/client`;
+    } else {
+      const entryFile = path.join(found.dir, 'client', 'index.ts');
+      if (!existsSync(entryFile))
+        throw new Error(`module "${id}" lists "client" in parts, but ${entryFile} does not exist`);
+      const relative = path.relative(modulesDir, found.dir);
+      specifier =
+        !relative.startsWith('..') && !path.isAbsolute(relative) && !relative.includes(path.sep)
+          ? `@mcrs/modules/${relative}`
+          : importPath(path.dirname(outFile), path.join(found.dir, 'client', 'index'));
+    }
+    included.push({
+      id: String(manifest.id ?? id),
+      version: String(manifest.version ?? '0.0.0'),
+      specifier,
+    });
+  }
+
+  const text = render(included, skipped);
+  const previous = existsSync(outFile) ? await readFile(outFile, 'utf8') : null;
+  if (previous === text) return { written: false, modules: included };
+  await mkdir(path.dirname(outFile), { recursive: true });
+  await writeFile(outFile, text);
+  return { written: true, modules: included };
+}
+
+/** The folder of a module, or null when it cannot be found. */
+function locate(entry, configDir) {
+  if (typeof entry?.path === 'string') {
+    const dir = path.resolve(configDir, entry.path);
+    return existsSync(path.join(dir, 'module.json')) ? { kind: 'path', dir } : null;
+  }
+  if (typeof entry?.package === 'string') {
+    try {
+      const require = createRequire(path.join(configDir, 'noop.js'));
+      return {
+        kind: 'package',
+        dir: path.dirname(require.resolve(`${entry.package}/module.json`)),
+      };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** A relative import path with forward slashes, starting with ./ or ../ */
+function importPath(fromDir, file) {
+  const relative = path.relative(fromDir, file).split(path.sep).join('/');
+  return relative.startsWith('.') ? relative : `./${relative}`;
+}
+
+async function readJson(file, what) {
+  let text;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    throw new Error(`cannot read ${what}: ${file} (${error.code ?? error.message})`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${what} is not valid JSON: ${file} (${error.message})`);
+  }
+}
+
+const quote = (text) => `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
+
+function render(included, skipped) {
+  const lines = [
+    '// Generated by tools/gen-client-modules.mjs from mcrs.config.json. Do not edit: run',
+    '// `npm run gen:modules` (it also runs before start, build, test and lint of the client).',
+    "import type { ClientModule } from '@mcrs/core-client';",
+    "import type { ModuleVersion } from '@mcrs/shared';",
+    ...included.map((module, index) => `import module${index} from ${quote(module.specifier)};`),
+    '',
+    '/** The client parts of the installed modules, in the order of mcrs.config.json. */',
+    `export const clientModules: ClientModule[] = [${included.map((_, index) => `module${index}`).join(', ')}];`,
+    '',
+    '/** Id and version of every installed module with a client part (for the handshake). */',
+    included.length === 0
+      ? 'export const clientModuleVersions: ModuleVersion[] = [];'
+      : [
+          'export const clientModuleVersions: ModuleVersion[] = [',
+          ...included.map(
+            (module) => `  { id: ${quote(module.id)}, version: ${quote(module.version)} },`,
+          ),
+          '];',
+        ].join('\n'),
+  ];
+  if (skipped.length > 0)
+    lines.push('', '// Not in the client:', ...skipped.map((note) => `// - ${note}`));
+  return `${lines.join('\n')}\n`;
+}
+
+// ---------------------------------------------------------------- command line
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const argument = (name) => {
+    const index = process.argv.indexOf(name);
+    return index === -1 ? undefined : process.argv[index + 1];
+  };
+  const configFile = path.resolve(
+    argument('--config') ?? process.env.MCRS_CONFIG ?? path.join(REPO_ROOT, 'mcrs.config.json'),
+  );
+  const outFile = path.resolve(
+    argument('--out') ?? path.join(REPO_ROOT, 'apps/client/src/app/modules.generated.ts'),
+  );
+  try {
+    const { written, modules } = await generate({ configFile, outFile });
+    console.log(
+      `gen-client-modules: ${modules.length} client module(s)${written ? `, wrote ${path.relative(process.cwd(), outFile)}` : ', unchanged'}`,
+    );
+  } catch (error) {
+    console.error(`gen-client-modules: ${error.message}`);
+    process.exit(1);
+  }
+}

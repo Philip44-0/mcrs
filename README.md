@@ -40,6 +40,7 @@ mcrs/
     shared/      Contracts and types shared by client and server
     core-client/ Angular shell, slot system, client module registration and design tokens
   modules/       Modules: storage-sqlite (database), auth (users and passwords)
+  tools/         gen-client-modules.mjs: the client's module list from mcrs.config.json
   docs/          Specification and guides
 ```
 
@@ -70,6 +71,11 @@ npm run dev:client    # Angular on http://localhost:4200, /api is proxied to Exp
 
 Open <http://localhost:4200>. The request <http://localhost:4200/api/_core/health> returns the
 server status through the proxy.
+
+The client only contains the modules listed in `mcrs.config.json`. Before the client starts, builds,
+tests or lints, `tools/gen-client-modules.mjs` writes that list to
+`apps/client/src/app/modules.generated.ts` (not committed). After changing `mcrs.config.json` while
+`dev:client` runs, run `npm run gen:modules` (or restart `dev:client`).
 
 The server port can be changed with the environment variable `PORT` (default `3000`). For local
 development you can put it into `apps/server/.env`, which is not committed:

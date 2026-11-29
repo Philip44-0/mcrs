@@ -1,7 +1,7 @@
 import { provideHttpClient, withXsrfConfiguration } from '@angular/common/http';
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideClientModules } from '@mcrs/core-client';
-import { clientModules } from './modules';
+import { clientModules } from './modules.generated';
 
 export const appConfig: ApplicationConfig = {
   providers: [

@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.19 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.20 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -78,7 +78,7 @@ Layout of a single module:
 modules/stock/
 ├─ module.json                   # manifest (section 5)
 ├─ server/index.ts               # optional server part
-├─ client/index.ts               # optional Angular part (standalone components)
+├─ client/index.ts               # optional Angular part: default export ClientModule (standalone components)
 ├─ i18n/en.json                  # English strings (other languages optional)
 ├─ styles/                       # module CSS using design tokens
 └─ tests/
@@ -757,7 +757,14 @@ export interface ClientModule {
 - `provideClientModules(modules)` (from `@mcrs/core-client`) turns the list into the app's providers: the router with all routes, the slot contributions, the modules' providers, and their styles as `<style data-mcrs-module="<id>">` elements. A module id listed twice is refused.
 - Routes live in three areas: `public` at `/<path>`, `admin` at `/admin/<path>` and `waiter` at `/waiter/<path>`. Every route gets `data.module` (the module's id). Two modules with the same route are refused at startup. Unknown addresses go to `/`; while no module provides `/`, the core shows a start page there.
 
-`tools/gen-client-modules.mjs` reads `mcrs.config.json` and generates `modules.generated.ts`, which imports only the installed modules' client parts. Removed modules are not in the bundle at all.
+`tools/gen-client-modules.mjs` reads `mcrs.config.json` and generates `apps/client/src/app/modules.generated.ts`, which imports only the installed modules' client parts. Removed modules are not in the bundle at all.
+
+- It runs automatically before the client's `start`, `build`, `watch`, `test`, `test:ci` and `lint` (npm `pre` scripts), and by hand with `npm run gen:modules`. The file is not committed. It is rewritten only when its content changes.
+- The client part of a module is `client/index.ts` and exports its `ClientModule` as **default export**.
+- Imports: a module in the repository's `modules/<folder>` through the path alias `@mcrs/modules/<folder>` (mapped to `modules/<folder>/client/index.ts` in `apps/client/tsconfig.json`); a `path` outside `modules/` with a relative import of its `client/index.ts`; a `package` as `<package>/client`.
+- Modules without `"client"` in `parts` are left out, with a note in the file. A module that cannot be found is left out with a warning (the server refuses to start with it anyway). A module that lists `"client"` but has no `client/index.ts` stops the generator with an error.
+- The file also exports `clientModuleVersions` (`id` and `version` of every module with a client part), which the client sends in the handshake (section 9).
+- `MCRS_CONFIG` or `--config <file>` selects another config, `--out <file>` another output file.
 
 ### 11.2 Shell and slots
 
@@ -1069,6 +1076,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.20    | Client module generator (11.1, 4.1): when it runs, default export of `client/index.ts`, import forms, skipped and missing modules, `clientModuleVersions`.                            |
 | 0.19    | Client shell (11.1, 11.2, 11.4): `provideClientModules`, route areas and conflicts, start page, slot outlet and order, token file and new tokens.                                     |
 | 0.18    | User management and change-password (12.1): endpoints, `tokenVersion` rules, re-entered password, last active admin.                                                                  |
 | 0.17    | CSRF (12.1, 10, 10.2): enforced by the core for all modules, cookie details, `csrf.badToken` and `csrf.badOrigin`, handshake exception.                                               |
