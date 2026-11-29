@@ -1,7 +1,7 @@
 # stock
 
 How many of an item are left (spec 13.4). Needs `storage@1`, `auth@1` and `catalog@1`; provides
-`stock@1`. So far the server part: the levels, their API and the contract. Reserving on sending, the
+`stock@1`. So far the server part: the levels, their API, the contract and reserving on sending. The
 sold-out filter, the quantity field in the item form and live updates follow in milestone M07.
 
 ## Levels
@@ -11,6 +11,13 @@ sold-out filter, the quantity field in the item form and live updates follow in 
 - `quantity` null means unlimited. An item without a record is unlimited too, so every item starts
   unlimited.
 - A quantity is a whole number from 0 to 1,000,000. 0 means sold out.
+
+## Reserving
+
+When an order is sent, the guard on `orders.order.sending` counts every limited item down inside the
+order's transaction (`adjust` with `min: 0`; lines of the same item are added up). If one item has too
+few, the order is refused with `stock.soldOut` (`{ itemId, remaining }`) and nothing is taken for the
+other lines either. After the order was committed, `stock.changed` announces the new levels.
 
 ## API
 

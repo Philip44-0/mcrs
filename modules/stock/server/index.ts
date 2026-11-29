@@ -2,6 +2,7 @@ import type { ApiRequest, ServerModule } from '@mcrs/core-server';
 import {
   ApiError,
   MAX_STOCK,
+  Reject,
   type BaseRecord,
   type CatalogProvider,
   type CollectionDef,
@@ -56,7 +57,8 @@ function body(request: ApiRequest): Record<string, unknown> {
 
 /**
  * The stock module: remaining quantities per item at /api/stock/levels and the capability `stock@1`.
- * Logged-in users read; admins set. Every change is announced with `stock.changed`.
+ * Logged-in users read; admins set. Sending an order reserves its quantities (guard
+ * `orders.order.sending`). Every change is announced with `stock.changed`.
  */
 const stock: ServerModule = {
   async register(context) {
@@ -104,6 +106,32 @@ const stock: ServerModule = {
         context.events.emit('stock.changed', level);
         response.json({ level });
       },
+    });
+
+    // Reserve at the last second (spec 13.4): inside the sending transaction, every limited item is
+    // counted down; one that has too few refuses the whole order, and the transaction rolls back
+    // what was taken for the other lines. Unlimited items are left alone.
+    context.hooks.guard('orders.order.sending', async (order, transaction) => {
+      const tx = transaction as Tx;
+      const wanted = new Map<string, number>();
+      for (const line of order.lines)
+        wanted.set(line.itemId, (wanted.get(line.itemId) ?? 0) + line.qty);
+      for (const [itemId, qty] of wanted) {
+        const level = await levels().get(itemId, { tx });
+        if (level === null || level.quantity === null) continue;
+        const taken = await levels().adjust(itemId, 'quantity', -qty, { min: 0, tx });
+        if (!taken.ok) throw new Reject('stock.soldOut', { itemId, remaining: taken.value });
+      }
+    });
+
+    // Announce the new levels only after the order was committed: `orders.order.sent` comes after the
+    // commit, and never for an order that was refused or rolled back.
+    context.events.on('orders.order.sent', async (order) => {
+      const itemIds = new Set(order.lines.map((line) => line.itemId));
+      for (const itemId of itemIds) {
+        const level = await getLevel(itemId);
+        if (level.quantity !== null) context.events.emit('stock.changed', level);
+      }
     });
 
     context.capabilities.provide<StockProvider>('stock@1', { getLevel, listLevels: limited });

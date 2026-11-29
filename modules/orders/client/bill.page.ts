@@ -405,6 +405,9 @@ export class BillPage implements BillContext {
     const code: unknown = body?.error?.code;
     const itemId: unknown = body?.error?.details?.itemId;
     const name = lines.find((line) => line.itemId === itemId)?.name ?? '';
+    const remaining: unknown = body?.error?.details?.remaining;
+    if (code === 'stock.soldOut' && typeof remaining === 'number' && remaining > 0)
+      return { key: 'orders.notEnough', params: { name, remaining: String(remaining) } };
     if (code === 'stock.soldOut') return { key: 'orders.soldOut', params: { name } };
     if (code === 'orders.itemUnavailable')
       return { key: 'orders.itemUnavailable', params: { name } };
