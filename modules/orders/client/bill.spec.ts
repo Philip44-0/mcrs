@@ -5,10 +5,11 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { provideClientModules, type ClientModule } from '@mcrs/core-client';
-import type { TableBill } from '@mcrs/shared';
+import { DIALOG_SERVICE, provideClientModules, type ClientModule } from '@mcrs/core-client';
+import type { DialogOptions, DialogService, TableBill } from '@mcrs/shared';
 import { BillBar, tableOf } from './bill-bar';
 import { DraftService } from './draft.service';
+import { NoteDialog } from './note-dialog';
 import orders from './index';
 
 /** Stands in for the item list of the catalog module. */
@@ -47,7 +48,22 @@ const sent: TableBill = {
   },
 };
 
+/** A dialog service that records what is opened and answers with `next`. */
+class FakeDialogs implements DialogService {
+  opened: Array<{ component: unknown; options?: DialogOptions }> = [];
+  next: unknown;
+  open<R>(component: unknown, options?: DialogOptions) {
+    this.opened.push({ component, options });
+    return { closed: Promise.resolve(this.next as R), close() {} };
+  }
+  confirm() {
+    return Promise.resolve(true);
+  }
+  close() {}
+}
+
 async function start() {
+  const dialogs = new FakeDialogs();
   localStorage.clear();
   TestBed.configureTestingModule({
     providers: [
@@ -55,6 +71,7 @@ async function start() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideLocationMocks(),
+      { provide: DIALOG_SERVICE, useValue: dialogs },
     ],
   });
   const http = TestBed.inject(HttpTestingController);
@@ -83,7 +100,7 @@ async function start() {
   const page = () => harness.routeNativeElement as HTMLElement;
   const barElement = () => bar.nativeElement as HTMLElement;
   const url = () => TestBed.inject(Router).url;
-  return { http, harness, draft, go, settle, page, barElement, url };
+  return { http, harness, draft, dialogs, go, settle, page, barElement, url };
 }
 
 describe('the bill bar', () => {
@@ -212,5 +229,63 @@ describe('the bill view', () => {
     await settle();
 
     expect(url()).toBe('/waiter/t/t1');
+  });
+
+  it('gives a line a note through a dialog', async () => {
+    const { draft, dialogs, go, page, settle } = await start();
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+    dialogs.next = { note: '  no ice  ', single: false };
+
+    page().querySelector<HTMLButtonElement>('.mcrs-orders-note')!.click();
+    await settle();
+
+    expect(dialogs.opened[0]!.component).toBe(NoteDialog);
+    expect(dialogs.opened[0]!.options!.data).toEqual({ name: 'Cola', note: undefined, qty: 1 });
+    expect(draft.lines('t1')).toEqual([
+      { itemId: 'i1', name: 'Cola', priceCents: 350, qty: 1, note: 'no ice' },
+    ]);
+    expect(
+      page().querySelector('.mcrs-orders-draft-line .mcrs-orders-line-note')!.textContent,
+    ).toBe('no ice');
+    expect(page().querySelector('.mcrs-orders-note')!.textContent).toContain('Change the note');
+  });
+
+  it('keeps lines with different notes apart and can give a note to one piece only', async () => {
+    const { draft, dialogs, go, page, settle } = await start();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+    dialogs.next = { note: 'no ice', single: true };
+
+    page().querySelector<HTMLButtonElement>('.mcrs-orders-note')!.click();
+    await settle();
+
+    expect(draft.lines('t1').map((l) => [l.qty, l.note])).toEqual([
+      [2, undefined],
+      [1, 'no ice'],
+    ]);
+    expect(page().querySelectorAll('.mcrs-orders-draft-line')).toHaveLength(2);
+    expect(draft.quantity('t1', 'i1')).toBe(3);
+
+    // A tap in the menu goes to the line without a note.
+    draft.add('t1', cola);
+    expect(draft.lines('t1').map((l) => [l.qty, l.note])).toEqual([
+      [3, undefined],
+      [1, 'no ice'],
+    ]);
+  });
+
+  it('does nothing when the note dialog is dismissed', async () => {
+    const { draft, dialogs, go, page, settle } = await start();
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+    dialogs.next = undefined;
+
+    page().querySelector<HTMLButtonElement>('.mcrs-orders-note')!.click();
+    await settle();
+
+    expect(draft.lines('t1')).toEqual([{ itemId: 'i1', name: 'Cola', priceCents: 350, qty: 1 }]);
   });
 });
