@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.45 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.46 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -1049,6 +1049,8 @@ Flow:
   - API under `/api/stock` (reading: logged in; writing: role `admin`): `GET /levels` (`{ levels }`: the items with a limited quantity), `GET /levels/:itemId` (`{ level }`, `quantity: null` when unlimited), `PUT /levels/:itemId` with `{ quantity }`: a whole number from 0 to 1,000,000, or `null` or `""` for unlimited (a blank form field). Errors: 400 `stock.invalidQuantity`, 404 `stock.itemNotFound` (checked through `catalog@1`). Every change emits `stock.changed` (`{ itemId, quantity }`).
   - `stock@1` (types in `@mcrs/shared`, `stock.ts`): `getLevel(itemId, tx?)` → `{ itemId, quantity }` and `listLevels()` (the limited ones).
 - Guard on `orders.order.sending`: for every limited line `adjust(itemId, 'quantity', -qty, { min: 0 })` inside the transaction. Any failure rejects the whole order.
+  - Lines of the same item (for example with different notes) are added up first; unlimited items are not touched. Too few left: `Reject('stock.soldOut', { itemId, remaining })` (409 for the client); the order's transaction rolls back what was taken for its other lines, so it is all or nothing. A repeated order id (13.3, step 5) runs no guards and reserves nothing again.
+  - `stock.changed` for the reserved items is emitted from a listener on `orders.order.sent`, which only comes after the commit; a refused order announces nothing. The bill view says "Only N × Item left" when `remaining` is above 0, otherwise that the item is sold out.
 - Filter on `catalog.items.list`: `quantity === 0` becomes `available: false, unavailableReason: 'sold-out'`.
 - Listens to `orders.order.cancelled` and restocks (config `restockOnCancel`, default `true`).
 - Emits `stock.changed`; `live` pushes it so other phones update at once.
@@ -1190,6 +1192,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.46    | Reserving stock (13.4): guard details, `remaining` in `stock.soldOut`, `stock.changed` after the commit.                                                                                                                                   |
 | 0.45    | Stock levels (13.4): record per item with the item id, API under `/api/stock`, `stock@1` with `getLevel` and `listLevels`.                                                                                                                 |
 | 0.44    | Testing (17): load tests for orders (parallel sends, rollbacks, same table, last piece, paying while sending).                                                                                                                             |
 | 0.43    | Paying (11.2, 13.3, step 6): pay endpoint, guard and event payloads, `orders_bills` v2, `BILL_CONTEXT` for `bill.footer.actions`, Pay with confirmation.                                                                                   |

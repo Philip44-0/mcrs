@@ -344,6 +344,27 @@ describe('the bill view', () => {
     expect(page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.disabled).toBe(false);
   });
 
+  it('says how many are left when the stock is not enough', async () => {
+    const { draft, http, go, page, settle } = await start();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+
+    page().querySelector<HTMLButtonElement>('.mcrs-orders-send')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    http
+      .expectOne('/api/orders/bills/t1/orders')
+      .flush(
+        { error: { code: 'stock.soldOut', details: { itemId: 'i1', remaining: 1 } } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle();
+
+    expect(page().querySelector('.mcrs-orders-send-error')!.textContent).toContain(
+      'Only 1 × Cola left.',
+    );
+  });
+
   it('cannot send an empty draft', async () => {
     const { go, page } = await start();
     await go('/waiter/t/t1/bill', { table: sent.table, bill: null });
