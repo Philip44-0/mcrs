@@ -1,4 +1,5 @@
 export type * from './auth';
+export type * from './catalog';
 export type * from './dialog';
 export type * from './events';
 export type * from './handshake';

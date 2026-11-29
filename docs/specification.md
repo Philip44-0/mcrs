@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.27 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.28 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -451,7 +451,7 @@ export interface Orderable {
 
 export interface CatalogProvider {
   getOrderable(itemId: string, tx?: Tx): Promise<Orderable | null>;
-  listOrderables(subCategoryId: string, req: Request): Promise<Orderable[]>; // passes through the filter hook
+  listOrderables(subCategoryId: string, request?: unknown): Promise<Orderable[]>; // passes through the filter catalog.items.list
   reorder(parentId: string | null, orderedIds: string[]): Promise<void>;
 }
 
@@ -462,6 +462,8 @@ export interface OrdersProvider {
 ```
 
 Orders store a **snapshot** of item name and price on every line, taken through `getOrderable`. Replacing the catalog module therefore never corrupts order history.
+
+The types are in `@mcrs/shared` (`catalog.ts`). `available` is false when the item, its sub-category or its category is deactivated (`unavailableReason: 'inactive'`), or when a filter of `catalog.items.list` says so (stock: `'sold-out'`). `reorder` takes `null` (the top-level categories), a category (its sub-categories) or a sub-category (its items), and `orderedIds` has to list exactly those children.
 
 ---
 
@@ -950,6 +952,14 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 ### 13.1 `catalog`
 
+- **Data:** collections `catalog_categories` (`name`, `parentId`, `active`, `sortOrder`) and `catalog_items` (`categoryId`, `name`, `priceCents`, `active`, `sortOrder`). A category with `parentId` null is a top-level category; one whose parent is top-level is a sub-category. A third level is refused (`catalog.tooDeep`), and items only belong to sub-categories (`catalog.notASubCategory`). Names have 1 to 100 characters; prices are whole cents from 0 to 10,000,000. A new entry goes to the end of its list.
+- **API** under `/api/catalog` (reading: logged in; writing: role `admin`):
+  - `GET /categories` (top level) or `GET /categories?parentId=<id>` (sub-categories) → `{ categories }`, `GET /categories/:id` → `{ category }`, `GET /categories/:id/items` → `{ items }`, `GET /items/:id` → `{ item }`. Lists are in `sortOrder` and include deactivated entries.
+  - `POST /categories` (`{ name, parentId? }`), `PATCH /categories/:id` (`name`, `active`), `DELETE /categories/:id` (soft delete; a category that still has sub-categories or items gets 409 `catalog.notEmpty`).
+  - `POST /items` (`{ categoryId, name, priceCents }`), `PATCH /items/:id` (`name`, `priceCents`, `active`, `categoryId`: moving it puts it at the end of the new list), `DELETE /items/:id` (soft delete).
+  - `POST /reorder` with `{ parentId, orderedIds }` (as `catalog@1.reorder`), 400 `catalog.invalidOrder` otherwise.
+  - Not found: 404 `catalog.categoryNotFound` / `catalog.itemNotFound`.
+- **Events** `catalog.item.created` / `updated` / `removed` with `{ itemId }`.
 - **Admin screens** (nested): level 1 categories, level 2 sub-categories, level 3 items. Each list ends with a **"+" tile**; tapping it opens a dialog.
 - **Item form:** name (required), price (required, two decimals, stored as integer cents). Other modules add fields through the slot `catalog.item.form.field` (for example stock's optional remaining quantity).
 - **Every entry** has Edit and Delete (soft delete), a drag/up/down area through `list.row.controls`, and items and categories can be **deactivated**.
@@ -1126,6 +1136,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.28    | Catalog data and API (13.1, 7.3): collections, two levels, validation, endpoints, deleting, reorder, events; `listOrderables` request optional.                                                                                            |
 | 0.27    | Dialogs (11.6): `dialog@1` contract in shared, tokens in core-client, `dialogs` module on the Angular CDK, sizes and the sheet on small screens.                                                                                           |
 | 0.26    | Module overview (12.2): `GET /api/settings/_modules`, no config blocks, section order, copy on plain HTTP, phone layout.                                                                                                                   |
 | 0.25    | Device and global settings (12.2): storage key, `GET`/`PUT /api/settings/:moduleId`, validation and errors, `settings@1`; `ctx.modules` in the module context (6.2).                                                                       |

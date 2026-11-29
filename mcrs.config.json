@@ -19,6 +19,10 @@
     {
       "id": "dialogs",
       "path": "modules/dialogs"
+    },
+    {
+      "id": "catalog",
+      "path": "modules/catalog"
     }
   ]
 }
