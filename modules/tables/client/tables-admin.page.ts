@@ -50,12 +50,13 @@ const MESSAGES: Record<string, string> = {
                   <span class="mcrs-tables-note">{{ 'tables.unavailable' | t }}</span>
                 }
               </div>
+              <!-- list.row.controls (spec 11.2): its own row, so it fits next to nothing on a phone -->
+              <mcrs-slot
+                class="mcrs-tables-row-controls"
+                name="list.row.controls"
+                [injector]="rowInjector(table.id, index, list.length)"
+              />
               <div class="mcrs-tables-actions">
-                <mcrs-slot
-                  class="mcrs-tables-row-controls"
-                  name="list.row.controls"
-                  [injector]="rowInjector(table.id, index, list.length)"
-                />
                 <button
                   type="button"
                   role="switch"
@@ -168,6 +169,10 @@ const MESSAGES: Record<string, string> = {
     }
     .mcrs-tables-row-controls {
       display: flex;
+      border-top: 1px solid var(--mcrs-color-border);
+    }
+    .mcrs-tables-row-controls:empty {
+      display: none;
     }
     .mcrs-tables-switch,
     .mcrs-tables-icon {

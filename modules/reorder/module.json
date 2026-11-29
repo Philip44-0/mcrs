@@ -1,0 +1,7 @@
+{
+  "id": "reorder",
+  "name": "Reorder",
+  "version": "1.0.0",
+  "mcrs": "^1.0.0",
+  "parts": ["client"]
+}

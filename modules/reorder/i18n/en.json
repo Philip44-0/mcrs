@@ -1,0 +1,4 @@
+{
+  "reorder.earlier": "Move one place earlier (now {position} of {count})",
+  "reorder.later": "Move one place later (now {position} of {count})"
+}

@@ -47,6 +47,10 @@
     {
       "id": "i18n",
       "path": "modules/i18n"
+    },
+    {
+      "id": "reorder",
+      "path": "modules/reorder"
     }
   ]
 }
