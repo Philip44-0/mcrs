@@ -10,6 +10,8 @@ src/
   slots.ts          slot tokens (slotToken, SHELL_TOPBAR_LEFT/RIGHT) and <mcrs-slot>
   shell.ts          <mcrs-shell>: top bar with the two slots, router outlet or mismatch screen
   areas.ts          AREA_ACCESS guards for /admin and /waiter, and their home page
+  translate.ts      TranslateService, provideTranslations(), the t pipe (spec 11.5)
+  settings-sections.ts  SettingsSection contract, provideSettingsSection(), CURRENT_USER
   handshake.ts      HandshakeService: POST /api/_core/handshake on startup, CLIENT_API
   mismatch-screen.ts the screen when client and server modules differ (no module needed)
   start-page.ts     the page at / while no module provides one
@@ -40,6 +42,10 @@ export default catalog;
 - HTTP interceptors go into `providers` with `{ provide: HTTP_INTERCEPTORS, useClass, multi: true }`
   (the app uses `withInterceptorsFromDi()`).
 - `/admin` and `/waiter` have a home page that lists `area.menu.admin` / `area.menu.waiter`.
+- Texts: `provideTranslations({ '<id>.key': 'English text' })` in `providers`, `{{ '<id>.key' | t }}`
+  in templates.
+- Settings sections: `provideSettingsSection({ id, titleKey, scope, roles, component })` in
+  `providers` (shown by the settings module).
 - `slots` put components into slots (spec 11.2). Lower `order` comes first (default 100).
 - `styles` are added to the page once. Scope them with `[data-mcrs-module="<id>"]`.
 

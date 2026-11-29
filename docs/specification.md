@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.23 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.24 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -322,7 +322,7 @@ Contracts live in `packages/shared/contracts`. A module provides a contract by c
 | ------------------------- | --------------------- | --------------------------------------------------- |
 | `storage@1`               | `storage-sqlite`      | Persistence for all modules (required, exactly one) |
 | `auth@1`                  | `auth`                | Current user, role checks (required)                |
-| `settings@1`              | `settings`            | Registry for settings sections (required)           |
+| `settings@1`              | `settings`            | Global settings on the server (required, see 12.2)  |
 | `catalog@1`               | `catalog`             | Categories, items, orderable lookup                 |
 | `tables@1`                | `tables`              | Which tables exist                                  |
 | `orders@1`                | `orders`              | Bills, orders, payment                              |
@@ -789,7 +789,7 @@ The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch scr
 | -------------------------------------- | -------------------------------------------------------------- |
 | `shell.topbar.left`                    | `back-button`                                                  |
 | `shell.topbar.right`                   | `settings` (cog)                                               |
-| `settings.section`                     | `theme`, `i18n`, `settings` (module overview), `output`, `pwa` |
+| `settings.section` (12.2)              | `theme`, `i18n`, `settings` (module overview), `output`, `pwa` |
 | `area.menu.admin` / `area.menu.waiter` | `catalog`, `tables`, `reports`, …                              |
 | `list.row.controls`                    | `reorder` (up/down buttons, drag handle on desktop)            |
 | `catalog.item.form.field`              | `stock` (quantity field)                                       |
@@ -831,7 +831,7 @@ They are defined in `packages/core-client/src/styles/tokens.css`, which the clie
 
 ### 11.5 Translation abstraction
 
-The core exposes `TranslateService.t(key, params?)`. Every module ships `i18n/en.json` with keys prefixed `<moduleId>.`. Without the `i18n` module, English is used. The `i18n` module (Transloco) replaces the implementation, loads further languages (`i18n/de.json`, …), and adds a language picker to `settings.section`. Default language: English.
+The core exposes `TranslateService.t(key, params?)` and the template pipe `t` (`{{ 'settings.title' | t }}`, `{{ 'demo.hello' | t: { name } }}`; `{name}` placeholders are filled in, a key without a text is shown as it is). Every module ships its English texts with keys prefixed `<moduleId>.`; until the `i18n` module exists they are registered in the module's providers with `provideTranslations({ ... })`, later from `i18n/en.json`. Without the `i18n` module, English is used. The `i18n` module (Transloco) replaces the implementation, loads further languages (`i18n/de.json`, …), and adds a language picker to `settings.section`. Default language: English.
 
 ### 11.6 Dialogs
 
@@ -874,17 +874,20 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 ### 12.2 `settings`
 
-- Provides the cog in `shell.topbar.right` and the settings page.
+- Provides the cog in `shell.topbar.right` and the settings page at `/settings`.
 - Contract: other modules register **sections**:
 
 ```ts
-{ id, titleKey, scope: 'device' | 'global', roles: string[], component }
+{ id, titleKey, scope: 'device' | 'global', roles: string[], component, order? }
 ```
+
+- The contract lives in `@mcrs/core-client` (`SettingsSection`, `SETTINGS_SECTIONS`), so modules do not depend on the settings module: they put `provideSettingsSection({ ... })` into their `providers`. Without an installed settings module the sections are not shown anywhere.
+- Who sees a section (`canSeeSection`): `global` sections only users with the role `admin`; if `roles` is not empty, only users with one of them. The user comes from the token `CURRENT_USER` of `@mcrs/core-client`, which the auth module provides; without it nobody counts as logged in.
+- The page lists the visible sections by `order` (default 100, then registration order) as accordions (`<details>`), all closed at first. A section's component is only created when it is opened; several can be open at once.
 
 - `device` settings (theme, language) are stored on the phone/browser, so every waiter has their own.
 - `global` settings (printer setup, stock rules, module config) are stored on the server through `storage`, admin only, validated against the module's `configSchema`.
 - Built-in admin section **Modules**: read-only list of installed modules (id, version, parts, provides, requires), `fingerprint` and `clientFingerprint` with a copy button. Modules cannot be switched here (section 1, principle 5).
-- Sections are expandable (accordion).
 
 ### 12.3 `storage-sqlite`
 
@@ -1099,28 +1102,29 @@ Container format:
 
 ## 20. Changelog
 
-| Version | Changes                                                                                                                                                                                       |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.23    | A session that ends while the app is open returns to `/login` (12.1); modules can contribute HTTP interceptors (11.1).                                                                        |
-| 0.22    | Login screen and areas (11.1, 11.3, 12.1): area home pages and fallbacks, `AREA_ACCESS` guards, route `canActivate`, setup on `/login`, `/` redirect, password change, logout in the top bar. |
-| 0.21    | Client side of the handshake (9): app initializer, `CLIENT_API`, mismatch screen instead of the page, Reload and Continue anyway, failure does not stop the app.                              |
-| 0.20    | Client module generator (11.1, 4.1): when it runs, default export of `client/index.ts`, import forms, skipped and missing modules, `clientModuleVersions`.                                    |
-| 0.19    | Client shell (11.1, 11.2, 11.4): `provideClientModules`, route areas and conflicts, start page, slot outlet and order, token file and new tokens.                                             |
-| 0.18    | User management and change-password (12.1): endpoints, `tokenVersion` rules, re-entered password, last active admin.                                                                          |
-| 0.17    | CSRF (12.1, 10, 10.2): enforced by the core for all modules, cookie details, `csrf.badToken` and `csrf.badOrigin`, handshake exception.                                                       |
-| 0.16    | Login rate limiting (12.1): lockout length, config keys, 429 `auth.tooManyAttempts`, parallel attempts, memory only.                                                                          |
-| 0.15    | Sessions (12.1): JWT details, validity rules, sliding refresh, `sessionHours`, key file, login/logout/me answers.                                                                             |
-| 0.14    | First-run setup (12.1): `GET /api/auth/setup-status`, `POST /api/auth/setup` with 409 `auth.setupDone` once a user exists.                                                                    |
-| 0.13    | `auth` users and passwords (12.1): argon2id from `node:crypto`, username and role rules, open decision 6 decided; `storage-sqlite` migrations and several processes (12.3).                   |
-| 0.12    | `storage-sqlite` on `node:sqlite` (12.3); using collections before `migrate()` and shared storage checks (7.1).                                                                               |
-| 0.11    | Storage details every module has to get the same (7.1), the storage conformance suite and the in-memory reference storage (17).                                                               |
-| 0.10    | Storage contract (7.1): exact behaviour of every operation, `migrate()`, options with `tx`, error codes, collection and field rules, `createId()`.                                            |
-| 0.9     | Handshake and health endpoints (9): request limits, answer with `api` and full fingerprints, what is never revealed, warning once per mismatch.                                               |
-| 0.8     | Route registry with mandatory access rules, error format with codes, request ids, logging and security headers (10); `ModuleRoutes` in the context (6.2); async `AuthProvider` (7.2).         |
-| 0.7     | Events and hooks (8): ownership rules, priority, outbox, `Reject`, typed payloads; `ModuleEvents` and `ModuleHooks` in the context (6.2).                                                     |
-| 0.6     | Server module entry, lifecycle order, capability rules, error handling and shutdown (6.2); `dataDir` and `getAll` in the module context.                                                      |
-| 0.5     | Fingerprint details (sorting, encoding, shared SHA-256) and the registry freeze (6, 9).                                                                                                       |
-| 0.4     | Added the dependency rules (6.1): capability providers, optional dependencies, start order and cycles.                                                                                        |
-| 0.3     | Added the resolution rules for module sources (4.1).                                                                                                                                          |
-| 0.2     | Added module sources (`path` and `package`) with the trust warning (4.1), environment variables (4.2) and the CI workflow in the repository layout.                                           |
-| 0.1     | First complete draft.                                                                                                                                                                         |
+| Version | Changes                                                                                                                                                                                                                                    |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.24    | Settings module (12.2): `/settings`, section contract in core-client, visibility rules, lazy accordions, `CURRENT_USER`; first `TranslateService` with `provideTranslations` and the `t` pipe (11.5); `settings@1` is the server side (7). |
+| 0.23    | A session that ends while the app is open returns to `/login` (12.1); modules can contribute HTTP interceptors (11.1).                                                                                                                     |
+| 0.22    | Login screen and areas (11.1, 11.3, 12.1): area home pages and fallbacks, `AREA_ACCESS` guards, route `canActivate`, setup on `/login`, `/` redirect, password change, logout in the top bar.                                              |
+| 0.21    | Client side of the handshake (9): app initializer, `CLIENT_API`, mismatch screen instead of the page, Reload and Continue anyway, failure does not stop the app.                                                                           |
+| 0.20    | Client module generator (11.1, 4.1): when it runs, default export of `client/index.ts`, import forms, skipped and missing modules, `clientModuleVersions`.                                                                                 |
+| 0.19    | Client shell (11.1, 11.2, 11.4): `provideClientModules`, route areas and conflicts, start page, slot outlet and order, token file and new tokens.                                                                                          |
+| 0.18    | User management and change-password (12.1): endpoints, `tokenVersion` rules, re-entered password, last active admin.                                                                                                                       |
+| 0.17    | CSRF (12.1, 10, 10.2): enforced by the core for all modules, cookie details, `csrf.badToken` and `csrf.badOrigin`, handshake exception.                                                                                                    |
+| 0.16    | Login rate limiting (12.1): lockout length, config keys, 429 `auth.tooManyAttempts`, parallel attempts, memory only.                                                                                                                       |
+| 0.15    | Sessions (12.1): JWT details, validity rules, sliding refresh, `sessionHours`, key file, login/logout/me answers.                                                                                                                          |
+| 0.14    | First-run setup (12.1): `GET /api/auth/setup-status`, `POST /api/auth/setup` with 409 `auth.setupDone` once a user exists.                                                                                                                 |
+| 0.13    | `auth` users and passwords (12.1): argon2id from `node:crypto`, username and role rules, open decision 6 decided; `storage-sqlite` migrations and several processes (12.3).                                                                |
+| 0.12    | `storage-sqlite` on `node:sqlite` (12.3); using collections before `migrate()` and shared storage checks (7.1).                                                                                                                            |
+| 0.11    | Storage details every module has to get the same (7.1), the storage conformance suite and the in-memory reference storage (17).                                                                                                            |
+| 0.10    | Storage contract (7.1): exact behaviour of every operation, `migrate()`, options with `tx`, error codes, collection and field rules, `createId()`.                                                                                         |
+| 0.9     | Handshake and health endpoints (9): request limits, answer with `api` and full fingerprints, what is never revealed, warning once per mismatch.                                                                                            |
+| 0.8     | Route registry with mandatory access rules, error format with codes, request ids, logging and security headers (10); `ModuleRoutes` in the context (6.2); async `AuthProvider` (7.2).                                                      |
+| 0.7     | Events and hooks (8): ownership rules, priority, outbox, `Reject`, typed payloads; `ModuleEvents` and `ModuleHooks` in the context (6.2).                                                                                                  |
+| 0.6     | Server module entry, lifecycle order, capability rules, error handling and shutdown (6.2); `dataDir` and `getAll` in the module context.                                                                                                   |
+| 0.5     | Fingerprint details (sorting, encoding, shared SHA-256) and the registry freeze (6, 9).                                                                                                                                                    |
+| 0.4     | Added the dependency rules (6.1): capability providers, optional dependencies, start order and cycles.                                                                                                                                     |
+| 0.3     | Added the resolution rules for module sources (4.1).                                                                                                                                                                                       |
+| 0.2     | Added module sources (`path` and `package`) with the trust warning (4.1), environment variables (4.2) and the CI workflow in the repository layout.                                                                                        |
+| 0.1     | First complete draft.                                                                                                                                                                                                                      |
