@@ -52,6 +52,8 @@ export interface HostOptions {
   stopTimeoutMs?: number;
   /** Where log lines go. Default: the console. */
   sink?: LogSink;
+  /** The capabilities of the core, for example `{ 'live@1': liveHub }` (see CORE_CAPABILITIES). */
+  core?: Record<string, unknown>;
 }
 
 interface Instance {
@@ -91,6 +93,8 @@ export class ModuleHost {
     this.log = createLogger('mcrs', this.sink);
     this.events = options.events ?? new EventBus(this.log);
     this.hooks = options.hooks ?? new HookRegistry(this.log);
+    for (const [name, implementation] of Object.entries(options.core ?? {}))
+      this.capabilities.provideCore(name, implementation);
   }
 
   /** For the core: the implementation of a capability that a module provided (for example `auth@1`). */

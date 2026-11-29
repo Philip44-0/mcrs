@@ -17,6 +17,9 @@ interface Provider {
   index: number;
 }
 
+/** Capabilities that the core itself provides (spec 7): modules may need them like any other. */
+export const CORE_CAPABILITIES: readonly string[] = ['live@1'];
+
 /**
  * Works out which module provides which capability, checks that everything a module needs is
  * provided, and computes the order in which the modules have to be started.
@@ -29,7 +32,10 @@ interface Provider {
  *
  * All problems are collected, so the caller can report them together.
  */
-export function planModules(modules: LoadedModule[]): Plan {
+export function planModules(
+  modules: LoadedModule[],
+  coreCapabilities: readonly string[] = CORE_CAPABILITIES,
+): Plan {
   const errors: Problem[] = [];
   const warnings: Problem[] = [];
   const position = new Map(modules.map((module, index) => [module.id, index]));
@@ -42,6 +48,14 @@ export function planModules(modules: LoadedModule[]): Plan {
     (module.manifest.provides ?? []).forEach((item, index) => {
       const name = typeof item === 'string' ? item : item.name;
       const multi = typeof item === 'string' ? false : item.multi === true;
+      if (coreCapabilities.includes(name)) {
+        errors.push({
+          file: module.manifestFile,
+          path: `provides[${index}]`,
+          message: `capability "${name}" is provided by the core; a module cannot provide it`,
+        });
+        return;
+      }
       if (seen.has(name)) return; // listed twice by the same module
       seen.add(name);
       providers.set(name, [...(providers.get(name) ?? []), { module, multi, index }]);
@@ -74,6 +88,7 @@ export function planModules(modules: LoadedModule[]): Plan {
     const hard = new Set<string>();
 
     (module.manifest.requires ?? []).forEach((capability, index) => {
+      if (coreCapabilities.includes(capability)) return; // always there, nothing to wait for
       const list = providers.get(capability);
       if (list === undefined) {
         const base = capability.slice(0, capability.lastIndexOf('@'));

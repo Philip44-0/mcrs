@@ -1,6 +1,8 @@
 import { ApiError, type HandshakeResponse } from '@mcrs/shared';
 import { shortFingerprint } from '@mcrs/shared';
+import type { AuthUser } from '@mcrs/shared';
 import type { Logger } from '../common';
+import type { LiveHub } from '../live';
 import { parseHandshake, performHandshake } from '../handshake';
 import type { ModuleRegistry } from '../registry';
 import type { RouteRegistry } from './route-registry';
@@ -16,9 +18,31 @@ const MAX_REMEMBERED = 100;
 /** The routes of the core itself, under /api/_core: health and (with module information) handshake. */
 export function addCoreRoutes(
   routes: RouteRegistry,
-  options: { log: Logger; core?: CoreInfo },
+  options: { log: Logger; core?: CoreInfo; live?: LiveHub },
 ): void {
-  const { log, core } = options;
+  const { log, core, live } = options;
+
+  // The push channel (spec 10, "Realtime"): one event stream per open app, for logged-in users.
+  if (live !== undefined) {
+    routes.add(
+      {
+        method: 'GET',
+        path: '/events',
+        access: 'authenticated',
+        handler: (request, response) => {
+          const header = request.header('last-event-id');
+          const query = request.query.lastEventId;
+          live.connect(
+            request,
+            response,
+            response.locals.user as AuthUser,
+            header ?? (typeof query === 'string' ? query : undefined),
+          );
+        },
+      },
+      '_core',
+    );
+  }
 
   routes.add(
     {

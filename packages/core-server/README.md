@@ -16,6 +16,7 @@ src/
   http/             the Express app: route registry with access rules, error format, security,
                     CSRF protection
   host/             brings modules to life: load, register, migrate, start, stop
+  live/             the push channel: Server-Sent Events at /api/_core/events, live@1 for modules
   shutdown/         graceful shutdown on SIGINT and SIGTERM
   testing/          helpers for tests: fake modules, a fake store with a real rollback
   integration/      tests that run the whole core on fake modules

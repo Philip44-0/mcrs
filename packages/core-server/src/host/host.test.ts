@@ -349,22 +349,43 @@ describe('ModuleHost events and hooks', () => {
         register: () => {},
         start: (context) =>
           void (result = context.hooks.applyFilters('catalog.items.list', [
-            { id: '1', name: 'Soup', available: true },
+            { id: '1', name: 'Soup', priceCents: 450, available: true, path: [] },
           ])),
       },
     });
 
     await h.start();
 
-    expect(result).toEqual([{ id: '1', name: 'Soup', available: false }]);
+    expect(result).toEqual([
+      { id: '1', name: 'Soup', priceCents: 450, available: false, path: [] },
+    ]);
+  });
+
+  it('gives modules the capabilities of the core', async () => {
+    const live = { publish: () => {} };
+    let seen: unknown;
+    let required: unknown;
+    const h = host(
+      [mod('tables', { optional: ['live@1'] }), mod('stock', { requires: ['live@1'] })],
+      {
+        tables: { register: (context) => void (seen = context.capabilities.tryGet('live@1')) },
+        stock: { register: (context) => void (required = context.capabilities.get('live@1')) },
+      },
+      { core: { 'live@1': live } },
+    );
+
+    await h.start();
+
+    expect(seen).toBe(live);
+    expect(required).toBe(live);
   });
 
   it('refuses a module that emits an event of another module', async () => {
     const h = host([mod('stock')], {
-      stock: { register: (context) => context.events.emit('orders.order.sent', { orderId: '1' }) },
+      stock: { register: (context) => context.events.emit('orders.order.done', { orderId: '1' }) },
     });
 
-    await expect(h.start()).rejects.toThrow('module "stock" cannot emit event "orders.order.sent"');
+    await expect(h.start()).rejects.toThrow('module "stock" cannot emit event "orders.order.done"');
   });
 });
 

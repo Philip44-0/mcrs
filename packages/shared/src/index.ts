@@ -10,6 +10,7 @@ export * from './stock';
 export type * from './tables';
 export * from './api-error';
 export * from './fingerprint';
+export * from './live';
 export * from './reject';
 export * from './sha256';
 export * from './storage';

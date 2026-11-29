@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.48 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.49 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -746,6 +746,11 @@ request id, and the client gets a general message with the same request id.
 - `GET /api/_core/events`, authenticated through the session cookie.
 - Modules publish with `live.publish(topic, payload, { roles? })`.
 - Heartbeat comment every 25 s, `Last-Event-ID` resume from a small ring buffer, client auto-reconnect.
+- The core provides `live@1` (`LiveProvider` in `@mcrs/shared`, implemented by `LiveHub` in core-server): modules list it in `optional` (or `requires`) and use `tryGet`; the planner counts core capabilities as always there, and a module cannot provide one itself.
+- Wire format: every message is one SSE event `id: <epoch>-<seq>` with `data: {"topic": …, "payload": …}` (JSON). The epoch is new for every server start. Topics look like `module.what` (lowercase, dots); `publish` throws otherwise. The stream starts with `retry: 3000`.
+- `roles`: only users with one of the roles get the message, also when it is sent again on a resume. The session is checked when the stream is opened.
+- Resume: the last 200 messages are kept. A reconnect sends `Last-Event-ID` (or `?lastEventId=` for a new `EventSource`, which cannot set headers) and gets what it missed. An id from another server start, or one older than the buffer, gets one message with the topic `live.reset` instead: the client has to load its data again.
+- Shutdown: the server ends the open streams first, because closing the HTTP server waits for every open connection.
 - Typical topics: `catalog.changed`, `stock.changed`, `tables.changed`, `orders.sent`.
 
 ---
@@ -1196,6 +1201,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.49    | Realtime (10): `live@1` from the core, wire format, roles on resume, ring buffer of 200 and `live.reset`, shutdown.                                                                                                                        |
 | 0.48    | Quantity field (13.4): stock's field in the item form through `catalog.item.form.field`.                                                                                                                                                   |
 | 0.47    | Sold-out filter (13.4): levels kept in memory for the synchronous filter, other reasons kept, "Sold out" on the waiter screens.                                                                                                            |
 | 0.46    | Reserving stock (13.4): guard details, `remaining` in `stock.soldOut`, `stock.changed` after the commit.                                                                                                                                   |

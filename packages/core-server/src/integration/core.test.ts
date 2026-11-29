@@ -175,7 +175,7 @@ describe('a failing guard rolls everything back', () => {
               const outbox = context.events.outbox();
               await db.transaction(async (transaction) => {
                 transaction.set(`order:${order.orderId}`, order);
-                outbox.emit('orders.order.sent', order); // collected, announced only after the commit
+                outbox.emit('orders.order.done', order); // collected, announced only after the commit
                 await context.hooks.runGuards('orders.order.sending', order, transaction);
               });
               outbox.flush();
@@ -210,7 +210,7 @@ describe('a failing guard rolls everything back', () => {
       audit: {
         register: (context) => {
           const db = context.capabilities.get<FakeStore>('storage@1');
-          context.events.on('orders.order.sent', (order) => {
+          context.events.on('orders.order.done', (order) => {
             const { orderId } = order as { orderId: string };
             heard.push({ orderId, storedAlready: db.get(`order:${orderId}`) !== undefined });
           });
