@@ -14,6 +14,7 @@ export interface EventPayloads {
   'catalog.item.created': { itemId: string };
   'catalog.item.updated': { itemId: string };
   'catalog.item.removed': { itemId: string };
+  'tables.table.changed': { tableId: string };
 }
 
 /** Guard name -> payload that is passed to the guards. */
