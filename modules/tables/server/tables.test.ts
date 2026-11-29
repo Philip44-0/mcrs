@@ -145,10 +145,13 @@ describe('a stable order', () => {
     const b = await table('B');
     await storage.collection('tables_tables').update(b.id, { sortOrder: 0 });
 
-    expect((await call('GET', '', 'waiter')).body.tables.map((t: { id: string }) => t.id)).toEqual([
-      a.id,
-      b.id,
-    ]);
-    expect((await provider().listTables()).map((t) => t.id)).toEqual([a.id, b.id]);
+    // Creation time first, then the id (both may be created in the same millisecond).
+    const expected = (await storage.collection('tables_tables').list({}))
+      .toSorted((x, y) => x.createdAt.localeCompare(y.createdAt) || x.id.localeCompare(y.id))
+      .map((record) => record.id);
+    expect(new Set(expected)).toEqual(new Set([a.id, b.id]));
+    const answer = await call('GET', '', 'waiter');
+    expect(answer.body.tables.map((t: { id: string }) => t.id)).toEqual(expected);
+    expect((await provider().listTables()).map((t) => t.id)).toEqual(expected);
   });
 });

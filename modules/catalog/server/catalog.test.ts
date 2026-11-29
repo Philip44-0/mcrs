@@ -425,9 +425,17 @@ describe('a stable order', () => {
     const first = await call('GET', `/categories/${soft.id}/items`, 'waiter');
     const again = await call('GET', `/categories/${soft.id}/items`, 'waiter');
 
+    // Creation time first, then the id (both may be created in the same millisecond).
+    const records = await storage
+      .collection('catalog_items')
+      .list({ where: { categoryId: soft.id } });
+    const expected = records
+      .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .map((record) => record.id);
     const names = (answer: typeof first) => answer.body.items.map((i: { id: string }) => i.id);
-    expect(names(first)).toEqual([cola.id, water.id]); // Cola was created first
-    expect(names(again)).toEqual(names(first));
+    expect(new Set(expected)).toEqual(new Set([cola.id, water.id]));
+    expect(names(first)).toEqual(expected);
+    expect(names(again)).toEqual(expected);
   });
 
   it('is the same order for admins and for waiters (listOrderables)', async () => {
