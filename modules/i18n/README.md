@@ -6,7 +6,7 @@ Other languages and the language picker (spec 11.5). Client only; without it the
   and registers them with `provideTranslations(en)`. Another language is a file next to it, for
   example `i18n/de.json` with the same keys. Keys a language does not have stay English.
 - **Languages:** `languages.json` of this module lists the languages that can be chosen (code → the
-  language's own name, for example `"de": "Deutsch"`).
+  language's own name): English and German so far. How to add one: `docs/translating.md`.
 - **Picker:** the settings section "Language" (per device, for everybody). A choice loads the files of
   every installed module, shows them at once and is kept on this device (`mcrs.settings.i18n`).
 - **Start:** the saved language is shown before the first page (after at most 3 s, English).

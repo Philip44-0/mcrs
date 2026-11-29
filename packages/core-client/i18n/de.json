@@ -1,0 +1,20 @@
+{
+  "core.start": "MCRS läuft.",
+  "core.area.admin": "Verwaltung",
+  "core.area.waiter": "Bedienung",
+  "core.area.empty": "Hier gibt es noch nichts: Kein installiertes Modul hat eine Seite in diesem Bereich.",
+  "core.mismatch.title": "Diese App passt nicht zum Server",
+  "core.mismatch.intro": "Die App auf diesem Gerät wurde mit anderen Modulen gebaut, als der Server verwendet.",
+  "core.mismatch.block": "Sie kann erst verwendet werden, wenn beide zusammenpassen.",
+  "core.mismatch.warn": "Sie funktioniert möglicherweise nicht richtig.",
+  "core.mismatch.serverExpects": "Server erwartet",
+  "core.mismatch.appHas": "Diese App hat",
+  "core.mismatch.api": "Grundgerüst-API: Server {server}, App {client}",
+  "core.mismatch.missingOnClient": "Fehlt in dieser App",
+  "core.mismatch.missingOnServer": "Fehlt auf dem Server",
+  "core.mismatch.versions": "Unterschiedliche Versionen",
+  "core.mismatch.version": "{id}: Server {server}, App {client}",
+  "core.mismatch.hint": "Seite neu laden und den Browser-Cache leeren. Hilft das nicht, muss die App aus der aktuellen mcrs.config.json neu gebaut werden.",
+  "core.mismatch.reload": "Neu laden",
+  "core.mismatch.continue": "Trotzdem fortfahren"
+}

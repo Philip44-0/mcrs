@@ -1,6 +1,7 @@
 import { NgComponentOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Injector, inject } from '@angular/core';
 import { DIALOG_DATA as CDK_DATA, DialogRef as CdkDialogRef } from '@angular/cdk/dialog';
+import { TranslatePipe } from '@mcrs/core-client';
 
 /** What the service hands to the frame: the module's component and how to show it. */
 export interface FrameData {
@@ -18,7 +19,7 @@ export interface FrameData {
  */
 @Component({
   selector: 'mcrs-dialog-frame',
-  imports: [NgComponentOutlet],
+  imports: [NgComponentOutlet, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (frame.title !== undefined || frame.dismissible) {
@@ -27,7 +28,12 @@ export interface FrameData {
           <h2 [id]="frame.titleId">{{ frame.title }}</h2>
         }
         @if (frame.dismissible) {
-          <button type="button" class="mcrs-dialog-close" aria-label="Close" (click)="cdk.close()">
+          <button
+            type="button"
+            class="mcrs-dialog-close"
+            [attr.aria-label]="'dialogs.close' | t"
+            (click)="cdk.close()"
+          >
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
               <path
                 fill="currentColor"

@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import type { AuthUser } from '@mcrs/shared';
 import { SetupComponent } from './setup.component';
 import { SetupService } from './setup.service';
+import { provideTranslations } from '@mcrs/core-client';
+import en from '../i18n/en.json';
 
 describe('first-run setup (client)', () => {
   let http: HttpTestingController;
@@ -11,7 +13,7 @@ describe('first-run setup (client)', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [SetupComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslations(en)],
     });
     http = TestBed.inject(HttpTestingController);
   });

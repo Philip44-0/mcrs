@@ -67,10 +67,10 @@ export class AuthService {
   sessionEnded(): void {
     this.loading = Promise.resolve();
     this.session.set(null);
-    this.notice.set('Your session has ended. Please log in again.');
+    this.notice.set('auth.sessionEnded'); // a translation key
   }
 
-  /** The note for the login screen, if there is one; it is shown once. */
+  /** The note for the login screen (a translation key), if there is one; it is shown once. */
   takeNotice(): string | null {
     const text = this.notice();
     this.notice.set(null);

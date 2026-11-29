@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
+import { TranslatePipe, TranslateService } from '@mcrs/core-client';
 import { AuthService, errorMessage, homeOf } from './auth.service';
 import { AUTH_FORM_STYLES } from './styles';
 
@@ -10,30 +11,30 @@ import { AUTH_FORM_STYLES } from './styles';
  */
 @Component({
   selector: 'mcrs-auth-change-password',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" data-mcrs-module="auth">
-      <h1>Choose a new password</h1>
+      <h1>{{ 'auth.change.title' | t }}</h1>
       @if (auth.session()?.mustChangePassword) {
-        <p class="mcrs-auth-notice">Your password was set by an admin. Please choose your own.</p>
+        <p class="mcrs-auth-notice">{{ 'auth.change.mustChange' | t }}</p>
       }
       <label>
-        Current password
+        {{ 'auth.change.current' | t }}
         <input formControlName="current" type="password" autocomplete="current-password" />
       </label>
       <label>
-        New password
+        {{ 'auth.change.next' | t }}
         <input formControlName="next" type="password" autocomplete="new-password" />
       </label>
       <label>
-        Repeat new password
+        {{ 'auth.change.repeat' | t }}
         <input formControlName="repeat" type="password" autocomplete="new-password" />
       </label>
       @if (error(); as message) {
         <p class="mcrs-auth-error" role="alert">{{ message }}</p>
       }
-      <button type="submit" [disabled]="busy()">Save password</button>
+      <button type="submit" [disabled]="busy()">{{ 'auth.change.submit' | t }}</button>
     </form>
   `,
   styles: AUTH_FORM_STYLES,
@@ -41,6 +42,7 @@ import { AUTH_FORM_STYLES } from './styles';
 export class ChangePasswordPage {
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly translate = inject(TranslateService);
 
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -53,8 +55,8 @@ export class ChangePasswordPage {
 
   async submit(): Promise<void> {
     const { current, next, repeat } = this.form.getRawValue();
-    if (this.form.invalid) return this.error.set('Please fill in every field.');
-    if (next !== repeat) return this.error.set('The two new passwords are not the same.');
+    if (this.form.invalid) return this.error.set(this.translate.t('auth.fillEverything'));
+    if (next !== repeat) return this.error.set(this.translate.t('auth.change.mismatch'));
 
     this.busy.set(true);
     this.error.set(null);
@@ -62,7 +64,7 @@ export class ChangePasswordPage {
       const session = await this.auth.changePassword(current, next);
       await this.router.navigateByUrl(homeOf(session.user) ?? '/login');
     } catch (failure) {
-      this.error.set(errorMessage(failure, 'The password could not be changed. Please try again.'));
+      this.error.set(errorMessage(failure, this.translate.t('auth.change.failed')));
     } finally {
       this.busy.set(false);
     }

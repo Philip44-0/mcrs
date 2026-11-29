@@ -1,4 +1,5 @@
-import { DIALOG_SERVICE, type ClientModule } from '@mcrs/core-client';
+import { DIALOG_SERVICE, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import en from '../i18n/en.json';
 import { CdkDialogService } from './cdk-dialog.service';
 import { CDK_OVERLAY_STYLES } from './overlay-styles';
 import { DIALOG_STYLES } from './styles';
@@ -10,7 +11,7 @@ import { DIALOG_STYLES } from './styles';
  */
 const dialogs: ClientModule = {
   id: 'dialogs',
-  providers: [{ provide: DIALOG_SERVICE, useClass: CdkDialogService }],
+  providers: [{ provide: DIALOG_SERVICE, useClass: CdkDialogService }, provideTranslations(en)],
   styles: [CDK_OVERLAY_STYLES, DIALOG_STYLES],
 };
 

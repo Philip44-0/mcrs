@@ -18,6 +18,7 @@ import {
 } from '@angular/router';
 import { firstValueFrom, isObservable } from 'rxjs';
 import { SlotOutlet, slotToken } from './slots';
+import { TranslatePipe } from './translate';
 
 /** The areas that can be guarded: everything under /admin or under /waiter. */
 export type GuardedArea = 'admin' | 'waiter';
@@ -60,15 +61,15 @@ export function areaGuard(area: GuardedArea): CanActivateFn {
  */
 @Component({
   selector: 'mcrs-area-home',
-  imports: [SlotOutlet],
+  imports: [SlotOutlet, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h1>{{ title() }}</h1>
+    <h1>{{ title() | t }}</h1>
     <nav class="mcrs-area-menu">
       <mcrs-slot [name]="'area.menu.' + area()" />
     </nav>
     @if (empty()) {
-      <p class="mcrs-area-empty">Nothing here yet: no installed module has a page in this area.</p>
+      <p class="mcrs-area-empty">{{ 'core.area.empty' | t }}</p>
     }
   `,
   styles: `
@@ -87,7 +88,9 @@ export function areaGuard(area: GuardedArea): CanActivateFn {
 export class AreaHome {
   private readonly data = toSignal(inject(ActivatedRoute).data);
   protected readonly area = computed(() => (this.data()?.['area'] as GuardedArea) ?? 'admin');
-  protected readonly title = computed(() => (this.area() === 'admin' ? 'Admin' : 'Waiter'));
+  protected readonly title = computed(() =>
+    this.area() === 'admin' ? 'core.area.admin' : 'core.area.waiter',
+  );
   private readonly injector = inject(Injector);
   protected readonly empty = computed(
     () =>

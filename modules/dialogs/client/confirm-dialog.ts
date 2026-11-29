@@ -1,18 +1,19 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { DIALOG_DATA, DIALOG_REF } from '@mcrs/core-client';
+import { DIALOG_DATA, DIALOG_REF, TranslatePipe } from '@mcrs/core-client';
 import type { ConfirmOptions, DialogRef } from '@mcrs/shared';
 
 /** The content of `confirm()`: the message and Cancel / confirm buttons. */
 @Component({
   selector: 'mcrs-confirm-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     @if (options.message) {
       <p class="mcrs-dialog-message">{{ options.message }}</p>
     }
     <div class="mcrs-dialog-actions">
       <button type="button" (click)="ref.close(false)">
-        {{ options.cancelLabel ?? 'Cancel' }}
+        {{ options.cancelLabel ?? ('dialogs.cancel' | t) }}
       </button>
       <button
         type="button"
@@ -20,7 +21,7 @@ import type { ConfirmOptions, DialogRef } from '@mcrs/shared';
         [class.mcrs-dialog-danger]="options.danger"
         (click)="ref.close(true)"
       >
-        {{ options.confirmLabel ?? 'OK' }}
+        {{ options.confirmLabel ?? ('dialogs.ok' | t) }}
       </button>
     </div>
   `,

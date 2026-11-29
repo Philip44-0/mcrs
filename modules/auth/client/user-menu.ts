@@ -1,16 +1,18 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { TranslatePipe } from '@mcrs/core-client';
 import { AuthService } from './auth.service';
 
 /** In the top bar (`shell.topbar.right`): who is logged in, and the logout button. */
 @Component({
   selector: 'mcrs-auth-user-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     @if (auth.user(); as user) {
       <span class="mcrs-auth-name">{{ user.displayName }}</span>
       <button type="button" class="mcrs-auth-logout" [disabled]="busy()" (click)="logout()">
-        Log out
+        {{ 'auth.logout' | t }}
       </button>
     }
   `,
