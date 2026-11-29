@@ -157,16 +157,6 @@ describe('storage-sqlite on disk', () => {
     expect(error.message).toContain('without raising its schemaVersion');
   });
 
-  it('says that a newer schemaVersion cannot be upgraded yet', async () => {
-    const file = await databaseFile();
-    (await storageOn(file)).close();
-
-    const error = await failure(storageOn(file, [definition({ schemaVersion: 2 })]));
-
-    expect(error.code).toBe('invalid-collection');
-    expect(error.message).toContain('upgrading is not supported yet');
-  });
-
   it('refuses a database that is newer than the code', async () => {
     const file = await databaseFile();
     (await storageOn(file, [definition({ schemaVersion: 3 })])).close();
@@ -241,6 +231,240 @@ describe('storage-sqlite on disk', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('storage-sqlite migrations', () => {
+  interface Dish extends BaseRecord {
+    name: string | null;
+    code: string | null;
+    price: number | null;
+    label: string | null;
+  }
+
+  /** The storage the migrations reach, as a module's would from register(). */
+  let current: SqliteStorage | undefined;
+  const dishes = () => current!.collection<Dish>('shop_things');
+
+  /** The same collection as `definition()`, two versions later: v2 adds a price, v3 a label. */
+  function version3(log: string[] = []): CollectionDef {
+    return definition({
+      schemaVersion: 3,
+      fields: { name: 'string', code: 'string', price: 'number', label: 'string' },
+      unique: [['label']],
+      migrations: {
+        2: async (tx) => {
+          log.push('2');
+          for (const dish of await dishes().list({}, { tx }))
+            await dishes().update(dish.id, { price: 0 }, { tx });
+        },
+        3: async (tx) => {
+          log.push('3');
+          for (const dish of await dishes().list({}, { tx }))
+            await dishes().update(dish.id, { label: `${dish.code}: ${dish.name}` }, { tx });
+        },
+      },
+    });
+  }
+
+  /** Opens the file with the given definitions and migrates it. */
+  async function upgrade(file: string, definitions: CollectionDef[]): Promise<SqliteStorage> {
+    current = await storageOn(file, definitions, false);
+    await current.migrate();
+    return current;
+  }
+
+  /** A database with two things at version 1. */
+  async function version1(): Promise<string> {
+    const file = await databaseFile();
+    const storage = await storageOn(file);
+    const things = storage.collection<Thing>('shop_things');
+    await things.insert({ id: 'soup', name: 'Soup', code: 'A' });
+    await things.insert({ id: 'cake', name: 'Cake', code: 'B' });
+    storage.close();
+    return file;
+  }
+
+  /** Runs a query on the file through a second connection. */
+  function query<R>(file: string, sql: string): R[] {
+    const db = new DatabaseSync(file);
+    try {
+      return db.prepare(sql).all() as R[];
+    } finally {
+      db.close();
+    }
+  }
+
+  const storedVersion = (file: string): number | undefined =>
+    query<{ schemaVersion: number }>(
+      file,
+      `SELECT "schemaVersion" FROM "_mcrs_collections" WHERE "name" = 'shop_things'`,
+    )[0]?.schemaVersion;
+
+  const columns = (file: string): string[] =>
+    query<{ name: string }>(file, `PRAGMA table_info("shop_things")`).map((column) => column.name);
+
+  it('migrates a collection from version 1 to 3, running every step in order', async () => {
+    const file = await version1();
+    const log: string[] = [];
+
+    await upgrade(file, [version3(log)]);
+
+    expect(log).toEqual(['2', '3']);
+    expect(storedVersion(file)).toBe(3);
+    expect(await dishes().get('soup')).toMatchObject({
+      name: 'Soup',
+      code: 'A',
+      price: 0,
+      label: 'A: Soup',
+      rev: 3,
+    });
+    // The unique group of version 3 is in force.
+    expect(await failure(dishes().insert({ label: 'B: Cake' }))).toHaveProperty(
+      'code',
+      'unique-violation',
+    );
+  });
+
+  it('runs only the steps above the stored version, and none on the next start', async () => {
+    const file = await version1();
+    const atVersion2 = definition({
+      schemaVersion: 2,
+      fields: { name: 'string', code: 'string', price: 'number' },
+      migrations: { 2: version3().migrations![2]! },
+    });
+    (await upgrade(file, [atVersion2])).close();
+    expect(storedVersion(file)).toBe(2);
+
+    const log: string[] = [];
+    (await upgrade(file, [version3(log)])).close();
+    expect(log).toEqual(['3']);
+
+    const again: string[] = [];
+    await upgrade(file, [version3(again)]);
+    expect(again).toEqual([]);
+    expect(await dishes().get('cake')).toMatchObject({ price: 0, label: 'B: Cake' });
+  });
+
+  it('runs no migration for a collection that is created fresh', async () => {
+    const file = await databaseFile();
+    const log: string[] = [];
+
+    await upgrade(file, [version3(log)]);
+
+    expect(log).toEqual([]);
+    expect(storedVersion(file)).toBe(3);
+  });
+
+  it('refuses to start when a step is missing, and changes nothing', async () => {
+    const file = await version1();
+    const incomplete = version3();
+    delete incomplete.migrations![2];
+
+    const error = await failure(upgrade(file, [incomplete]));
+
+    expect(error.code).toBe('invalid-collection');
+    expect(error.message).toContain('shop_things');
+    expect(error.message).toContain('migrations[2]');
+    expect(storedVersion(file)).toBe(1);
+    expect(columns(file)).not.toContain('price');
+  });
+
+  it('undoes the whole upgrade when a step throws', async () => {
+    const file = await version1();
+    const failing = version3();
+    failing.migrations![3] = async (tx) => {
+      await dishes().update('soup', { name: 'Gone' }, { tx });
+      throw new Error('the kitchen is closed');
+    };
+
+    const error = await failure(upgrade(file, [failing]));
+
+    expect(error.code).toBe('invalid-collection');
+    expect(error.message).toContain('migrations[3] of shop_things');
+    expect(error.message).toContain('the kitchen is closed');
+    expect(storedVersion(file)).toBe(1);
+    expect(columns(file)).not.toContain('price');
+    const storage = await storageOn(file); // version 1 still works as before
+    expect(await storage.collection<Thing>('shop_things').get('soup')).toMatchObject({
+      name: 'Soup',
+      rev: 1,
+    });
+  });
+
+  it('refuses a field that keeps its name but changes its type', async () => {
+    const file = await version1();
+
+    const error = await failure(
+      upgrade(file, [
+        definition({
+          schemaVersion: 2,
+          fields: { name: 'string', code: 'number' },
+          migrations: { 2: async () => {} },
+        }),
+      ]),
+    );
+
+    expect(error.code).toBe('invalid-collection');
+    expect(error.message).toContain('"code"');
+    expect(storedVersion(file)).toBe(1);
+  });
+
+  it('keeps the data of a field that a newer version dropped', async () => {
+    const file = await version1();
+
+    (
+      await upgrade(file, [
+        definition({
+          schemaVersion: 2,
+          fields: { name: 'string' },
+          unique: [],
+          migrations: { 2: async () => {} },
+        }),
+      ])
+    ).close();
+
+    expect(query(file, `SELECT "code" FROM "shop_things" WHERE "id" = 'soup'`)).toEqual([
+      { code: 'A' },
+    ]);
+  });
+
+  it('refuses to bring back a dropped field, whose old data is still in the table', async () => {
+    const file = await version1();
+    const withoutCode = definition({
+      schemaVersion: 2,
+      fields: { name: 'string' },
+      unique: [],
+      migrations: { 2: async () => {} },
+    });
+    (await upgrade(file, [withoutCode])).close();
+
+    const error = await failure(
+      upgrade(file, [
+        definition({
+          schemaVersion: 3,
+          fields: { name: 'string', code: 'number' },
+          unique: [],
+          migrations: { 2: async () => {}, 3: async () => {} },
+        }),
+      ]),
+    );
+
+    expect(error.message).toContain('"code"');
+    expect(storedVersion(file)).toBe(2);
+  });
+
+  it('cannot use a collection without the tx inside a migration', async () => {
+    const file = await version1();
+    const misuse = version3();
+    misuse.migrations![2] = async () => {
+      await dishes().list();
+    };
+
+    const error = await failure(upgrade(file, [misuse]));
+
+    expect(error.code).toBe('invalid-collection');
+    expect(storedVersion(file)).toBe(1);
   });
 });
 
