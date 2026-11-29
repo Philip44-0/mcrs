@@ -31,6 +31,10 @@
     {
       "id": "orders",
       "path": "modules/orders"
+    },
+    {
+      "id": "stock",
+      "path": "modules/stock"
     }
   ]
 }
