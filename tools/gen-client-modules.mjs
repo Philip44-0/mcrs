@@ -87,6 +87,9 @@ export async function generate({
     folders.set(String(manifest.id ?? id), found.dir);
   }
 
+  // The core's own texts (start page, area home, mismatch screen) travel as the pseudo-module _core.
+  const core = path.join(repoRoot, 'packages', 'core-client');
+  if (existsSync(path.join(core, 'i18n'))) folders.set('_core', core);
   const languageFiles = await copyLanguages(folders, i18nDir);
   const text = render(included, skipped);
   const previous = existsSync(outFile) ? await readFile(outFile, 'utf8') : null;

@@ -67,8 +67,8 @@ export class LanguageService {
     this.loading.set(true);
     try {
       const files = await Promise.all(
-        this.modules.map((module) =>
-          fetchTexts.load(textsUrl(module.id, language)).catch(() => null),
+        ['_core', ...this.modules.map((module) => module.id)].map((id) =>
+          fetchTexts.load(textsUrl(id, language)).catch(() => null),
         ),
       );
       this.translate.use(language, Object.assign({}, ...files.filter((f) => f !== null)));

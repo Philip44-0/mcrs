@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
+import { TranslatePipe, TranslateService } from '@mcrs/core-client';
 import { AuthService, errorMessage, homeOf } from './auth.service';
 import { SetupComponent } from './setup.component';
 import { SetupService } from './setup.service';
@@ -15,7 +16,7 @@ type View = 'loading' | 'setup' | 'login' | 'choose';
  */
 @Component({
   selector: 'mcrs-auth-login',
-  imports: [ReactiveFormsModule, SetupComponent],
+  imports: [ReactiveFormsModule, SetupComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mcrs-auth" data-mcrs-module="auth">
@@ -25,12 +26,12 @@ type View = 'loading' | 'setup' | 'login' | 'choose';
         }
         @case ('login') {
           <form [formGroup]="form" (ngSubmit)="submit()">
-            <h1>Log in</h1>
+            <h1>{{ 'auth.login.title' | t }}</h1>
             @if (notice(); as text) {
               <p class="mcrs-auth-notice">{{ text }}</p>
             }
             <label>
-              Username
+              {{ 'auth.username' | t }}
               <input
                 formControlName="username"
                 autocomplete="username"
@@ -41,7 +42,7 @@ type View = 'loading' | 'setup' | 'login' | 'choose';
               />
             </label>
             <label>
-              Password
+              {{ 'auth.password' | t }}
               <input
                 formControlName="password"
                 type="password"
@@ -52,21 +53,25 @@ type View = 'loading' | 'setup' | 'login' | 'choose';
             @if (error(); as message) {
               <p class="mcrs-auth-error" role="alert">{{ message }}</p>
             }
-            <button type="submit" class="mcrs-auth-primary" [disabled]="busy()">Log in</button>
+            <button type="submit" class="mcrs-auth-primary" [disabled]="busy()">
+              {{ 'auth.login.submit' | t }}
+            </button>
           </form>
         }
         @case ('choose') {
           <section class="mcrs-auth-choose">
-            <h1>Hello, {{ auth.user()?.displayName }}</h1>
-            <p>Where do you want to work?</p>
+            <h1>{{ 'auth.choose.hello' | t: { name: auth.user()?.displayName ?? '' } }}</h1>
+            <p>{{ 'auth.choose.question' | t }}</p>
             <button type="button" class="mcrs-auth-primary" (click)="go('/waiter/tables')">
-              Waiter
+              {{ 'auth.choose.waiter' | t }}
             </button>
-            <button type="button" class="mcrs-auth-primary" (click)="go('/admin')">Admin</button>
+            <button type="button" class="mcrs-auth-primary" (click)="go('/admin')">
+              {{ 'auth.choose.admin' | t }}
+            </button>
           </section>
         }
         @default {
-          <p class="mcrs-auth-notice">Loading…</p>
+          <p class="mcrs-auth-notice">{{ 'auth.loading' | t }}</p>
         }
       }
     </div>
@@ -77,6 +82,7 @@ export class LoginPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly setup = inject(SetupService);
   private readonly router = inject(Router);
+  private readonly translate = inject(TranslateService);
 
   protected readonly view = signal<View>('loading');
   protected readonly busy = signal(false);
@@ -104,18 +110,19 @@ export class LoginPage implements OnInit {
     } catch {
       // The server cannot say: show the login, which reports the problem when it is used.
     }
-    this.notice.set(this.auth.takeNotice());
+    const notice = this.auth.takeNotice();
+    this.notice.set(notice === null ? null : this.translate.t(notice));
     this.view.set(needed ? 'setup' : 'login');
   }
 
   protected setupDone(): void {
-    this.notice.set('The administrator was created. Please log in.');
+    this.notice.set(this.translate.t('auth.setup.done'));
     this.view.set('login');
   }
 
   async submit(): Promise<void> {
     const { username, password } = this.form.getRawValue();
-    if (this.form.invalid) return this.error.set('Please enter your username and password.');
+    if (this.form.invalid) return this.error.set(this.translate.t('auth.login.missing'));
 
     this.busy.set(true);
     this.error.set(null);
@@ -126,10 +133,10 @@ export class LoginPage implements OnInit {
         return void (await this.router.navigateByUrl('/change-password'));
       const home = homeOf(session.user);
       if (home === null) return this.view.set('choose');
-      if (home === '/login') return this.error.set('This user has no area to work in.');
+      if (home === '/login') return this.error.set(this.translate.t('auth.login.noArea'));
       await this.router.navigateByUrl(home);
     } catch (failure) {
-      this.error.set(errorMessage(failure, 'Logging in did not work. Please try again.'));
+      this.error.set(errorMessage(failure, this.translate.t('auth.login.failed')));
     } finally {
       this.busy.set(false);
     }

@@ -1,0 +1,17 @@
+{
+  "settings.title": "Einstellungen",
+  "settings.open": "Einstellungen",
+  "settings.empty": "Hier gibt es nichts einzustellen.",
+  "settings.modules": "Module",
+  "settings.module": "Modul",
+  "settings.version": "Version",
+  "settings.parts": "Teile",
+  "settings.provides": "Stellt bereit",
+  "settings.requires": "Benötigt",
+  "settings.optional": "optional",
+  "settings.copy": "Kopieren",
+  "settings.copied": "Kopiert",
+  "settings.loading": "Wird geladen …",
+  "settings.modulesFailed": "Die Liste der Module konnte nicht geladen werden.",
+  "settings.modulesNote": "Module werden in der mcrs.config.json geändert, danach folgen ein Neustart und ein neuer App-Build."
+}

@@ -44,7 +44,8 @@ catalog, tables, orders, stock, reports, cancellations, printing, translations, 
 Modules talk to each other through contracts, events and hooks and never touch each other's data.
 
 The full design is in the [specification](docs/specification.md). Module authors find the
-styling rules and design tokens in the [styling guide](docs/styling.md).
+styling rules and design tokens in the [styling guide](docs/styling.md), and how texts and
+languages work in the [translation guide](docs/translating.md). MCRS speaks English and German.
 
 ## Repository layout
 
@@ -131,7 +132,8 @@ npm start -w @mcrs/server        # runs the built server
 npm run lint            # ESLint
 npm run typecheck       # TypeScript, including test files (tsc --noEmit)
 npm run format:check    # Prettier (use `npm run format` to fix)
-npm test                # unit tests (run once, no watch mode)
+npm test                # unit tests (run once, no watch mode) and the language check
+npm run check:i18n      # only the language check: every language has every text
 ```
 
 The same checks run on every push in [GitHub Actions](.github/workflows/ci.yml).

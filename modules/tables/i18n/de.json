@@ -1,0 +1,20 @@
+{
+  "tables.title": "Tische",
+  "tables.loading": "Wird geladen …",
+  "tables.loadFailed": "Die Tische konnten nicht geladen werden.",
+  "tables.new": "Neuer Tisch",
+  "tables.label": "Bezeichnung (zum Beispiel B1 oder 7)",
+  "tables.labelRequired": "Bitte eine Bezeichnung mit bis zu 20 Zeichen eingeben.",
+  "tables.create": "Anlegen",
+  "tables.save": "Speichern",
+  "tables.available": "Verfügbar",
+  "tables.unavailable": "(Nicht mehr verfügbar)",
+  "tables.rename": "Umbenennen",
+  "tables.renameTitle": "Tisch umbenennen",
+  "tables.delete": "Löschen",
+  "tables.cancel": "Abbrechen",
+  "tables.deleteTitle": "Tisch „{label}“ löschen?",
+  "tables.labelTaken": "Ein anderer Tisch hat diese Bezeichnung.",
+  "tables.conflict": "Jemand anderes hat das inzwischen geändert. Die Liste wurde neu geladen.",
+  "tables.saveFailed": "Speichern hat nicht geklappt. Bitte erneut versuchen."
+}

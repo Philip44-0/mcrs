@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.55 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.56 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -868,7 +868,10 @@ The core exposes `TranslateService.t(key, params?)` and the template pipe `t` (`
 - Build: `tools/gen-client-modules.mjs` (which already writes the client's module list) copies `i18n/*.json` of every installed client module to `apps/client/src/i18n.generated/<id>/` (git-ignored); the build serves them as `i18n/<id>/<lang>.json`. Files of modules that are no longer installed are removed.
 - The `i18n` module (client only): the languages are listed in its `languages.json` (code → the language's own name). The section "Language" (`i18n.language`, device scope, for everybody) shows them; a choice loads the files of every installed module (a missing file means that module stays English), shows them and keeps the choice in the device settings of `i18n` (`{ language }`). When the app starts, an app initializer shows the saved language before the first page (it waits at most 3 s, then English).
 - No Transloco (open decision, settled): the core's contract with `{name}` placeholders, one file per module and per language, and signals does what is needed without a dependency and adapters.
-- The core's own screens (start page, area home, mismatch screen) and the `auth` and `dialogs` modules still have English texts without keys; they get keys with the second language (#63).
+- The core's own screens (start page, area home, mismatch screen) use keys `core.*` from `packages/core-client/i18n/` (registered by `provideClientModules`); the generator copies their language files as the pseudo-module `_core`, which the `i18n` module loads too. Every module with texts, `auth` and `dialogs` included, has its keys.
+- Languages shipped: English and German (`de`). The German texts avoid a form of address (no "du"/"Sie", infinitives such as "Bitte erneut versuchen"); numbers keep the app's format (3.50).
+- `npm run check:i18n` (part of `npm test`, so also CI) compares every language listed in `languages.json` with `en.json` in every folder: missing files, missing or extra keys, other `{placeholders}`, keys without the module's prefix, broken JSON. How to add a language: `docs/translating.md`.
+- Error messages that come from the server are English; the client shows its own texts where it knows the error code.
 
 ### 11.6 Dialogs
 
@@ -1224,6 +1227,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.56    | Translation (11.5): German for every module and the core, keys for core screens, auth and dialogs, `check:i18n`, translation guide.                                                                                                        |
 | 0.55    | Translation (11.5): English in `i18n/en.json`, `use()` and fallback, language files copied by the generator, the `i18n` module without Transloco.                                                                                          |
 | 0.54    | Theme module (11.4): Appearance section, `data-theme` per device, boot script against a flash of the wrong palette.                                                                                                                        |
 | 0.53    | Theming (11.4): tokens `on-danger`, `backdrop`, `shadow`; the core sets `data-mcrs-module` on pages and slot contributions; styling guide.                                                                                                 |

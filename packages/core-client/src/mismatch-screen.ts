@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { HandshakeService } from './handshake';
+import { TranslatePipe } from './translate';
 
 /**
  * Shown when the client was built from other modules than the server has (spec 9). It is part of the
@@ -9,25 +10,22 @@ import { HandshakeService } from './handshake';
 @Component({
   selector: 'mcrs-mismatch-screen',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   template: `
     @if (result(); as result) {
       <section class="mcrs-mismatch" role="alert" aria-labelledby="mcrs-mismatch-title">
-        <h1 id="mcrs-mismatch-title">This app does not match the server</h1>
+        <h1 id="mcrs-mismatch-title">{{ 'core.mismatch.title' | t }}</h1>
         <p>
-          The app on this device was built with other modules than the server runs.
-          @if (result.policy === 'block') {
-            It cannot be used until both match.
-          } @else {
-            It may not work correctly.
-          }
+          {{ 'core.mismatch.intro' | t }}
+          {{ (result.policy === 'block' ? 'core.mismatch.block' : 'core.mismatch.warn') | t }}
         </p>
 
         <dl class="mcrs-mismatch-fingerprints">
-          <dt>Server expects</dt>
+          <dt>{{ 'core.mismatch.serverExpects' | t }}</dt>
           <dd>
             <code>{{ short(result.server.clientFingerprint) }}</code>
           </dd>
-          <dt>This app has</dt>
+          <dt>{{ 'core.mismatch.appHas' | t }}</dt>
           <dd>
             <code>{{ short(result.client.clientFingerprint) }}</code>
           </dd>
@@ -35,11 +33,11 @@ import { HandshakeService } from './handshake';
 
         @if (result.api.server !== result.api.client) {
           <p data-list="api">
-            Skeleton API: server {{ result.api.server }}, client {{ result.api.client }}
+            {{ 'core.mismatch.api' | t: { server: result.api.server, client: result.api.client } }}
           </p>
         }
         @if (result.diff.missingOnClient.length > 0) {
-          <h2>Missing in this app</h2>
+          <h2>{{ 'core.mismatch.missingOnClient' | t }}</h2>
           <ul data-list="missingOnClient">
             @for (item of result.diff.missingOnClient; track item) {
               <li>{{ item }}</li>
@@ -47,7 +45,7 @@ import { HandshakeService } from './handshake';
           </ul>
         }
         @if (result.diff.missingOnServer.length > 0) {
-          <h2>Missing on the server</h2>
+          <h2>{{ 'core.mismatch.missingOnServer' | t }}</h2>
           <ul data-list="missingOnServer">
             @for (item of result.diff.missingOnServer; track item) {
               <li>{{ item }}</li>
@@ -55,23 +53,29 @@ import { HandshakeService } from './handshake';
           </ul>
         }
         @if (result.diff.versionMismatch.length > 0) {
-          <h2>Different versions</h2>
+          <h2>{{ 'core.mismatch.versions' | t }}</h2>
           <ul data-list="versionMismatch">
             @for (item of result.diff.versionMismatch; track item.id) {
-              <li>{{ item.id }}: server {{ item.server }}, client {{ item.client }}</li>
+              <li>
+                {{
+                  'core.mismatch.version'
+                    | t: { id: item.id, server: item.server, client: item.client }
+                }}
+              </li>
             }
           </ul>
         }
 
         <p class="mcrs-mismatch-hint">
-          Reload the page and clear the browser cache. If that does not help, the client has to be
-          rebuilt from the current mcrs.config.json.
+          {{ 'core.mismatch.hint' | t }}
         </p>
         <div class="mcrs-mismatch-actions">
-          <button type="button" class="mcrs-mismatch-reload" (click)="reload()">Reload</button>
+          <button type="button" class="mcrs-mismatch-reload" (click)="reload()">
+            {{ 'core.mismatch.reload' | t }}
+          </button>
           @if (result.policy === 'warn') {
             <button type="button" class="mcrs-mismatch-dismiss" (click)="handshake.dismiss()">
-              Continue anyway
+              {{ 'core.mismatch.continue' | t }}
             </button>
           }
         </div>

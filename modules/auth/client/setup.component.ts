@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { TranslatePipe, TranslateService } from '@mcrs/core-client';
 import type { AuthUser } from '@mcrs/shared';
 import { SetupService } from './setup.service';
 import { AUTH_FORM_STYLES } from './styles';
@@ -11,16 +12,16 @@ import { AUTH_FORM_STYLES } from './styles';
  */
 @Component({
   selector: 'mcrs-auth-setup',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: AUTH_FORM_STYLES,
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" data-mcrs-module="auth">
-      <h1>Welcome to MCRS</h1>
-      <p>There are no users yet. Create the first administrator.</p>
+      <h1>{{ 'auth.setup.title' | t }}</h1>
+      <p>{{ 'auth.setup.intro' | t }}</p>
 
       <label>
-        Username
+        {{ 'auth.username' | t }}
         <input
           formControlName="username"
           autocomplete="username"
@@ -30,27 +31,28 @@ import { AUTH_FORM_STYLES } from './styles';
         />
       </label>
       <label>
-        Display name
+        {{ 'auth.displayName' | t }}
         <input formControlName="displayName" autocomplete="name" />
       </label>
       <label>
-        Password
+        {{ 'auth.password' | t }}
         <input formControlName="password" type="password" autocomplete="new-password" />
       </label>
       <label>
-        Repeat password
+        {{ 'auth.repeatPassword' | t }}
         <input formControlName="repeat" type="password" autocomplete="new-password" />
       </label>
 
       @if (error(); as message) {
         <p role="alert">{{ message }}</p>
       }
-      <button type="submit" [disabled]="busy()">Create administrator</button>
+      <button type="submit" [disabled]="busy()">{{ 'auth.setup.submit' | t }}</button>
     </form>
   `,
 })
 export class SetupComponent {
   private readonly setup = inject(SetupService);
+  private readonly translate = inject(TranslateService);
 
   /** The first admin, once it was created. */
   readonly done = output<AuthUser>();
@@ -67,15 +69,15 @@ export class SetupComponent {
 
   async submit(): Promise<void> {
     const { username, displayName, password, repeat } = this.form.getRawValue();
-    if (this.form.invalid) return this.error.set('Please fill in every field.');
-    if (password !== repeat) return this.error.set('The two passwords are not the same.');
+    if (this.form.invalid) return this.error.set(this.translate.t('auth.fillEverything'));
+    if (password !== repeat) return this.error.set(this.translate.t('auth.setup.mismatch'));
 
     this.busy.set(true);
     this.error.set(null);
     try {
       this.done.emit(await this.setup.createFirstAdmin({ username, displayName, password }));
     } catch (failure) {
-      this.error.set(messageOf(failure));
+      this.error.set(messageOf(failure, this.translate.t('auth.setup.failed')));
     } finally {
       this.busy.set(false);
     }
@@ -83,10 +85,10 @@ export class SetupComponent {
 }
 
 /** The message of an MCRS error answer (section 10.2), or a general one. */
-function messageOf(failure: unknown): string {
+function messageOf(failure: unknown, fallback: string): string {
   if (failure instanceof HttpErrorResponse) {
     const message = (failure.error as { error?: { message?: unknown } } | null)?.error?.message;
     if (typeof message === 'string') return message;
   }
-  return 'The administrator could not be created. Please try again.';
+  return fallback;
 }

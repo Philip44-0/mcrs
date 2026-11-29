@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { provideRouter, type CanActivateFn, type Routes } from '@angular/router';
 import type { ModuleVersion } from '@mcrs/shared';
+import coreEn from '../i18n/en.json';
+import { provideTranslations } from './translate';
 import { AreaHome, areaGuard } from './areas';
 import { HandshakeService } from './handshake';
 import { slotToken, type SlotContribution, type SlotEntry } from './slots';
@@ -132,6 +134,7 @@ export function provideClientModules(
 
   return makeEnvironmentProviders([
     { provide: CLIENT_MODULES, useValue: modules },
+    provideTranslations(coreEn), // the core's own texts (start page, area home, mismatch screen)
     provideRouter(buildRoutes(modules)),
     ...slots,
     ...modules.flatMap((module) => module.providers ?? []),

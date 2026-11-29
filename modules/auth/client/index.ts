@@ -1,6 +1,12 @@
 import { HTTP_INTERCEPTORS } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { AREA_ACCESS, CURRENT_USER, type ClientModule } from '@mcrs/core-client';
+import {
+  AREA_ACCESS,
+  CURRENT_USER,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
+import en from '../i18n/en.json';
 import { AuthService } from './auth.service';
 import { areaAccess, requireSession, startRedirect } from './guards';
 import { SessionExpiredInterceptor } from './session-expired.interceptor';
@@ -34,6 +40,7 @@ const auth: ClientModule = {
   ],
   slots: [{ slot: 'shell.topbar.right', component: UserMenu, order: 90 }],
   providers: [
+    provideTranslations(en),
     // Who is logged in, for modules that show things by role (settings) without knowing auth.
     {
       provide: CURRENT_USER,

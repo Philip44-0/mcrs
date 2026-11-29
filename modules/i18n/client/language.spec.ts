@@ -9,7 +9,7 @@ import {
   type Translations,
 } from '@mcrs/core-client';
 import i18n from './index';
-import { LANGUAGES, LanguageSection, LanguageService, fetchTexts, textsUrl } from './language';
+import { LanguageSection, LanguageService, fetchTexts, textsUrl } from './language';
 
 /** A page of another module whose text changes with the language, in an OnPush-like way. */
 @Component({
@@ -35,7 +35,6 @@ describe('the i18n module', () => {
   const requested: string[] = [];
 
   beforeEach(() => {
-    (LANGUAGES as Record<string, string>)['de'] = 'Deutsch'; // until #63 adds German
     requested.length = 0;
     fetchTexts.load = async (url) => {
       requested.push(url);
@@ -43,7 +42,6 @@ describe('the i18n module', () => {
     };
   });
   afterEach(() => {
-    delete (LANGUAGES as Record<string, string>)['de'];
     fetchTexts.load = realLoad;
     localStorage.clear();
     document.documentElement.removeAttribute('lang');
@@ -76,7 +74,12 @@ describe('the i18n module', () => {
     page.detectChanges();
 
     expect(requested.sort()).toEqual(
-      [textsUrl('demo', 'de'), textsUrl('i18n', 'de'), textsUrl('quiet', 'de')].sort(),
+      [
+        textsUrl('_core', 'de'),
+        textsUrl('demo', 'de'),
+        textsUrl('i18n', 'de'),
+        textsUrl('quiet', 'de'),
+      ].sort(),
     );
     expect(text()).toBe('Hallo Ana');
     expect(translate.t('demo.bye')).toBe('Bye'); // missing in German: English
