@@ -1,12 +1,15 @@
+import { fork } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { StorageError, type BaseRecord, type CollectionDef } from '@mcrs/shared';
 import { runStorageConformance } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase } from './open-database';
 import { createSqliteStorage, type SqliteStorage } from './sqlite-storage';
+import { STOCK, type Stock } from './testing/stock';
 
 // The module has to pass the same suite as every other storage module.
 runStorageConformance(
@@ -215,6 +218,73 @@ describe('storage-sqlite on disk', () => {
     expect(index.sql).toContain('CREATE UNIQUE INDEX');
     expect(index.sql).toContain('WHERE "deletedAt" IS NULL');
   });
+
+  it('leaves the file unchanged when a transaction throws', async () => {
+    const file = await databaseFile();
+    const storage = await storageOn(file, [definition(), STOCK]);
+    const things = storage.collection<Thing>('shop_things');
+    const stock = storage.collection<Stock>(STOCK.name);
+    const { id } = await stock.insert({ qty: 5 });
+
+    const failed = storage.transaction(async (tx) => {
+      await things.insert({ name: 'Soup', code: 'A' }, { tx });
+      await stock.adjust(id, 'qty', -5, { min: 0, tx });
+      throw new Error('the payment failed');
+    });
+    await expect(failed).rejects.toThrow('the payment failed');
+
+    // Read through a second connection: nothing of the transaction reached the file.
+    const db = new DatabaseSync(file);
+    try {
+      expect(db.prepare('SELECT COUNT(*) AS n FROM "shop_things"').get()).toEqual({ n: 0 });
+      expect(db.prepare('SELECT "qty", "rev" FROM "shop_stock"').get()).toEqual({ qty: 5, rev: 1 });
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('storage-sqlite shared by several processes', () => {
+  /** Starts a process that counts the stock down on the same file; resolves once it is ready. */
+  async function child(file: string, id: string, attempts: number) {
+    const proc = fork(
+      fileURLToPath(new URL('./testing/race-child.ts', import.meta.url)),
+      [file, id, String(attempts)],
+      {
+        execArgv: ['--import', 'tsx'],
+        stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      },
+    );
+    const exited = new Promise<number | null>((resolve) => proc.once('exit', resolve));
+    const sold = new Promise<number>((resolve, reject) => {
+      proc.on('message', (message: { sold?: number }) => {
+        if (message.sold !== undefined) resolve(message.sold);
+      });
+      void exited.then((code) => reject(new Error(`the child process ended with ${code}`)));
+    });
+    await new Promise<void>((resolve, reject) => {
+      proc.once('message', () => resolve());
+      void exited.then((code) => reject(new Error(`the child process ended with ${code}`)));
+    });
+    return { go: () => proc.send('go'), sold, exited };
+  }
+
+  it('never sells the last portion twice, also when other processes count down at the same time', async () => {
+    const file = await databaseFile();
+    const storage = await storageOn(file, [STOCK]);
+    const stock = storage.collection<Stock>(STOCK.name);
+    const { id } = await stock.insert({ qty: 300 });
+
+    const children = await Promise.all(Array.from({ length: 4 }, () => child(file, id, 150)));
+    for (const { go } of children) go();
+    const sold = await Promise.all(children.map(({ sold }) => sold));
+    await Promise.all(children.map(({ exited }) => exited));
+
+    expect(sold.reduce((sum, count) => sum + count, 0)).toBe(300); // 600 tries, 300 portions
+    const record = await stock.get(id);
+    expect(record?.qty).toBe(0);
+    expect(record?.rev).toBe(301);
+  }, 60_000);
 });
 
 describe('openDatabase', () => {
