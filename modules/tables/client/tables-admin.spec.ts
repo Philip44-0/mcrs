@@ -1,8 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { DIALOG_SERVICE, provideClientModules } from '@mcrs/core-client';
+import {
+  DIALOG_SERVICE,
+  LIST_ROW,
+  provideClientModules,
+  type ClientModule,
+} from '@mcrs/core-client';
 import type { DialogOptions, DialogService, TableInfo } from '@mcrs/shared';
 import tables from './index';
 
@@ -25,11 +31,24 @@ class FakeDialogs implements DialogService {
   close() {}
 }
 
-async function start(list: TableInfo[]) {
+@Component({
+  selector: 'test-down',
+  template: `<button type="button" class="down">down</button>`,
+  host: { '(click)': 'row.move(row.index + 1)' },
+})
+class DownButton {
+  readonly row = inject(LIST_ROW);
+}
+const reorder: ClientModule = {
+  id: 'reorder',
+  slots: [{ slot: 'list.row.controls', component: DownButton }],
+};
+
+async function start(list: TableInfo[], extra: ClientModule[] = []) {
   const dialogs = new FakeDialogs();
   TestBed.configureTestingModule({
     providers: [
-      provideClientModules([tables]),
+      provideClientModules([tables, ...extra]),
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: DIALOG_SERVICE, useValue: dialogs },
@@ -140,5 +159,21 @@ describe('tables admin', () => {
     await settle();
     expect(dialogs.confirmed[0]?.title).toBe('Delete table "Bar 1"?');
     expect(labels()).toEqual(['+ New table']);
+  });
+
+  it('renders list.row.controls on every row, and saves a move', async () => {
+    const { page, http, settle, labels } = await start([b1, b2], [reorder]);
+    expect(
+      page.querySelectorAll('.mcrs-tables-entry mcrs-slot[name="list.row.controls"]'),
+    ).toHaveLength(2);
+
+    page.querySelector<HTMLButtonElement>('.down')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const request = http.expectOne('/api/tables/reorder');
+    expect(request.request.body).toEqual({ orderedIds: ['t2', 't1'] });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+
+    expect(labels()).toEqual(['B2', 'B1', '+ New table']);
   });
 });

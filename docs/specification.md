@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.33 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.34 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -799,6 +799,8 @@ The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch scr
 | `bill.line.actions`                           | `cancellations`                                                |
 | `bill.footer.actions`                         | `orders` (send, pay), `output` (reprint)                       |
 
+`list.row.controls` is on every row of an admin list (catalog, tables). Each row passes its own injector (`<mcrs-slot [injector]>`, `listRowInjector()`), so a contributed component injects `LIST_ROW`: the entry's `id`, its `index` (from 0), the list's `count` and `move(toIndex)`, which moves the entry, saves the new order of that list through the module's `reorder` endpoint and shows it. Without a contributing module the slot stays empty and the list keeps its stored order.
+
 ### 11.3 Routes and back navigation
 
 State is part of the URL, so the browser's own back button always works and a refresh keeps your place.
@@ -977,7 +979,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - Every entry in the admin screens has an **Available** switch (`role="switch"`), which sends `PATCH … { active }` for the item or category.
   - An entry is unavailable when it or a category above it is switched off; then it is greyed out (name struck through) with `(No longer available)`, and a list inside a switched-off category says so above its tiles (`catalog.inheritedOff`). The entry's own switch still shows its own state.
   - The same rule is in the contract: `Orderable.available` is false with `unavailableReason: 'inactive'` (7.3). **Unavailable items cannot be ordered:** the waiter screens show them greyed out and do not add them, and the orders module refuses a line whose `getOrderable(itemId).available` is false when it is sent.
-- The order set by the admin is the order shown to waiters (`sortOrder`).
+- The order set by the admin is the order shown to waiters (`sortOrder`): the admin lists and `catalog@1` (`listOrderables`) use the same order. Entries with the same `sortOrder` (for example after an import) are ordered by creation time, then id, so the order is always stable.
 - **Waiter screens:** tap a category, then a sub-category, then tap an item once to add one to the draft.
 
 ### 13.2 `tables`
@@ -987,6 +989,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 - API under `/api/tables` (reading: logged in; writing: role `admin`): `GET /api/tables` (`{ tables }`, in `sortOrder`, switched-off ones included), `GET /api/tables/:id`, `POST /api/tables` (`{ label }`, 201; added at the end), `PATCH /api/tables/:id` (`label`, `active`, `ifRev`), `DELETE /api/tables/:id` (soft delete), `POST /api/tables/reorder` (`{ orderedIds }`, every table exactly once). Errors: 409 `tables.labelTaken`, 409 `tables.conflict` (stale `ifRev`), 400 `tables.invalidLabel` / `tables.invalidOrder`, 404 `tables.notFound`.
 - Event `tables.table.changed` (`{ tableId }`) after every change.
 - `tables@1` (types in `@mcrs/shared`, `tables.ts`): `listTables()` (all tables in their order, with `active`) and `getTable(id, tx?)`.
+- Tables are listed in `sortOrder`, then creation time, then id, in the admin list and in `listTables()`; each admin row has the `list.row.controls` slot (11.2).
 - Admin list with "+" tile at `/admin/tables` (entry on the admin home page): big labels as tiles, each with the Available switch, Rename and Delete (after a confirmation); a switched-off table is greyed out with `(No longer available)`.
 - The waiter picks a table at `/waiter/tables`. That page comes with the orders module (M06), which opens a table's bill; it lists the tables through `tables@1` and offers only active ones.
 
@@ -1154,6 +1157,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.34    | Order (11.2, 13.1, 13.2): `list.row.controls` gets `LIST_ROW` with `move()`, on every admin row; stable order by `sortOrder`, then creation time.                                                                                          |
 | 0.33    | Tables module (13.2): label rules, API under `/api/tables`, event, `tables@1`, admin list; the waiter's table page comes with orders.                                                                                                      |
 | 0.32    | Edit and delete (13.1): row actions, confirmation, deleting a category with its contents, `rev`/`ifRev` and `catalog.conflict`.                                                                                                            |
 | 0.31    | Deactivation (13.1): Available switch, inherited unavailability, greyed look; unavailable items cannot be ordered.                                                                                                                         |

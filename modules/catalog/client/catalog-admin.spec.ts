@@ -1,9 +1,15 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { DIALOG_SERVICE, provideClientModules } from '@mcrs/core-client';
+import {
+  DIALOG_SERVICE,
+  LIST_ROW,
+  provideClientModules,
+  type ClientModule,
+} from '@mcrs/core-client';
 import type { CatalogCategory, CatalogItem, DialogOptions, DialogService } from '@mcrs/shared';
 import catalog from './index';
 
@@ -59,11 +65,25 @@ class FakeDialogs implements DialogService {
   close() {}
 }
 
-async function start() {
+/** What the reorder module (M08) will contribute, simplified: a "down" button on every row. */
+@Component({
+  selector: 'test-down',
+  template: `<button type="button" class="down">{{ row.index + 1 }}/{{ row.count }}</button>`,
+  host: { '(click)': 'row.move(row.index + 1)' },
+})
+class DownButton {
+  readonly row = inject(LIST_ROW);
+}
+const reorder: ClientModule = {
+  id: 'reorder',
+  slots: [{ slot: 'list.row.controls', component: DownButton }],
+};
+
+async function start(extra: ClientModule[] = []) {
   const dialogs = new FakeDialogs();
   TestBed.configureTestingModule({
     providers: [
-      provideClientModules([catalog]),
+      provideClientModules([catalog, ...extra]),
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: DIALOG_SERVICE, useValue: dialogs },
@@ -457,5 +477,53 @@ describe('catalog admin: the tree of choices', () => {
       'Somebody else changed this meanwhile. The list was reloaded.',
     );
     expect(app.tiles(page)).toEqual(['Drinks & more', '+ New category']);
+  });
+
+  it('renders the slot list.row.controls on every row, empty without a contributing module', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog', {
+      'GET /api/catalog/categories': { categories: [drinks, food] },
+    });
+
+    const slots = page.querySelectorAll('.mcrs-catalog-entry mcrs-slot[name="list.row.controls"]');
+    expect(slots).toHaveLength(2);
+    for (const slot of slots) expect(slot.children).toHaveLength(0);
+  });
+
+  it('gives each row its position and a move() that saves the order of the list', async () => {
+    const app = await start([reorder]);
+    const page = await app.open('/admin/catalog/c1/s1', {
+      'GET /api/catalog/categories/c1': { category: drinks },
+      'GET /api/catalog/categories/s1': { category: soft },
+      'GET /api/catalog/categories/s1/items': {
+        items: [cola, { ...cola, id: 'i2', name: 'Water', priceCents: 200, sortOrder: 1 }],
+      },
+    });
+    expect([...page.querySelectorAll('.down')].map((b) => b.textContent)).toEqual(['1/2', '2/2']);
+
+    page.querySelector<HTMLButtonElement>('.down')!.click(); // Cola one down
+    await new Promise((resolve) => setTimeout(resolve));
+    const request = app.http.expectOne('/api/catalog/reorder');
+    expect(request.request.body).toEqual({ parentId: 's1', orderedIds: ['i2', 'i1'] });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await app.respond({});
+
+    expect(app.tiles(page)).toEqual(['Water 2.00', 'Cola 3.50', '+ New item']);
+  });
+
+  it('moves categories at the top level with parentId null', async () => {
+    const app = await start([reorder]);
+    const page = await app.open('/admin/catalog', {
+      'GET /api/catalog/categories': { categories: [drinks, food] },
+    });
+
+    page.querySelector<HTMLButtonElement>('.down')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const request = app.http.expectOne('/api/catalog/reorder');
+    expect(request.request.body).toEqual({ parentId: null, orderedIds: ['c2', 'c1'] });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await app.respond({});
+
+    expect(app.tiles(page)).toEqual(['Food', 'Drinks', '+ New category']);
   });
 });

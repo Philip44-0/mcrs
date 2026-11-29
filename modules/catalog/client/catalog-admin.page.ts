@@ -1,7 +1,21 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  Injector,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
+import {
+  DIALOG_SERVICE,
+  SlotOutlet,
+  TranslatePipe,
+  TranslateService,
+  listRowInjector,
+  moved,
+} from '@mcrs/core-client';
 import { HttpErrorResponse } from '@angular/common/http';
 import type { CatalogCategory, CatalogItem } from '@mcrs/shared';
 import { CatalogApi } from './catalog-api';
@@ -34,7 +48,7 @@ interface Tile {
  */
 @Component({
   selector: 'mcrs-catalog-admin',
-  imports: [RouterLink, TranslatePipe],
+  imports: [RouterLink, SlotOutlet, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mcrs-catalog" data-mcrs-module="catalog">
@@ -58,7 +72,7 @@ interface Tile {
         <p class="mcrs-catalog-error" role="alert">{{ 'catalog.loadFailed' | t }}</p>
       } @else if (tiles(); as tiles) {
         <div class="mcrs-catalog-tiles">
-          @for (tile of tiles; track tile.id) {
+          @for (tile of tiles; track tile.id; let index = $index) {
             <div class="mcrs-catalog-entry" [class.mcrs-catalog-unavailable]="!tile.available">
               @if (tile.link !== null) {
                 <a class="mcrs-catalog-tile" [routerLink]="tile.link">
@@ -77,6 +91,11 @@ interface Tile {
                 </button>
               }
               <div class="mcrs-catalog-actions">
+                <mcrs-slot
+                  class="mcrs-catalog-row-controls"
+                  name="list.row.controls"
+                  [injector]="rowInjector(tile.id, index, tiles.length)"
+                />
                 <button
                   type="button"
                   role="switch"
@@ -197,6 +216,9 @@ interface Tile {
     .mcrs-catalog-actions {
       display: flex;
       border-top: 1px solid var(--mcrs-color-border);
+    }
+    .mcrs-catalog-row-controls {
+      display: flex;
     }
     .mcrs-catalog-icon {
       display: inline-flex;
@@ -469,6 +491,43 @@ export class CatalogAdminPage {
       else await this.api.removeCategory(tile.id, withContents);
       this.items.delete(tile.id);
       this.tiles.update((tiles) => (tiles ?? []).filter((t) => t.id !== tile.id));
+    });
+  }
+
+  private readonly parentInjector = inject(Injector);
+  private readonly rowInjectors = new Map<string, Injector>();
+
+  /**
+   * The injector of one row's `list.row.controls` slot (spec 11.2): the row's id, position and a
+   * `move()` that saves the new order. Cached, so contributed components are not created again on
+   * every change detection.
+   */
+  protected rowInjector(id: string, index: number, count: number): Injector {
+    const key = `${id}:${index}:${count}`;
+    let injector = this.rowInjectors.get(key);
+    if (injector === undefined) {
+      injector = listRowInjector(
+        { id, index, count, move: (to: number) => this.move(index, to) },
+        this.parentInjector,
+      );
+      this.rowInjectors.set(key, injector);
+    }
+    return injector;
+  }
+
+  /** Moves an entry to another position and saves the order of this list (`POST /reorder`). */
+  async move(from: number, to: number): Promise<void> {
+    const tiles = this.tiles() ?? [];
+    const order = moved(
+      tiles.map((tile) => tile.id),
+      from,
+      to,
+    );
+    const parentId = this.subCategoryId ?? this.categoryId;
+    await this.guarded(async () => {
+      await this.api.reorder(parentId, order);
+      const byId = new Map(tiles.map((tile) => [tile.id, tile]));
+      this.tiles.set(order.map((id) => byId.get(id)!));
     });
   }
 

@@ -1,6 +1,20 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
-import { DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  inject,
+  signal,
+  type OnInit,
+} from '@angular/core';
+import {
+  DIALOG_SERVICE,
+  SlotOutlet,
+  TranslatePipe,
+  TranslateService,
+  listRowInjector,
+  moved,
+} from '@mcrs/core-client';
 import type { TableInfo } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 import { LabelDialog } from './label-dialog';
@@ -18,7 +32,7 @@ const MESSAGES: Record<string, string> = {
  */
 @Component({
   selector: 'mcrs-tables-admin',
-  imports: [TranslatePipe],
+  imports: [SlotOutlet, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mcrs-tables" data-mcrs-module="tables">
@@ -28,7 +42,7 @@ const MESSAGES: Record<string, string> = {
       }
       @if (list(); as list) {
         <div class="mcrs-tables-tiles">
-          @for (table of list; track table.id) {
+          @for (table of list; track table.id; let index = $index) {
             <div class="mcrs-tables-entry" [class.mcrs-tables-off]="!table.active">
               <div class="mcrs-tables-main">
                 <span class="mcrs-tables-label">{{ table.label }}</span>
@@ -37,6 +51,11 @@ const MESSAGES: Record<string, string> = {
                 }
               </div>
               <div class="mcrs-tables-actions">
+                <mcrs-slot
+                  class="mcrs-tables-row-controls"
+                  name="list.row.controls"
+                  [injector]="rowInjector(table.id, index, list.length)"
+                />
                 <button
                   type="button"
                   role="switch"
@@ -146,6 +165,9 @@ const MESSAGES: Record<string, string> = {
     .mcrs-tables-actions {
       display: flex;
       border-top: 1px solid var(--mcrs-color-border);
+    }
+    .mcrs-tables-row-controls {
+      display: flex;
     }
     .mcrs-tables-switch,
     .mcrs-tables-icon {
@@ -268,6 +290,38 @@ export class TablesAdminPage implements OnInit {
     await this.guarded(async () => {
       await firstValueFrom(this.http.delete(`/api/tables/${table.id}`));
       this.list.update((list) => (list ?? []).filter((t) => t.id !== table.id));
+    });
+  }
+
+  private readonly parentInjector = inject(Injector);
+  private readonly rowInjectors = new Map<string, Injector>();
+
+  /** The injector of one row's `list.row.controls` slot (cached per id, position and length). */
+  protected rowInjector(id: string, index: number, count: number): Injector {
+    const key = `${id}:${index}:${count}`;
+    let injector = this.rowInjectors.get(key);
+    if (injector === undefined) {
+      injector = listRowInjector(
+        { id, index, count, move: (to: number) => this.move(index, to) },
+        this.parentInjector,
+      );
+      this.rowInjectors.set(key, injector);
+    }
+    return injector;
+  }
+
+  /** Moves a table to another position and saves the order (`POST /api/tables/reorder`). */
+  async move(from: number, to: number): Promise<void> {
+    const list = this.list() ?? [];
+    const order = moved(
+      list.map((table) => table.id),
+      from,
+      to,
+    );
+    await this.guarded(async () => {
+      await firstValueFrom(this.http.post('/api/tables/reorder', { orderedIds: order }));
+      const byId = new Map(list.map((table) => [table.id, table]));
+      this.list.set(order.map((id) => byId.get(id)!));
     });
   }
 

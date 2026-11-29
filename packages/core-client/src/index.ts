@@ -22,3 +22,5 @@ export { DeviceSettings, GlobalSettings, deviceSettingsKey } from './settings-st
 export { DIALOG_DATA, DIALOG_REF, DIALOG_SERVICE } from './dialog';
 export { FORM_FIELD_HOST, FormFields } from './form-fields';
 export type { FormFieldHost } from './form-fields';
+export { LIST_ROW, listRowInjector, moved } from './list-row';
+export type { ListRow } from './list-row';
