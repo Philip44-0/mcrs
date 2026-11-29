@@ -1,6 +1,8 @@
 import type { ServerModule } from '@mcrs/core-server';
 import type { AuthProvider, StorageProvider } from '@mcrs/shared';
+import { addSessionRoutes, Sessions } from './session';
 import { addSetupRoutes } from './setup';
+import { loadSigningKey } from './signing-key';
 import { USERS, Users } from './users';
 
 let users: Users | undefined;
@@ -12,9 +14,9 @@ export function currentUsers(): Users {
 }
 
 /**
- * The default auth module: users (collection `auth_users`) with argon2id password hashes, and the
- * capability `auth@1`. Sessions (login, the cookie) come later; until then nobody is logged in, so only
- * public routes can be reached. While no user exists, the first-run setup creates the first admin.
+ * The default auth module: users (collection `auth_users`) with argon2id password hashes, sessions (a
+ * JWT in the cookie `mcrs_session`) and the capability `auth@1`, which tells the route registry who is
+ * calling. While no user exists, the first-run setup creates the first admin.
  */
 const auth: ServerModule = {
   async register(context) {
@@ -24,10 +26,14 @@ const auth: ServerModule = {
       minPasswordLength: Number(context.config.minPasswordLength ?? 8),
     });
 
-    const provider: AuthProvider = { user: () => null };
-    context.capabilities.provide<AuthProvider>('auth@1', provider);
+    const sessions = new Sessions(users, loadSigningKey(context.dataDir), {
+      lifetimeSeconds: Number(context.config.sessionHours ?? 12) * 3600,
+      secureCookie: (context.config.secureCookie ?? 'auto') as 'auto' | boolean,
+    });
+    context.capabilities.provide<AuthProvider>('auth@1', sessions.provider);
 
     addSetupRoutes(context.routes, users, storage);
+    addSessionRoutes(context.routes, users, sessions);
   },
 
   stop() {

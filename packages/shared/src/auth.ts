@@ -27,3 +27,16 @@ export interface SetupRequest {
   displayName: string;
   password: string;
 }
+
+/** `POST /api/auth/login`. Answered with 200 `Session` and the session cookie, or 401 `auth.invalidCredentials`. */
+export interface LoginRequest {
+  username: string;
+  password: string;
+}
+
+/** The answer of `POST /api/auth/login` and `GET /api/auth/me`. */
+export interface Session {
+  user: AuthUser;
+  /** The user has to choose a new password before working. */
+  mustChangePassword: boolean;
+}

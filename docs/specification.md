@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.14 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.15 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -96,7 +96,11 @@ modules/stock/
   "mismatchPolicy": "block",
   "modules": [
     { "id": "storage-sqlite", "path": "modules/storage-sqlite", "config": { "file": "mcrs.db" } },
-    { "id": "auth", "path": "modules/auth", "config": { "secureCookie": "auto" } },
+    {
+      "id": "auth",
+      "path": "modules/auth",
+      "config": { "secureCookie": "auto", "sessionHours": 12 }
+    },
     { "id": "settings", "path": "modules/settings" },
     { "id": "dialogs", "path": "modules/dialogs" },
     { "id": "catalog", "path": "modules/catalog" },
@@ -814,11 +818,13 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 - **First run:** while no user exists, `POST /api/auth/setup` (`{ username, displayName, password }`, public) creates the first admin (role `admin`) and answers 201 `{ user }`. It stops working for good as soon as one user exists: then it answers 409 `auth.setupDone`. Counting and creating happen in one transaction, so of two setups at the same moment only one succeeds. `GET /api/auth/setup-status` (public) answers `{ needed }`, and the client shows the setup screen while `needed` is true. The setup does not log the admin in.
 - **Endpoints:** `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password`, admin-only user management under `/api/auth/users`.
 - **Passwords:** hashed with argon2id from `node:crypto` (Node.js 24.7 and later), so no native package has to be built (open decision 6). Cost: 19 MiB memory, 2 passes, 1 lane (the OWASP minimum, about 25 ms). Stored in the PHC string format (`$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`), and checked with the parameters stored in the hash, so the cost can be raised later. Length is counted in characters: at least `minPasswordLength` (config, default 8, at least 8), at most 1024.
-- **Session:** JWT (HS256) in the cookie `mcrs_session`.
+- **Session:** JWT (HS256) in the cookie `mcrs_session`, made and checked with `node:crypto` (no JWT package). Only HS256 is accepted.
   - Claims: `sub`, `roles`, `tv` (tokenVersion), `iat`, `exp`.
-  - Lifetime default 12 h with sliding refresh. Increasing a user's `tokenVersion` logs them out everywhere.
-  - Signing key: 256-bit, generated on first start, stored in `dataDir/secrets/`.
-  - Cookie flags: `HttpOnly`, `SameSite=Lax`, `Secure` according to config `secureCookie`: `"auto"` (secure when the request is HTTPS), `true`, or `false`. Plain HTTP on a local network needs `false` or `auto`.
+  - A session is valid while the token is valid and not expired, the user exists and is `active`, and `tv` equals the user's current `tokenVersion`. Increasing a user's `tokenVersion` logs them out everywhere. Role checks use the user's current roles from the database, not the ones in the token.
+  - Lifetime `sessionHours` (config, default 12) with sliding refresh: once half of the lifetime has passed, the next authenticated request gets a fresh token, so a session ends after `sessionHours` without requests.
+  - Signing key: 256-bit, generated on first start, stored as hex in `dataDir/secrets/auth-session.key` (mode 600). Deleting it logs everybody out; a damaged file stops the startup instead of being replaced.
+  - Cookie flags: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` = lifetime, `Secure` according to config `secureCookie`: `"auto"` (secure when the request is HTTPS), `true`, or `false`. Plain HTTP on a local network needs `false` or `auto`. Behind a reverse proxy that ends TLS, `auto` sees plain HTTP; use `true` there.
+  - `POST /api/auth/login` (`{ username, password }`, public) answers 200 `{ user, mustChangePassword }` and sets the cookie. A wrong password, an unknown user and an inactive user all get the same 401 `auth.invalidCredentials`. `POST /api/auth/logout` (public) removes the cookie (204); it does not touch `tokenVersion`. `GET /api/auth/me` (authenticated) answers `{ user, mustChangePassword }`.
 - **CSRF:** double-submit token. The server sets a readable cookie `mcrs_csrf`; every `POST/PUT/PATCH/DELETE` must send the same value in the header `X-CSRF-Token` (Angular's `withXsrfConfiguration` does this automatically). Origin is also checked.
 - **Rate limiting** on `/api/auth/login`: per IP and per username, default 5 failed attempts per user and 20 per IP in 15 minutes, then a lockout. The error message never reveals whether the username exists; unknown users still go through a dummy hash verification so timing does not leak it.
 - **Admin hardening:** default-deny routing (section 10), role check on the server for every admin route, destructive actions (purge, user deletion) require re-entering the password.
@@ -1052,6 +1058,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.15    | Sessions (12.1): JWT details, validity rules, sliding refresh, `sessionHours`, key file, login/logout/me answers.                                                                     |
 | 0.14    | First-run setup (12.1): `GET /api/auth/setup-status`, `POST /api/auth/setup` with 409 `auth.setupDone` once a user exists.                                                            |
 | 0.13    | `auth` users and passwords (12.1): argon2id from `node:crypto`, username and role rules, open decision 6 decided; `storage-sqlite` migrations and several processes (12.3).           |
 | 0.12    | `storage-sqlite` on `node:sqlite` (12.3); using collections before `migrate()` and shared storage checks (7.1).                                                                       |
