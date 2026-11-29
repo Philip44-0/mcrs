@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import type { DraftItem, OrderDraft } from '@mcrs/core-client';
+import { createId, type SendOrderRequest } from '@mcrs/shared';
 
 /** One line of a draft: an item with the name and price it had when it was added. */
 export interface DraftLine {
@@ -43,6 +44,36 @@ function merged(lines: DraftLine[]): DraftLine[] {
 /** Where the drafts of this browser are kept, so they survive a page refresh. */
 export const DRAFTS_KEY = 'mcrs.orders.drafts';
 
+/** Where the orders on their way to the server are kept (one per table, until it is confirmed). */
+export const PENDING_KEY = 'mcrs.orders.pending';
+
+type Pending = Record<string, SendOrderRequest>;
+
+function readPending(text: string | null): Pending {
+  try {
+    const value = JSON.parse(text ?? '{}') as unknown;
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+    const pending: Pending = {};
+    for (const [tableId, order] of Object.entries(value as Record<string, SendOrderRequest>)) {
+      const good =
+        typeof order?.id === 'string' &&
+        Array.isArray(order.lines) &&
+        order.lines.length > 0 &&
+        order.lines.every(
+          (line) =>
+            typeof line?.itemId === 'string' &&
+            Number.isInteger(line.qty) &&
+            line.qty > 0 &&
+            (line.note === undefined || typeof line.note === 'string'),
+        );
+      if (good) pending[tableId] = order;
+    }
+    return pending;
+  } catch {
+    return {};
+  }
+}
+
 const isLine = (value: unknown): value is DraftLine => {
   const line = value as DraftLine;
   return (
@@ -81,6 +112,23 @@ function load(): Drafts {
   }
 }
 
+function loadPending(): Pending {
+  try {
+    return readPending(localStorage.getItem(PENDING_KEY));
+  } catch {
+    return {};
+  }
+}
+
+function store(key: string, value: object): void {
+  try {
+    if (Object.keys(value).length > 0) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
+  } catch {
+    // storage full or not allowed: it still works until the page is closed
+  }
+}
+
 function withNote(line: DraftLine, note: string | undefined): DraftLine {
   const { note: _old, ...rest } = line;
   return note === undefined ? rest : { ...rest, note };
@@ -94,11 +142,13 @@ function withNote(line: DraftLine, note: string | undefined): DraftLine {
 @Injectable()
 export class DraftService implements OrderDraft {
   private readonly drafts = signal<Drafts>(load());
+  private readonly pendingOrders = signal<Pending>(loadPending());
 
   constructor() {
     if (typeof window === 'undefined') return;
     const follow = (event: StorageEvent) => {
       if (event.key === DRAFTS_KEY) this.drafts.set(read(event.newValue));
+      if (event.key === PENDING_KEY) this.pendingOrders.set(readPending(event.newValue));
     };
     window.addEventListener('storage', follow);
     inject(DestroyRef).onDestroy(() => window.removeEventListener('storage', follow));
@@ -164,9 +214,74 @@ export class DraftService implements OrderDraft {
     return this.lines(tableId).reduce((sum, line) => sum + line.qty * line.priceCents, 0);
   }
 
-  /** Forgets the table's draft (after it was sent). */
+  /** Forgets the table's draft. */
   clear(tableId: string): void {
     this.save(tableId, []);
+  }
+
+  // ------------------------------------------------------------- sending (spec 13.3, step 5)
+
+  /** The order of the table that was sent but not confirmed by the server yet, or null. */
+  pending(tableId: string): SendOrderRequest | null {
+    return this.pendingOrders()[tableId] ?? null;
+  }
+
+  /**
+   * The order to send now. An order that is still unconfirmed is sent again exactly as before, with
+   * the same id, so the server can recognise it. Otherwise a new order with a new id (UUIDv7) is made
+   * from the draft and kept as pending before it leaves the phone. Null when there is nothing to send.
+   */
+  beginSend(tableId: string): SendOrderRequest | null {
+    const pending = this.pending(tableId);
+    if (pending !== null) return pending;
+    const lines = this.lines(tableId);
+    if (lines.length === 0) return null;
+    const order: SendOrderRequest = {
+      id: createId(),
+      lines: lines.map((line) => ({
+        itemId: line.itemId,
+        qty: line.qty,
+        ...(line.note === undefined ? {} : { note: line.note }),
+      })),
+    };
+    this.setPending(tableId, order);
+    return order;
+  }
+
+  /**
+   * The server confirmed the pending order: its lines leave the draft. Lines added while it was on its
+   * way stay (only the sent quantities are taken off).
+   */
+  confirmSend(tableId: string): void {
+    const pending = this.pending(tableId);
+    if (pending === null) return;
+    const sent = new Map<string, number>();
+    for (const line of pending.lines)
+      sent.set(lineKey(line), (sent.get(lineKey(line)) ?? 0) + line.qty);
+    this.save(
+      tableId,
+      this.lines(tableId)
+        .map((line) => {
+          const taken = Math.min(line.qty, sent.get(lineKey(line)) ?? 0);
+          sent.set(lineKey(line), (sent.get(lineKey(line)) ?? 0) - taken);
+          return { ...line, qty: line.qty - taken };
+        })
+        .filter((line) => line.qty > 0),
+    );
+    this.setPending(tableId, null);
+  }
+
+  /** The server refused the pending order, so nothing was stored: the next sending starts afresh. */
+  dropPending(tableId: string): void {
+    this.setPending(tableId, null);
+  }
+
+  private setPending(tableId: string, order: SendOrderRequest | null): void {
+    const next = { ...this.pendingOrders() };
+    if (order === null) delete next[tableId];
+    else next[tableId] = order;
+    this.pendingOrders.set(next);
+    store(PENDING_KEY, next);
   }
 
   private save(tableId: string, lines: DraftLine[]): void {
@@ -174,11 +289,6 @@ export class DraftService implements OrderDraft {
     if (lines.length > 0) next[tableId] = lines;
     else delete next[tableId];
     this.drafts.set(next);
-    try {
-      if (Object.keys(next).length > 0) localStorage.setItem(DRAFTS_KEY, JSON.stringify(next));
-      else localStorage.removeItem(DRAFTS_KEY);
-    } catch {
-      // storage full or not allowed: the draft still works until the page is closed
-    }
+    store(DRAFTS_KEY, next);
   }
 }

@@ -169,7 +169,8 @@ const orders: ServerModule = {
         const order = parseOrder(request.body);
         const user = response.locals.user as AuthUser;
         const sent = await sendOrder(deps, String(request.params.tableId), order, user.id);
-        response.status(201).json({ order: sent });
+        // 201 when stored now, 200 for a repeat of an order that was stored before
+        response.status(sent.repeated ? 200 : 201).json({ order: sent.order });
       },
     });
   },

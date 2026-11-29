@@ -94,6 +94,11 @@ const orders: ClientModule = {
       'orders.soldOut': '{name} is sold out. Remove it and send again.',
       'orders.itemUnavailable': '{name} cannot be ordered now. Remove it and send again.',
       'orders.tableInactive': 'This table is switched off. Nothing was sent.',
+      'orders.sendAgain': 'Send again',
+      'orders.noAnswer':
+        'The server did not answer. Tap "Send again": the order will not be stored twice.',
+      'orders.pendingHint':
+        'The last order is not confirmed yet. "Send again" repeats exactly it; lines added since then stay new.',
     }),
   ],
 };

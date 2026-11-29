@@ -8,6 +8,7 @@ import {
   type SentOrder,
   type StorageProvider,
   type TablesProvider,
+  type Tx,
 } from '@mcrs/shared';
 import type { BillRecord, LineRecord, OrderRecord } from './index';
 
@@ -55,22 +56,87 @@ interface Deps {
   outbox: () => EventOutbox;
 }
 
+/** The stored order with this id, as it was sent, or null. */
+async function storedOrder(
+  storage: StorageProvider,
+  orderId: string,
+  tx?: Tx,
+): Promise<SentOrder | null> {
+  const order = await storage.collection<OrderRecord>('orders_orders').get(orderId, { tx });
+  if (order === null) return null;
+  const bill = await storage.collection<BillRecord>('orders_bills').get(order.billId, { tx });
+  const lines = await storage
+    .collection<LineRecord>('orders_lines')
+    .list({ where: { orderId }, orderBy: [['position', 'asc']] }, { tx });
+  return {
+    id: order.id,
+    billId: order.billId,
+    tableId: bill?.tableId ?? '',
+    lines: lines.map((line) => ({
+      id: line.id,
+      orderId: line.orderId,
+      itemId: line.itemId,
+      name: line.name,
+      priceCents: line.priceCents,
+      qty: line.qty,
+      note: line.note ?? null,
+    })),
+  };
+}
+
+/** Whether a repeated request asks for exactly the stored order: same table, same lines in order. */
+function sameOrder(stored: SentOrder, tableId: string, lines: SendOrderLine[]): boolean {
+  return (
+    stored.tableId === tableId &&
+    stored.lines.length === lines.length &&
+    stored.lines.every(
+      (line, index) =>
+        line.itemId === lines[index]!.itemId &&
+        line.qty === lines[index]!.qty &&
+        (line.note ?? null) === (lines[index]!.note ?? null),
+    )
+  );
+}
+
+/** The answer to an order id that exists already (spec 13.3, step 5). */
+function repeated(stored: SentOrder, tableId: string, lines: SendOrderLine[]): SendResult {
+  if (sameOrder(stored, tableId, lines)) return { order: stored, repeated: true };
+  throw new ApiError(
+    409,
+    'orders.orderConflict',
+    'An order with this id was sent before with other content.',
+    { orderId: stored.id },
+  );
+}
+
+export interface SendResult {
+  order: SentOrder;
+  /** True when the order had been stored already (a repeated request): nothing new happened. */
+  repeated: boolean;
+}
+
 /**
- * Sends an order (spec 13.3, step 4), all in one transaction: the table has to be active and every
- * item orderable; the bill is opened if the table has none; the guards `orders.order.sending` run
- * (stock reserves quantities); order and lines are stored with a snapshot of name and price. Only
- * after the commit is `orders.order.sent` announced. A rejecting guard rolls everything back.
+ * Sends an order (spec 13.3, steps 4 and 5), all in one transaction. An order id that exists already
+ * is answered with the stored order when the content is the same (a retry after a lost answer:
+ * no guards, no event, nothing stored twice) and with 409 `orders.orderConflict` otherwise.
+ * Otherwise the table has to be active and every item orderable; the bill is opened if the table
+ * has none; the guards `orders.order.sending` run (stock reserves quantities); order and lines are
+ * stored with a snapshot of name and price. Only after the commit is `orders.order.sent` announced.
+ * A rejecting guard rolls everything back.
  */
 export async function sendOrder(
   deps: Deps,
   tableId: string,
   order: { id: string; lines: SendOrderLine[] },
   sentBy: string,
-): Promise<SentOrder> {
+): Promise<SendResult> {
   const { storage, tables, catalog, hooks } = deps;
   const outbox = deps.outbox();
   try {
-    const sent = await storage.transaction(async (tx) => {
+    const sent = await storage.transaction(async (tx): Promise<SendResult> => {
+      const before = await storedOrder(storage, order.id, tx);
+      if (before !== null) return repeated(before, tableId, order.lines);
+
       const table = await tables.getTable(tableId, tx);
       if (table === null)
         throw new ApiError(404, 'orders.tableNotFound', 'There is no such table.', { tableId });
@@ -103,7 +169,7 @@ export async function sendOrder(
       await storage
         .collection<OrderRecord>('orders_orders')
         .insert({ id: order.id, billId: bill.id, sentBy }, { tx });
-      const before = await lines.list({ where: { billId: bill.id } }, { tx });
+      const earlier = await lines.list({ where: { billId: bill.id } }, { tx });
       const stored: BillLine[] = [];
       for (const [index, line] of snapshots.entries()) {
         const record = await lines.insert(
@@ -115,7 +181,7 @@ export async function sendOrder(
             priceCents: line.priceCents,
             qty: line.qty,
             note: line.note ?? null,
-            position: before.length + index,
+            position: earlier.length + index,
           },
           { tx },
         );
@@ -131,16 +197,17 @@ export async function sendOrder(
       }
       const result: SentOrder = { id: order.id, billId: bill.id, tableId, lines: stored };
       outbox.emit('orders.order.sent', result);
-      return result;
+      return { order: result, repeated: false };
     });
     outbox.flush();
     return sent;
   } catch (error) {
     outbox.discard();
-    if (error instanceof StorageError && error.code === 'duplicate-id')
-      throw new ApiError(409, 'orders.orderExists', 'An order with this id was sent already.', {
-        orderId: order.id,
-      });
+    // The same id arrived twice at the same moment: the other request stored it first.
+    if (error instanceof StorageError && error.code === 'duplicate-id') {
+      const stored = await storedOrder(storage, order.id);
+      if (stored !== null) return repeated(stored, tableId, order.lines);
+    }
     throw error;
   }
 }

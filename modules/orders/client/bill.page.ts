@@ -4,11 +4,19 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
-import { createId, type SendOrderRequest } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 import { BillStore, formatCents } from './bill.store';
 import { DraftService, lineKey, type DraftLine } from './draft.service';
 import { NoteDialog, type NoteDialogData, type NoteDialogResult } from './note-dialog';
+
+/**
+ * Whether the server answered and refused (4xx): then nothing was stored. No answer, a timeout or a
+ * server error mean the order may or may not be stored, so it has to be sent again as it was.
+ */
+function refused(error: unknown): boolean {
+  if (!(error instanceof HttpErrorResponse)) return false;
+  return error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+}
 
 /**
  * `/waiter/t/:tableId/bill` (spec 11.3, 13.3): the new lines of the table (the draft) with `-` and
@@ -102,13 +110,16 @@ import { NoteDialog, type NoteDialogData, type NoteDialogResult } from './note-d
       @if (justSent()) {
         <p class="mcrs-orders-sent-notice" role="status">{{ 'orders.sentNotice' | t }}</p>
       }
+      @if (pending() && !sending() && !sendError()) {
+        <p class="mcrs-orders-pending" role="status">{{ 'orders.pendingHint' | t }}</p>
+      }
       <button
         type="button"
         class="mcrs-orders-send"
-        [disabled]="lines().length === 0 || sending()"
+        [disabled]="(lines().length === 0 && !pending()) || sending()"
         (click)="send()"
       >
-        {{ (sending() ? 'orders.sending' : 'orders.send') | t }}
+        {{ (sending() ? 'orders.sending' : pending() ? 'orders.sendAgain' : 'orders.send') | t }}
       </button>
       <button type="button" class="mcrs-orders-back" (click)="back()">
         {{ 'orders.backToMenu' | t }}
@@ -236,6 +247,10 @@ import { NoteDialog, type NoteDialogData, type NoteDialogResult } from './note-d
     .mcrs-orders-send:disabled {
       opacity: 0.5;
     }
+    .mcrs-orders-pending {
+      margin: 0;
+      color: var(--mcrs-color-muted);
+    }
     .mcrs-orders-sent-notice {
       margin: 0;
       color: var(--mcrs-color-accent);
@@ -272,6 +287,8 @@ export class BillPage {
   private readonly state = computed(() => this.store.bill(this.id())());
 
   protected readonly lines = computed(() => this.draft.lines(this.id()));
+  /** Whether an order of this table is on its way and not confirmed yet. */
+  protected readonly pending = computed(() => this.draft.pending(this.id()) !== null);
   protected readonly sent = computed(() => {
     const state = this.state();
     return state.status === 'loaded' ? (state.value.bill?.lines ?? []) : [];
@@ -308,32 +325,34 @@ export class BillPage {
 
   /** Asks for the note of a line; with more than one piece it can go to one of them only. */
   /**
-   * Sends the new lines as one order (`POST /api/orders/bills/:tableId/orders`). The draft is only
-   * cleared when the server confirmed the order; on an error it stays, with the reason shown.
+   * Sends the new lines as one order (`POST /api/orders/bills/:tableId/orders`, spec 13.3). The order
+   * gets its id on the phone and is kept as pending until the server answers. When no answer comes
+   * (connection lost, server error), the pending order stays: the next tap sends exactly it again, with
+   * the same id, and the server answers with the stored order instead of storing it twice. Only a
+   * confirmation takes the lines off the draft; a refusal keeps them and says why.
    */
   protected async send(): Promise<void> {
     const tableId = this.id();
+    if (this.sending()) return;
     const lines = this.draft.lines(tableId);
-    if (lines.length === 0 || this.sending()) return;
+    const order = this.draft.beginSend(tableId);
+    if (order === null) return;
     this.sending.set(true);
     this.sendError.set(null);
     this.justSent.set(false);
-    const order: SendOrderRequest = {
-      id: createId(),
-      lines: lines.map((line) => ({
-        itemId: line.itemId,
-        qty: line.qty,
-        ...(line.note === undefined ? {} : { note: line.note }),
-      })),
-    };
     try {
       await firstValueFrom(
         this.http.post(`/api/orders/bills/${encodeURIComponent(tableId)}/orders`, order),
       );
-      this.draft.clear(tableId);
+      this.draft.confirmSend(tableId);
       this.justSent.set(true);
     } catch (error) {
-      this.sendError.set(this.reason(error, lines));
+      if (refused(error)) {
+        this.draft.dropPending(tableId);
+        this.sendError.set(this.reason(error, lines));
+      } else {
+        this.sendError.set({ key: 'orders.noAnswer', params: {} });
+      }
     } finally {
       this.sending.set(false);
       void this.store.load(tableId);
