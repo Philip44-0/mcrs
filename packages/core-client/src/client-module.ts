@@ -8,8 +8,9 @@ import {
   type EnvironmentProviders,
   type Provider,
 } from '@angular/core';
-import { provideRouter, type Routes } from '@angular/router';
+import { provideRouter, type CanActivateFn, type Routes } from '@angular/router';
 import type { ModuleVersion } from '@mcrs/shared';
+import { AreaHome, areaGuard } from './areas';
 import { HandshakeService } from './handshake';
 import { slotToken, type SlotContribution, type SlotEntry } from './slots';
 import { StartPage } from './start-page';
@@ -23,6 +24,8 @@ export interface ClientRoute {
   path: string;
   loadComponent: () => Promise<unknown>;
   data?: Record<string, unknown>;
+  /** Guards of this route, in addition to the guards of its area (see `AREA_ACCESS`). */
+  canActivate?: CanActivateFn[];
 }
 
 /** The client part of a module (spec 11.1). Everything except the id is optional. */
@@ -42,8 +45,10 @@ const AREA_PATH: Record<RouteArea, string> = { public: '', admin: 'admin', waite
 
 /**
  * The routes of the app: one parent route per area with the modules' routes as children, a start
- * page at `/` when no module provides one, and a fallback to `/` for unknown addresses. Every route
- * gets `data.module`, the id of its module. Two modules with the same route are refused.
+ * page at `/` when no module provides one, and a fallback to `/` for unknown addresses. `/admin` and
+ * `/waiter` are guarded by the `AREA_ACCESS` the modules contribute, have a home page listing their
+ * menu slot, and send unknown addresses to it. Every route gets `data.module`, the id of its module.
+ * Two modules with the same route are refused.
  */
 export function buildRoutes(modules: readonly ClientModule[]): Routes {
   const children: Record<RouteArea, Routes> = { public: [], admin: [], waiter: [] };
@@ -61,14 +66,15 @@ export function buildRoutes(modules: readonly ClientModule[]): Routes {
         ...(route.path === '' ? { pathMatch: 'full' as const } : {}),
         loadComponent: route.loadComponent as () => Promise<never>,
         data: { ...route.data, module: module.id },
+        ...(route.canActivate === undefined ? {} : { canActivate: route.canActivate }),
       });
     }
   }
 
   const hasStart = children.public.some((route) => route.path === '');
   return [
-    { path: 'admin', children: children.admin },
-    { path: 'waiter', children: children.waiter },
+    area('admin', children.admin),
+    area('waiter', children.waiter),
     ...children.public,
     ...(hasStart ? [] : [{ path: '', pathMatch: 'full' as const, component: StartPage }]),
     { path: '**', redirectTo: '' },
@@ -81,6 +87,23 @@ export interface ClientModulesOptions {
    * When given, the handshake with the server runs on startup (spec 9). It needs `provideHttpClient()`.
    */
   versions?: readonly ModuleVersion[];
+}
+
+/** An area: its guard, its pages, a home page (unless a module has one) and a fallback to it. */
+function area(name: 'admin' | 'waiter', pages: Routes): Routes[number] {
+  const hasHome = pages.some((route) => route.path === '');
+  return {
+    path: name,
+    canActivate: [areaGuard(name)],
+    canActivateChild: [areaGuard(name)],
+    children: [
+      ...pages,
+      ...(hasHome
+        ? []
+        : [{ path: '', pathMatch: 'full' as const, component: AreaHome, data: { area: name } }]),
+      { path: '**', redirectTo: '' },
+    ],
+  };
 }
 
 /**

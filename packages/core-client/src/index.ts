@@ -7,3 +7,5 @@ export { MismatchScreen } from './mismatch-screen';
 export { ShellComponent } from './shell';
 export { SHELL_TOPBAR_LEFT, SHELL_TOPBAR_RIGHT, SlotOutlet, slotToken } from './slots';
 export type { SlotContribution, SlotEntry } from './slots';
+export { AREA_ACCESS, AreaHome, areaGuard } from './areas';
+export type { AreaAccess, GuardedArea } from './areas';

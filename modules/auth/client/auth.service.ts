@@ -1,0 +1,80 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import type { AuthUser, Session } from '@mcrs/shared';
+import { firstValueFrom } from 'rxjs';
+
+/** Where a user goes after login: their area, or null when they have both roles and choose. */
+export function homeOf(user: AuthUser): string | null {
+  const admin = user.roles.includes('admin');
+  const waiter = user.roles.includes('waiter');
+  if (admin && waiter) return null;
+  if (admin) return '/admin';
+  if (waiter) return '/waiter/tables';
+  return '/login'; // neither role: nothing to do in this app yet
+}
+
+/**
+ * The session of this browser, as the auth module's server part reports it. The session itself is the
+ * HttpOnly cookie; this only mirrors who is logged in, so the client can show the right screens. The
+ * server stays the authority for every request.
+ */
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly http = inject(HttpClient);
+  private loading: Promise<void> | null = null;
+
+  readonly session = signal<Session | null>(null);
+  readonly user = computed(() => this.session()?.user ?? null);
+
+  /** Asks the server once who is logged in (`GET /api/auth/me`); later calls wait for that answer. */
+  ensureLoaded(): Promise<void> {
+    this.loading ??= this.load();
+    return this.loading;
+  }
+
+  private async load(): Promise<void> {
+    try {
+      this.session.set(await firstValueFrom(this.http.get<Session>('/api/auth/me')));
+    } catch (error) {
+      if (!(error instanceof HttpErrorResponse && error.status === 401))
+        console.warn('MCRS: could not ask the server who is logged in', error);
+      this.session.set(null);
+    }
+  }
+
+  async login(username: string, password: string): Promise<Session> {
+    const session = await firstValueFrom(
+      this.http.post<Session>('/api/auth/login', { username, password }),
+    );
+    this.loading = Promise.resolve();
+    this.session.set(session);
+    return session;
+  }
+
+  /** Ends the session on the server and here. */
+  async logout(): Promise<void> {
+    try {
+      await firstValueFrom(this.http.post('/api/auth/logout', {}));
+    } finally {
+      this.loading = Promise.resolve();
+      this.session.set(null);
+    }
+  }
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<Session> {
+    const session = await firstValueFrom(
+      this.http.post<Session>('/api/auth/change-password', { currentPassword, newPassword }),
+    );
+    this.session.set(session);
+    return session;
+  }
+}
+
+/** The message of an MCRS error answer (spec 10.2), or the fallback. */
+export function errorMessage(failure: unknown, fallback: string): string {
+  if (failure instanceof HttpErrorResponse) {
+    const message = (failure.error as { error?: { message?: unknown } } | null)?.error?.message;
+    if (typeof message === 'string') return message;
+  }
+  return fallback;
+}

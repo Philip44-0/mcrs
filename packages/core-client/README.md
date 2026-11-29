@@ -9,6 +9,7 @@ src/
   client-module.ts  ClientModule, provideClientModules(), buildRoutes(), CLIENT_MODULES
   slots.ts          slot tokens (slotToken, SHELL_TOPBAR_LEFT/RIGHT) and <mcrs-slot>
   shell.ts          <mcrs-shell>: top bar with the two slots, router outlet or mismatch screen
+  areas.ts          AREA_ACCESS guards for /admin and /waiter, and their home page
   handshake.ts      HandshakeService: POST /api/_core/handshake on startup, CLIENT_API
   mismatch-screen.ts the screen when client and server modules differ (no module needed)
   start-page.ts     the page at / while no module provides one
@@ -34,6 +35,9 @@ export default catalog;
 
 - `area` is `public` (`/<path>`), `admin` (`/admin/<path>`) or `waiter` (`/waiter/<path>`). Two
   modules with the same route stop the client at startup.
+- A route can have its own `canActivate`. Guards for a whole area are contributed with
+  `{ provide: AREA_ACCESS, multi: true, useValue: { area: 'admin', canActivate } }` in `providers`.
+- `/admin` and `/waiter` have a home page that lists `area.menu.admin` / `area.menu.waiter`.
 - `slots` put components into slots (spec 11.2). Lower `order` comes first (default 100).
 - `styles` are added to the page once. Scope them with `[data-mcrs-module="<id>"]`.
 
