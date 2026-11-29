@@ -1,9 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { TranslatePipe } from '@mcrs/core-client';
+import { LiveService, TranslatePipe } from '@mcrs/core-client';
 import type { WaiterTable } from '@mcrs/shared';
-import { firstValueFrom } from 'rxjs';
+import { debounceTime, firstValueFrom } from 'rxjs';
 
 /**
  * `/waiter/tables` (spec 13.2, 13.3): the active tables as big tiles in their order. A table with an
@@ -114,20 +115,31 @@ export class WaiterTablesPage implements OnInit {
   protected readonly list = signal<WaiterTable[] | undefined>(undefined);
   protected readonly failed = signal(false);
 
+  constructor() {
+    // Live updates (spec 10): a table was added, renamed or switched off; the list follows quietly.
+    inject(LiveService)
+      .changes('tables.changed')
+      .pipe(debounceTime(150), takeUntilDestroyed())
+      .subscribe(() => void this.load(true));
+  }
+
   ngOnInit(): void {
     void this.load();
   }
 
-  async load(): Promise<void> {
-    this.failed.set(false);
-    this.list.set(undefined);
+  /** `quietly`: keep showing the old list until the new one is there, and say nothing on an error. */
+  async load(quietly = false): Promise<void> {
+    if (!quietly) {
+      this.failed.set(false);
+      this.list.set(undefined);
+    }
     try {
       const answer = await firstValueFrom(
         this.http.get<{ tables: WaiterTable[] }>('/api/orders/tables'),
       );
       this.list.set(answer.tables);
     } catch {
-      this.failed.set(true);
+      if (!quietly) this.failed.set(true);
     }
   }
 }

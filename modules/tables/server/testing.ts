@@ -47,6 +47,11 @@ export async function startTables(storage: StorageProvider = createMemoryStorage
   const events = new EventBus(log);
   const hooks = new HookRegistry(log);
   let provider: TablesProvider | undefined;
+  /** What the module pushed through live@1 (spec 10). */
+  const published: Array<{ topic: string; payload: unknown }> = [];
+  const live = {
+    publish: (topic: string, payload: unknown = null) => void published.push({ topic, payload }),
+  };
   const context = {
     id: 'tables',
     config: {},
@@ -58,6 +63,7 @@ export async function startTables(storage: StorageProvider = createMemoryStorage
     modules: [],
     capabilities: {
       get: () => storage,
+      tryGet: (name: string) => (name === 'live@1' ? live : undefined),
       provide: (_name: string, implementation: TablesProvider) => void (provider = implementation),
     },
   } as unknown as ModuleContext;
@@ -91,5 +97,5 @@ export async function startTables(storage: StorageProvider = createMemoryStorage
     return answer.body.table as { id: string; rev: number };
   }
 
-  return { call, table, storage, events, hooks, provider: () => provider! };
+  return { call, table, storage, events, hooks, published, provider: () => provider! };
 }

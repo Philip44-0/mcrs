@@ -69,6 +69,11 @@ class QuantityField {
 - Deleting is a soft delete: the records stay in storage, marked as removed. Deleting a category
   with contents needs `?withContents=true` and then removes its sub-categories and items too.
 
+## Live updates
+
+With `live@1` (optional), every change that succeeded is pushed as `catalog.changed`. The waiter screens
+then load what they show again, quietly; so do they on `stock.changed` (sold out) and `live.reset`.
+
 ## API (`/api/catalog`)
 
 Reading needs a login, writing the role `admin`.

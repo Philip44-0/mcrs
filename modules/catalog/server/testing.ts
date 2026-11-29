@@ -47,6 +47,11 @@ export async function startCatalog(storage: StorageProvider = createMemoryStorag
   const events = new EventBus(log);
   const hooks = new HookRegistry(log);
   let provider: CatalogProvider | undefined;
+  /** What the module pushed through live@1 (spec 10). */
+  const published: Array<{ topic: string; payload: unknown }> = [];
+  const live = {
+    publish: (topic: string, payload: unknown = null) => void published.push({ topic, payload }),
+  };
   const context = {
     id: 'catalog',
     config: {},
@@ -58,6 +63,7 @@ export async function startCatalog(storage: StorageProvider = createMemoryStorag
     modules: [],
     capabilities: {
       get: () => storage,
+      tryGet: (name: string) => (name === 'live@1' ? live : undefined),
       provide: (_name: string, implementation: CatalogProvider) => void (provider = implementation),
     },
   } as unknown as ModuleContext;
@@ -98,5 +104,5 @@ export async function startCatalog(storage: StorageProvider = createMemoryStorag
     },
   };
 
-  return { call, admin, storage, events, hooks, provider: () => provider! };
+  return { call, admin, storage, events, hooks, published, provider: () => provider! };
 }

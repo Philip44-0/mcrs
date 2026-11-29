@@ -157,3 +157,16 @@ describe('the sold-out filter on catalog.items.list', () => {
     expect((await second.call('GET', '/levels/cola', 'admin')).body.level.quantity).toBe(0);
   });
 });
+
+describe('live updates', () => {
+  it('push stock.changed with the new level', async () => {
+    const { set, published } = await start();
+    await set('cola', 4);
+    await set('cola', null);
+
+    expect(published).toEqual([
+      { topic: 'stock.changed', payload: { itemId: 'cola', quantity: 4 } },
+      { topic: 'stock.changed', payload: { itemId: 'cola', quantity: null } },
+    ]);
+  });
+});

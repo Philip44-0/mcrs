@@ -4,6 +4,7 @@ import {
   StorageError,
   type BaseRecord,
   type CollectionDef,
+  type LiveProvider,
   type Options,
   type StorageProvider,
   type TableInfo,
@@ -81,7 +82,12 @@ const tables: ServerModule = {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     await storage.defineCollection(TABLES);
     const collection = () => storage.collection<TableRecord>(TABLES.name);
-    const changed = (tableId: string) => context.events.emit('tables.table.changed', { tableId });
+    const live = context.capabilities.tryGet<LiveProvider>('live@1');
+    /** A change: the event for other modules, and `tables.changed` for the open screens (spec 10). */
+    const changed = (tableId: string | null) => {
+      if (tableId !== null) context.events.emit('tables.table.changed', { tableId });
+      live?.publish('tables.changed', { tableId });
+    };
 
     const list = async (options?: Options) =>
       (await collection().list({ orderBy: [['sortOrder', 'asc']] }, options)).map(view);
@@ -192,6 +198,7 @@ const tables: ServerModule = {
           for (const [index, id] of (ids as string[]).entries())
             await collection().update(id, { sortOrder: index }, { tx });
         });
+        changed(null);
         response.status(204).end();
       },
     });

@@ -63,6 +63,11 @@ export async function startStock(
       getOrderable: async (id: string) => items.find((item) => item.id === id) ?? null,
     },
   };
+  /** What the module pushed through live@1 (spec 10). */
+  const published: Array<{ topic: string; payload: unknown }> = [];
+  const live = {
+    publish: (topic: string, payload: unknown = null) => void published.push({ topic, payload }),
+  };
   const context = {
     id: 'stock',
     config: {},
@@ -74,6 +79,7 @@ export async function startStock(
     modules: [],
     capabilities: {
       get: (name: string) => capabilities[name],
+      tryGet: (name: string) => (name === 'live@1' ? live : capabilities[name]),
       provide: (_name: string, implementation: StockProvider) => void (provider = implementation),
     },
   } as unknown as ModuleContext;
@@ -101,5 +107,5 @@ export async function startStock(
     return { status: response.status, body: text === '' ? null : JSON.parse(text) };
   }
 
-  return { call, storage, events, hooks, provider: () => provider! };
+  return { call, storage, events, hooks, published, provider: () => provider! };
 }

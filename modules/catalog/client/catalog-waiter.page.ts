@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { ORDER_DRAFT, TranslatePipe, TranslateService } from '@mcrs/core-client';
+import { LiveService, ORDER_DRAFT, TranslatePipe, TranslateService } from '@mcrs/core-client';
 import type { CatalogCategory, Orderable } from '@mcrs/shared';
+import { debounceTime } from 'rxjs';
 import { CatalogApi } from './catalog-api';
 import { formatPrice } from './price';
 
@@ -239,20 +240,31 @@ export class CatalogWaiterPage {
   private loads = 0;
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
     inject(ActivatedRoute)
-      .paramMap.pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .paramMap.pipe(takeUntilDestroyed(destroyRef))
       .subscribe((params) => {
         this.tableId = params.get('tableId') ?? '';
         this.categoryId = params.get('categoryId');
         this.subId = params.get('subId');
         void this.load();
       });
+    // Live updates (spec 10): another phone sold the last piece, an admin switched something off. The
+    // list is loaded again quietly (no "Loading…"); bursts of messages cause one load.
+    inject(LiveService)
+      .changes('catalog.changed', 'stock.changed')
+      .pipe(debounceTime(150), takeUntilDestroyed(destroyRef))
+      .subscribe(() => void this.load(true));
   }
 
-  async load(): Promise<void> {
+  /** Loads what this address shows. `quietly`: keep showing the old tiles until the new ones are there. */
+  async load(quietly = false): Promise<void> {
+    if (quietly && this.tiles() === null) return; // the first load is still running
     const load = ++this.loads;
-    this.tiles.set(null);
-    this.failed.set(false);
+    if (!quietly) {
+      this.tiles.set(null);
+      this.failed.set(false);
+    }
     const base = `/waiter/t/${this.tableId}`;
     const menu = this.translate.t('catalog.menu');
     try {
@@ -296,7 +308,7 @@ export class CatalogWaiterPage {
         );
       }
     } catch {
-      if (load === this.loads) this.failed.set(true);
+      if (load === this.loads && !quietly) this.failed.set(true);
     }
   }
 

@@ -5,5 +5,6 @@
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
   "provides": ["stock@1"],
-  "requires": ["storage@1", "auth@1", "catalog@1"]
+  "requires": ["storage@1", "auth@1", "catalog@1"],
+  "optional": ["live@1"]
 }

@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.50 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.51 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -753,6 +753,11 @@ request id, and the client gets a general message with the same request id.
 - Shutdown: the server ends the open streams first, because closing the HTTP server waits for every open connection.
 - Client: `LiveService` in `@mcrs/core-client`, started by the shell. It keeps one connection open while somebody is logged in (`CURRENT_USER`) and closes it on logout. `on(topic)` gives the payloads of a topic (an Observable); `changes(...topics)` fires for any of them and for `live.reset` (load the data again); `status` is a signal (`off`, `connecting`, `open`, `retrying`). After an error it closes the connection itself and opens it again after 1 s, 2 s, 4 s, … up to 30 s (±20 %), with `?lastEventId=` of the last event it got; at once when the browser reports `online`. A browser without `EventSource` works without live updates.
 - Typical topics: `catalog.changed`, `stock.changed`, `tables.changed`, `orders.sent`.
+- Published so far (each module lists `live@1` in `optional` and publishes only when it is there):
+  - `catalog.changed` (no payload) after every write request of the catalog that succeeded: categories, items, the switch, deleting and reordering.
+  - `tables.changed` (`{ tableId }`, `null` after reordering) after every change of the tables.
+  - `stock.changed` (`{ itemId, quantity }`) after a level was set and after an order took from it.
+- Open screens: the waiter's category, sub-category and item screens load what they show again on `catalog.changed`, `stock.changed` and `live.reset`; the table selection on `tables.changed`. They load quietly (the old tiles stay until the new ones are there, an error is not shown) and once per burst (150 ms). Without live updates every screen still loads when it is opened.
 
 ---
 
@@ -1202,6 +1207,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.51    | Live updates (10): `catalog.changed`, `tables.changed`, `stock.changed` from the modules; waiter screens reload quietly.                                                                                                                   |
 | 0.50    | Realtime client (10): `LiveService` with `on`, `changes`, `status`, reconnect with backoff and resume, closed on logout.                                                                                                                   |
 | 0.49    | Realtime (10): `live@1` from the core, wire format, roles on resume, ring buffer of 200 and `live.reset`, shutdown.                                                                                                                        |
 | 0.48    | Quantity field (13.4): stock's field in the item form through `catalog.item.form.field`.                                                                                                                                                   |

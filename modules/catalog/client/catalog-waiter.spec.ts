@@ -7,11 +7,13 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
+  LiveService,
   ORDER_DRAFT,
   provideClientModules,
   type DraftItem,
   type OrderDraft,
 } from '@mcrs/core-client';
+import { Subject, filter, map } from 'rxjs';
 import type { CatalogCategory, Orderable } from '@mcrs/shared';
 import catalog from './index';
 
@@ -64,13 +66,29 @@ class FakeDraft implements OrderDraft {
   }
 }
 
+/** Stands in for the live connection: `push(topic)` is a message from the server. */
+class FakeLive {
+  private readonly messages = new Subject<string>();
+  push(topic: string) {
+    this.messages.next(topic);
+  }
+  changes(...topics: string[]) {
+    return this.messages.pipe(
+      filter((topic) => topic === 'live.reset' || topics.includes(topic)),
+      map((topic) => topic),
+    );
+  }
+}
+
 async function start(url: string, failFirst = false, draft: FakeDraft | null = new FakeDraft()) {
+  const live = new FakeLive();
   TestBed.configureTestingModule({
     providers: [
       provideClientModules([catalog]),
       provideHttpClient(),
       provideHttpClientTesting(),
       provideLocationMocks(),
+      { provide: LiveService, useValue: live },
       ...(draft === null ? [] : [{ provide: ORDER_DRAFT, useValue: draft }]),
     ],
   });
@@ -128,6 +146,7 @@ async function start(url: string, failFirst = false, draft: FakeDraft | null = n
     go,
     respond,
     draft: draft!,
+    live,
     url: () => TestBed.inject(Router).url,
   };
 }
@@ -251,5 +270,41 @@ describe('the waiter screens of the catalog', () => {
     const { tiles } = await start('/waiter/t/t1/c/c1/s/s1', false, null);
 
     expect(tiles().map((t) => t.tappable)).toEqual([false, false, false]);
+  });
+
+  it('load the list again quietly when the server reports a change', async () => {
+    const { page, tiles, live, http } = await start('/waiter/t/t1/c/c1/s/s1');
+    expect(tiles()[0]).toEqual({ text: 'Water 2.00', tappable: true });
+    const before = API['GET /api/catalog/categories/s1/orderables'];
+    API['GET /api/catalog/categories/s1/orderables'] = {
+      orderables: [{ ...water, available: false, unavailableReason: 'sold-out' }, cola, lemonade],
+    };
+    try {
+      live.push('stock.changed');
+      live.push('stock.changed'); // a burst gives one load
+      live.push('tables.changed'); // not for this page
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(page().textContent).not.toContain('Loading'); // the old tiles stay meanwhile
+      expect(http.match(() => true).length).toBe(3); // category, sub-category, orderables once
+    } finally {
+      API['GET /api/catalog/categories/s1/orderables'] = before;
+    }
+  });
+
+  it('show the new availability after a live update', async () => {
+    const { tiles, live, respond } = await start('/waiter/t/t1/c/c1/s/s1');
+    const before = API['GET /api/catalog/categories/s1/orderables'];
+    API['GET /api/catalog/categories/s1/orderables'] = {
+      orderables: [{ ...water, available: false, unavailableReason: 'sold-out' }, cola, lemonade],
+    };
+    try {
+      live.push('live.reset');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await respond();
+
+      expect(tiles()[0]).toEqual({ text: 'Water 2.00 Sold out', tappable: false });
+    } finally {
+      API['GET /api/catalog/categories/s1/orderables'] = before;
+    }
   });
 });

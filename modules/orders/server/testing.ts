@@ -74,7 +74,11 @@ export async function startOrders(
     events: events.scoped('orders'),
     hooks: hooks.scoped('orders'),
     modules: [],
-    capabilities: { get: (name: string) => capabilities[name], provide: () => {} },
+    capabilities: {
+      get: (name: string) => capabilities[name],
+      tryGet: (name: string) => capabilities[name],
+      provide: () => {},
+    },
   } as unknown as ModuleContext;
   await orders.register(context);
   await storage.migrate();
