@@ -1,0 +1,16 @@
+{
+  "id": "auth",
+  "name": "Authentication",
+  "version": "1.0.0",
+  "mcrs": "^1.0.0",
+  "parts": ["server"],
+  "provides": ["auth@1"],
+  "requires": ["storage@1"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "minPasswordLength": { "type": "integer", "minimum": 8, "maximum": 128, "default": 8 }
+    },
+    "additionalProperties": false
+  }
+}

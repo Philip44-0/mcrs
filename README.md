@@ -39,7 +39,7 @@ mcrs/
   packages/
     shared/      Contracts and types shared by client and server
     core-client/ Angular shell and slot system (placeholder for now)
-  modules/       Modules (empty for now)
+  modules/       Modules: storage-sqlite (database), auth (users and passwords)
   docs/          Specification and guides
 ```
 
@@ -47,7 +47,8 @@ This is an npm workspaces monorepo: one `npm install` in the root sets up everyt
 
 ## Requirements
 
-- [Node.js](https://nodejs.org) 24 (LTS)
+- [Node.js](https://nodejs.org) 24 (LTS), 24.7 or later: passwords are hashed with the argon2id that is
+  built into Node.js, so nothing native has to be compiled
 - npm 11 (comes with Node 24; the exact version is pinned in `package.json`)
 
 ## Getting started
