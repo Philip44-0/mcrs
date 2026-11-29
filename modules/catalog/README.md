@@ -24,7 +24,14 @@ dialogs module) for its "+" dialogs.
 - Every entry has **Edit** (item form, or the name dialog for categories) and **Delete**, which asks
   first; for a category it names what is inside, and that is deleted with it.
 - When somebody else changed an entry meanwhile, the page says so and reloads the list.
-- Reordering comes with the next issue of M05.
+- Reordering: each row has the slot `list.row.controls` (see below).
+
+## Waiter screens
+
+Below a table the waiter walks the menu: `/waiter/t/:tableId` (categories), `…/c/:categoryId`
+(sub-categories) and `…/c/:categoryId/s/:subId` (items with prices). Every level is its own address,
+so back goes one level up and a refresh keeps the place. Switched-off entries are greyed out and
+cannot be tapped; unavailable items say `(No longer available)` or `Sold out`.
 
 ## The item form
 
@@ -64,20 +71,21 @@ class QuantityField {
 
 Reading needs a login, writing the role `admin`.
 
-| Request                        | Body                                                          | Answer                         |
-| ------------------------------ | ------------------------------------------------------------- | ------------------------------ |
-| `GET /categories`              | (`?parentId=<id>` for the sub-categories)                     | `{ categories }`               |
-| `GET /categories/:id`          |                                                               | `{ category }`                 |
-| `GET /categories/:id/items`    |                                                               | `{ items }`                    |
-| `GET /items/:id`               |                                                               | `{ item }`                     |
-| `POST /categories`             | `name`, `parentId`?                                           | 201 `{ category }`             |
-| `PATCH /categories/:id`        | `name`?, `active`?                                            | `{ category }`                 |
-| `GET /categories/:id/contents` | (admin)                                                       | `{ subCategories, items }`     |
-| `DELETE /categories/:id`       | (`?withContents=true`)                                        | 204, or 409 `catalog.notEmpty` |
-| `POST /items`                  | `categoryId`, `name`, `priceCents`                            | 201 `{ item }`                 |
-| `PATCH /items/:id`             | `name`?, `priceCents`?, `active`?, `categoryId`?              | `{ item }`                     |
-| `DELETE /items/:id`            |                                                               | 204                            |
-| `POST /reorder`                | `parentId` (null, a category or a sub-category), `orderedIds` | 204                            |
+| Request                          | Body                                                          | Answer                         |
+| -------------------------------- | ------------------------------------------------------------- | ------------------------------ |
+| `GET /categories`                | (`?parentId=<id>` for the sub-categories)                     | `{ categories }`               |
+| `GET /categories/:id`            |                                                               | `{ category }`                 |
+| `GET /categories/:id/items`      |                                                               | `{ items }`                    |
+| `GET /categories/:id/orderables` | (waiter screens: availability through `catalog.items.list`)   | `{ orderables }`               |
+| `GET /items/:id`                 |                                                               | `{ item }`                     |
+| `POST /categories`               | `name`, `parentId`?                                           | 201 `{ category }`             |
+| `PATCH /categories/:id`          | `name`?, `active`?                                            | `{ category }`                 |
+| `GET /categories/:id/contents`   | (admin)                                                       | `{ subCategories, items }`     |
+| `DELETE /categories/:id`         | (`?withContents=true`)                                        | 204, or 409 `catalog.notEmpty` |
+| `POST /items`                    | `categoryId`, `name`, `priceCents`                            | 201 `{ item }`                 |
+| `PATCH /items/:id`               | `name`?, `priceCents`?, `active`?, `categoryId`?              | `{ item }`                     |
+| `DELETE /items/:id`              |                                                               | 204                            |
+| `POST /reorder`                  | `parentId` (null, a category or a sub-category), `orderedIds` | 204                            |
 
 Entries carry `rev`; send it back as `ifRev` in a `PATCH` to get 409 `catalog.conflict` instead of
 overwriting a change somebody else made meanwhile.

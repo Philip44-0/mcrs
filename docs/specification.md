@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.36 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.37 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -958,6 +958,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 - **Data:** collections `catalog_categories` (`name`, `parentId`, `active`, `sortOrder`) and `catalog_items` (`categoryId`, `name`, `priceCents`, `active`, `sortOrder`). A category with `parentId` null is a top-level category; one whose parent is top-level is a sub-category. A third level is refused (`catalog.tooDeep`), and items only belong to sub-categories (`catalog.notASubCategory`). Names have 1 to 100 characters; prices are whole cents from 0 to 10,000,000. A new entry goes to the end of its list.
 - **API** under `/api/catalog` (reading: logged in; writing: role `admin`):
   - `GET /categories` (top level) or `GET /categories?parentId=<id>` (sub-categories) → `{ categories }`, `GET /categories/:id` → `{ category }`, `GET /categories/:id/items` → `{ items }`, `GET /items/:id` → `{ item }`. Lists are in `sortOrder` and include deactivated entries.
+  - `GET /categories/:id/orderables` → `{ orderables }`: the items of a sub-category as `Orderable` (with `available` and `unavailableReason`) through `listOrderables`, so the filter `catalog.items.list` applies and gets the request. 404 `catalog.categoryNotFound` for an unknown category. The waiter screens use it.
   - `POST /categories` (`{ name, parentId? }`), `PATCH /categories/:id` (`name`, `active`, `ifRev`), `GET /categories/:id/contents` (admin: `{ subCategories, items }`), `DELETE /categories/:id` (soft delete; a category that still has sub-categories or items gets 409 `catalog.notEmpty` with its contents, unless `?withContents=true`: then the category, its sub-categories and all their items are soft-deleted in one transaction, and `catalog.item.removed` is emitted for each item).
   - `POST /items` (`{ categoryId, name, priceCents }`), `PATCH /items/:id` (`name`, `priceCents`, `active`, `categoryId`: moving it puts it at the end of the new list; `ifRev`), `DELETE /items/:id` (soft delete).
   - Categories and items carry `rev`. A `PATCH` with `ifRev` that no longer matches (somebody else changed the entry meanwhile) changes nothing and gets 409 `catalog.conflict` with `details.expected` and `details.actual`.
@@ -982,6 +983,9 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - The same rule is in the contract: `Orderable.available` is false with `unavailableReason: 'inactive'` (7.3). **Unavailable items cannot be ordered:** the waiter screens show them greyed out and do not add them, and the orders module refuses a line whose `getOrderable(itemId).available` is false when it is sent.
 - The order set by the admin is the order shown to waiters (`sortOrder`): the admin lists and `catalog@1` (`listOrderables`) use the same order. Entries with the same `sortOrder` (for example after an import) are ordered by creation time, then id, so the order is always stable.
 - **Waiter screens:** tap a category, then a sub-category, then tap an item once to add one to the draft.
+  - Addresses (11.3): `/waiter/t/:tableId` (the categories, title "Menu"), `…/c/:categoryId` (its sub-categories), `…/c/:categoryId/s/:subId` (the items with prices). Each level is its own history entry, so the browser's back button goes one level up, a refresh keeps the place and a link can be shared. A path above the title links back to the levels above.
+  - Everything is in the admin's order. Switched-off categories and sub-categories are greyed out with `(No longer available)` and cannot be opened; inside a switched-off category the page says so. Unavailable items are greyed out and disabled, with `(No longer available)` or `Sold out` (`unavailableReason: 'sold-out'`).
+  - Loading errors offer "Try again".
 
 ### 13.2 `tables`
 
@@ -1164,6 +1168,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.37    | Waiter screens (13.1): addresses below a table, `GET /categories/:id/orderables`, greyed and disabled unavailable entries.                                                                                                                 |
 | 0.36    | Table selection (13.2, 13.3): `GET /api/orders/tables`, `/waiter/tables` with open bills highlighted.                                                                                                                                      |
 | 0.35    | Environment variables (4.2): `MCRS_CONFIG`.                                                                                                                                                                                                |
 | 0.34    | Order (11.2, 13.1, 13.2): `list.row.controls` gets `LIST_ROW` with `move()`, on every admin row; stable order by `sortOrder`, then creation time.                                                                                          |

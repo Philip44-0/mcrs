@@ -449,3 +449,58 @@ describe('a stable order', () => {
     expect(waiter.map((i) => i.id)).toEqual([water.id, cola.id]);
   });
 });
+
+describe('GET /categories/:id/orderables (waiter screens)', () => {
+  it('lists the items of a sub-category with their availability, in the admin order', async () => {
+    const { call, soft, cola, water } = await menu();
+    await call('POST', '/reorder', 'admin', { parentId: soft.id, orderedIds: [water.id, cola.id] });
+    await call('PATCH', `/items/${cola.id}`, 'admin', { active: false });
+
+    const answer = await call('GET', `/categories/${soft.id}/orderables`, 'waiter');
+
+    expect(answer.status).toBe(200);
+    expect(answer.body.orderables).toEqual([
+      {
+        id: water.id,
+        name: 'Water',
+        priceCents: 200,
+        available: true,
+        path: ['Drinks', 'Soft drinks'],
+      },
+      {
+        id: cola.id,
+        name: 'Cola',
+        priceCents: 350,
+        available: false,
+        unavailableReason: 'inactive',
+        path: ['Drinks', 'Soft drinks'],
+      },
+    ]);
+  });
+
+  it('goes through the filter catalog.items.list and gets the request', async () => {
+    const { call, hooks, soft, cola } = await menu();
+    let gotRequest = false;
+    hooks.scoped('stock').filter('catalog.items.list', (items, request) => {
+      gotRequest = request !== undefined;
+      return items.map((item) =>
+        item.id === cola.id ? { ...item, available: false, unavailableReason: 'sold-out' } : item,
+      );
+    });
+
+    const answer = await call('GET', `/categories/${soft.id}/orderables`, 'waiter');
+
+    expect(answer.body.orderables[0]).toMatchObject({
+      name: 'Cola',
+      unavailableReason: 'sold-out',
+    });
+    expect(gotRequest).toBe(true);
+  });
+
+  it('answers 404 for an unknown category and 401 without a login', async () => {
+    const { call, soft } = await menu();
+
+    expect((await call('GET', '/categories/nope/orderables', 'waiter')).status).toBe(404);
+    expect((await call('GET', `/categories/${soft.id}/orderables`)).status).toBe(401);
+  });
+});
