@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.54 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.55 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -862,7 +862,13 @@ They are defined in `packages/core-client/src/styles/tokens.css`, which the clie
 
 ### 11.5 Translation abstraction
 
-The core exposes `TranslateService.t(key, params?)` and the template pipe `t` (`{{ 'settings.title' | t }}`, `{{ 'demo.hello' | t: { name } }}`; `{name}` placeholders are filled in, a key without a text is shown as it is). Every module ships its English texts with keys prefixed `<moduleId>.`; until the `i18n` module exists they are registered in the module's providers with `provideTranslations({ ... })`, later from `i18n/en.json`. Without the `i18n` module, English is used. The `i18n` module (Transloco) replaces the implementation, loads further languages (`i18n/de.json`, …), and adds a language picker to `settings.section`. Default language: English.
+The core exposes `TranslateService.t(key, params?)` and the template pipe `t` (`{{ 'settings.title' | t }}`, `{{ 'demo.hello' | t: { name } }}`; `{name}` placeholders are filled in, a key without a text is shown as it is). Every module ships its English texts with keys prefixed `<moduleId>.` in `i18n/en.json` and registers them with `provideTranslations(en)` in its providers (`import en from '../i18n/en.json'`), so English works without the `i18n` module. The `i18n` module loads further languages (`i18n/de.json`, …) and adds a language picker to `settings.section`. Default language: English.
+
+- `TranslateService` keeps the English texts and, over them, the texts of the language shown: `use(language, texts)`. A key the language lacks falls back to English, a key without any text is shown as it is. `language` is a signal; `use()` also sets `<html lang>`. The pipe `t` is not pure, so every text follows a change of language at once, OnPush components included.
+- Build: `tools/gen-client-modules.mjs` (which already writes the client's module list) copies `i18n/*.json` of every installed client module to `apps/client/src/i18n.generated/<id>/` (git-ignored); the build serves them as `i18n/<id>/<lang>.json`. Files of modules that are no longer installed are removed.
+- The `i18n` module (client only): the languages are listed in its `languages.json` (code → the language's own name). The section "Language" (`i18n.language`, device scope, for everybody) shows them; a choice loads the files of every installed module (a missing file means that module stays English), shows them and keeps the choice in the device settings of `i18n` (`{ language }`). When the app starts, an app initializer shows the saved language before the first page (it waits at most 3 s, then English).
+- No Transloco (open decision, settled): the core's contract with `{name}` placeholders, one file per module and per language, and signals does what is needed without a dependency and adapters.
+- The core's own screens (start page, area home, mismatch screen) and the `auth` and `dialogs` modules still have English texts without keys; they get keys with the second language (#63).
 
 ### 11.6 Dialogs
 
@@ -971,7 +977,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 | `dialogs`       | client                     | `dialog@1`  | –                                                         | Dialog implementation                  |
 | `back-button`   | client                     | –           | –                                                         | Visible back button                    |
 | `theme`         | client                     | –           | `settings`                                                | Light/dark/system                      |
-| `i18n`          | client                     | –           | `settings`                                                | Transloco, language picker             |
+| `i18n`          | client                     | –           | `settings`                                                | Other languages, language picker       |
 | `output`        | both                       | –           | `orders`, `settings` (`output.target`)                    | Routes jobs to printers/displays       |
 | `reports`       | both                       | –           | `orders`, `catalog`, `settings`                           | Daily summaries                        |
 | `cancellations` | both                       | –           | `orders`, `auth`                                          | Audit log, cancelling sent lines       |
@@ -1218,6 +1224,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.55    | Translation (11.5): English in `i18n/en.json`, `use()` and fallback, language files copied by the generator, the `i18n` module without Transloco.                                                                                          |
 | 0.54    | Theme module (11.4): Appearance section, `data-theme` per device, boot script against a flash of the wrong palette.                                                                                                                        |
 | 0.53    | Theming (11.4): tokens `on-danger`, `backdrop`, `shadow`; the core sets `data-mcrs-module` on pages and slot contributions; styling guide.                                                                                                 |
 | 0.52    | Back button (11.3): history depth, `data.parent` with parameters, area home as fallback, start pages without it.                                                                                                                           |

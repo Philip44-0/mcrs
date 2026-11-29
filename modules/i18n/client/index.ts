@@ -1,0 +1,26 @@
+import { inject, provideAppInitializer } from '@angular/core';
+import { provideSettingsSection, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import en from '../i18n/en.json';
+import { LanguageSection, LanguageService } from './language';
+
+/**
+ * The i18n module (spec 11.5): other languages for every module and a language picker in the
+ * settings, kept per device. Without it the app is English.
+ */
+const i18n: ClientModule = {
+  id: 'i18n',
+  providers: [
+    provideAppInitializer(() => inject(LanguageService).start()),
+    provideSettingsSection({
+      id: 'i18n.language',
+      titleKey: 'i18n.title',
+      scope: 'device',
+      roles: [],
+      component: LanguageSection,
+      order: 5,
+    }),
+    provideTranslations(en),
+  ],
+};
+
+export default i18n;

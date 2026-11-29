@@ -60,7 +60,8 @@ mcrs/
   modules/       Modules: storage-sqlite (database), auth (users, sessions, login screen),
                  settings (cog and settings page), dialogs (popups), catalog (what is for sale), tables,
                  orders (bills, the waiter's table selection), stock (remaining quantities),
-                 back-button (the back button in the top bar), theme (light, dark or like the device)
+                 back-button (the back button in the top bar), theme (light, dark or like the device),
+                 i18n (other languages and the language picker)
   tools/         gen-client-modules.mjs: the client's module list from mcrs.config.json
   docs/          Specification and guides
 ```
@@ -107,7 +108,8 @@ and both the server and the client run without it. `MCRS_CONFIG=<file>` selects 
 The client only contains the modules listed in `mcrs.config.json`. Before the client starts, builds,
 tests or lints, `tools/gen-client-modules.mjs` writes that list to
 `apps/client/src/app/modules.generated.ts` (not committed). After changing `mcrs.config.json` while
-`dev:client` runs, run `npm run gen:modules` (or restart `dev:client`).
+`dev:client` runs, run `npm run gen:modules` (or restart `dev:client`). The same step copies the
+modules' language files (`i18n/*.json`) to `apps/client/src/i18n.generated/` (not committed).
 
 The server port can be changed with the environment variable `PORT` (default `3000`). For local
 development you can put it into `apps/server/.env`, which is not committed:

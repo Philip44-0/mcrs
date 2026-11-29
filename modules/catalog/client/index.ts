@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import en from '../i18n/en.json';
 
 /** The catalog's entry on the admin home page (slot `area.menu.admin`). */
 @Component({
@@ -71,46 +72,7 @@ const catalog: ClientModule = {
     },
   ],
   slots: [{ slot: 'area.menu.admin', component: CatalogMenuEntry, order: 10 }],
-  providers: [
-    provideTranslations({
-      'catalog.title': 'Catalog',
-      'catalog.path': 'Where you are',
-      'catalog.loading': 'Loading…',
-      'catalog.loadFailed': 'The catalog could not be loaded.',
-      'catalog.newCategory': 'New category',
-      'catalog.newSubCategory': 'New sub-category',
-      'catalog.newItem': 'New item',
-      'catalog.name': 'Name',
-      'catalog.price': 'Price',
-      'catalog.create': 'Create',
-      'catalog.save': 'Save',
-      'catalog.available': 'Available',
-      'catalog.edit': 'Edit',
-      'catalog.rename': 'Rename',
-      'catalog.delete': 'Delete',
-      'catalog.cancel': 'Cancel',
-      'catalog.deleteTitle': 'Delete "{name}"?',
-      'catalog.deleteContents':
-        'It contains {subCategories} sub-categories and {items} items. They are deleted with it.',
-      'catalog.conflict': 'Somebody else changed this meanwhile. The list was reloaded.',
-      'catalog.conflictInForm':
-        'Somebody else changed this meanwhile. Close the form and open it again.',
-      'catalog.item.unavailable': '(No longer available)',
-      'catalog.item.soldOut': 'Sold out',
-      'catalog.menu': 'Menu',
-      'catalog.inDraft': '{count} in the bill',
-      'catalog.retry': 'Try again',
-      'catalog.nothingHere': 'Nothing here yet.',
-      'catalog.inheritedOff': '{name} is switched off, so nothing in it can be ordered.',
-      'catalog.editItem': 'Edit item',
-      'catalog.nameRequired': 'Please enter a name.',
-      'catalog.nameInvalid': 'A name has at most 100 characters.',
-      'catalog.priceInvalid': 'Please enter a price like 3.50.',
-      'catalog.saveFailed': 'Saving did not work. Please try again.',
-      'catalog.fieldsFailed':
-        'The item was saved, but not all of its extra fields. Please try again.',
-    }),
-  ],
+  providers: [provideTranslations(en)],
 };
 
 export default catalog;

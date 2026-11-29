@@ -1,0 +1,20 @@
+{
+  "tables.title": "Tables",
+  "tables.loading": "Loading…",
+  "tables.loadFailed": "The tables could not be loaded.",
+  "tables.new": "New table",
+  "tables.label": "Label (for example B1 or 7)",
+  "tables.labelRequired": "Please enter a label of up to 20 characters.",
+  "tables.create": "Create",
+  "tables.save": "Save",
+  "tables.available": "Available",
+  "tables.unavailable": "(No longer available)",
+  "tables.rename": "Rename",
+  "tables.renameTitle": "Rename table",
+  "tables.delete": "Delete",
+  "tables.cancel": "Cancel",
+  "tables.deleteTitle": "Delete table \"{label}\"?",
+  "tables.labelTaken": "Another table has this label.",
+  "tables.conflict": "Somebody else changed this meanwhile. The list was reloaded.",
+  "tables.saveFailed": "Saving did not work. Please try again."
+}

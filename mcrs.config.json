@@ -43,6 +43,10 @@
     {
       "id": "theme",
       "path": "modules/theme"
+    },
+    {
+      "id": "i18n",
+      "path": "modules/i18n"
     }
   ]
 }

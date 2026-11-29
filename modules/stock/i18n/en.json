@@ -1,0 +1,6 @@
+{
+  "stock.quantity": "Remaining quantity",
+  "stock.unlimited": "Unlimited",
+  "stock.quantityHint": "Leave empty for unlimited. 0 means sold out.",
+  "stock.quantityInvalid": "The quantity has to be a whole number of 0 or more, or empty."
+}
