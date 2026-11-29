@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.30 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.31 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -971,6 +971,9 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - Fields of other modules inject `FORM_FIELD_HOST` (`FormFieldHost` of `@mcrs/core-client`): `record()` is the item (null while it is new), `onValidate(check)` can stop the save with a translation key, and `onSave(save)` is called with the saved item, so a module can store its own data under the item's id. The catalog never saves other modules' data.
 - **Every entry** has Edit and Delete (soft delete), a drag/up/down area through `list.row.controls`, and items and categories can be **deactivated**.
 - **Deactivated or unavailable** entries are greyed out and show `(No longer available)` (key `catalog.item.unavailable`).
+  - Every entry in the admin screens has an **Available** switch (`role="switch"`), which sends `PATCH … { active }` for the item or category.
+  - An entry is unavailable when it or a category above it is switched off; then it is greyed out (name struck through) with `(No longer available)`, and a list inside a switched-off category says so above its tiles (`catalog.inheritedOff`). The entry's own switch still shows its own state.
+  - The same rule is in the contract: `Orderable.available` is false with `unavailableReason: 'inactive'` (7.3). **Unavailable items cannot be ordered:** the waiter screens show them greyed out and do not add them, and the orders module refuses a line whose `getOrderable(itemId).available` is false when it is sent.
 - The order set by the admin is the order shown to waiters (`sortOrder`).
 - **Waiter screens:** tap a category, then a sub-category, then tap an item once to add one to the draft.
 
@@ -1143,6 +1146,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.31    | Deactivation (13.1): Available switch, inherited unavailability, greyed look; unavailable items cannot be ordered.                                                                                                                         |
 | 0.30    | Item form (13.1): create and edit, messages as keys, `FORM_FIELD_HOST` for fields of other modules (11.2).                                                                                                                                 |
 | 0.29    | Catalog admin screens (13.1): addresses, tiles, "+" dialogs, typing prices; dialogs focus the first field of the content (11.6).                                                                                                           |
 | 0.28    | Catalog data and API (13.1, 7.3): collections, two levels, validation, endpoints, deleting, reorder, events; `listOrderables` request optional.                                                                                            |

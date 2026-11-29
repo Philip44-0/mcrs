@@ -275,6 +275,25 @@ describe('the catalog@1 contract', () => {
     ]);
   });
 
+  it('lists switched-off items as unavailable, also through a switched-off category', async () => {
+    const { provider, call, soft, cola, drinks } = await menu();
+
+    await call('PATCH', `/items/${cola.id}`, 'admin', { active: false });
+    expect(
+      (await provider().listOrderables(soft.id)).map((i) => [
+        i.name,
+        i.available,
+        i.unavailableReason,
+      ]),
+    ).toEqual([
+      ['Cola', false, 'inactive'],
+      ['Water', true, undefined],
+    ]);
+
+    await call('PATCH', `/categories/${drinks.id}`, 'admin', { active: false });
+    expect((await provider().listOrderables(soft.id)).every((i) => !i.available)).toBe(true);
+  });
+
   it('reorders through the contract too', async () => {
     const { provider, call, soft, cola, water } = await menu();
 

@@ -88,13 +88,14 @@ async function start() {
     harness.detectChanges();
   }
 
+  /** The text of each tile: name and price of an entry, or the text of the + tile. */
   const tiles = (page: HTMLElement) =>
-    [...page.querySelectorAll<HTMLElement>('.mcrs-catalog-tiles > *')].map((tile) =>
-      [...tile.childNodes]
-        .map((node) => node.textContent?.trim())
-        .filter(Boolean)
-        .join(' '),
-    );
+    [...page.querySelectorAll<HTMLElement>('.mcrs-catalog-tiles > *')].map((tile) => {
+      const name = tile.querySelector('.mcrs-catalog-name')?.textContent?.trim();
+      if (name === undefined) return tile.textContent?.replace(/\s+/g, ' ').trim();
+      const price = tile.querySelector('.mcrs-catalog-price')?.textContent?.trim();
+      return price === undefined ? name : `${name} ${price}`;
+    });
   return { http, harness, dialogs, open, respond, tiles, router: TestBed.inject(Router) };
 }
 
@@ -235,5 +236,87 @@ describe('catalog admin: the tree of choices', () => {
 
     app.http.verify();
     expect(app.tiles(page)).toEqual(['Drinks', '+ New category']);
+  });
+
+  it('has an Available switch on every entry, and greys out what is switched off', async () => {
+    const app = await start();
+    const inactive = { ...food, active: false };
+    const page = await app.open('/admin/catalog', {
+      'GET /api/catalog/categories': { categories: [drinks, inactive] },
+    });
+
+    const switches = [...page.querySelectorAll<HTMLElement>('.mcrs-catalog-entry [role="switch"]')];
+    expect(switches.map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    const entries = [...page.querySelectorAll<HTMLElement>('.mcrs-catalog-entry')];
+    expect(entries[0]!.classList).not.toContain('mcrs-catalog-unavailable');
+    expect(entries[1]!.classList).toContain('mcrs-catalog-unavailable');
+    expect(entries[1]!.textContent).toContain('(No longer available)');
+    expect(entries[0]!.textContent).not.toContain('(No longer available)');
+  });
+
+  it('switches an entry off and on with PATCH active', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1', {
+      'GET /api/catalog/categories/c1': { category: drinks },
+      'GET /api/catalog/categories/s1': { category: soft },
+      'GET /api/catalog/categories/s1/items': { items: [cola] },
+    });
+    const toggle = () =>
+      page.querySelector<HTMLButtonElement>('.mcrs-catalog-entry [role="switch"]')!;
+
+    toggle().click();
+    const off = app.http.expectOne('/api/catalog/items/i1');
+    expect(off.request.method).toBe('PATCH');
+    expect(off.request.body).toEqual({ active: false });
+    off.flush({ item: { ...cola, active: false } });
+    await app.respond({});
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(page.querySelector('.mcrs-catalog-entry')!.classList).toContain(
+      'mcrs-catalog-unavailable',
+    );
+
+    toggle().click();
+    const on = app.http.expectOne('/api/catalog/items/i1');
+    expect(on.request.body).toEqual({ active: true });
+    on.flush({ item: cola });
+    await app.respond({});
+    expect(page.querySelector('.mcrs-catalog-entry')!.classList).not.toContain(
+      'mcrs-catalog-unavailable',
+    );
+  });
+
+  it('switches categories with PATCH on the category', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog', {
+      'GET /api/catalog/categories': { categories: [drinks] },
+    });
+
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-entry [role="switch"]')!.click();
+    const request = app.http.expectOne('/api/catalog/categories/c1');
+    expect(request.request.body).toEqual({ active: false });
+    request.flush({ category: { ...drinks, active: false } });
+    await app.respond({});
+
+    expect(page.querySelector('.mcrs-catalog-entry')!.textContent).toContain(
+      '(No longer available)',
+    );
+  });
+
+  it('shows entries inside a switched-off category as unavailable too, with their own switch on', async () => {
+    const app = await start();
+
+    const page = await app.open('/admin/catalog/c1/s1', {
+      'GET /api/catalog/categories/c1': { category: { ...drinks, active: false } },
+      'GET /api/catalog/categories/s1': { category: soft },
+      'GET /api/catalog/categories/s1/items': { items: [cola] },
+    });
+
+    const entry = page.querySelector<HTMLElement>('.mcrs-catalog-entry')!;
+    expect(entry.classList).toContain('mcrs-catalog-unavailable');
+    expect(entry.textContent).toContain('(No longer available)');
+    expect(entry.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(page.querySelector('.mcrs-catalog-inherited')?.textContent).toContain(
+      'Drinks is switched off',
+    );
   });
 });
