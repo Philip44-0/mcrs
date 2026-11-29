@@ -155,3 +155,26 @@ describe('a stable order', () => {
     expect((await provider().listTables()).map((t) => t.id)).toEqual(expected);
   });
 });
+
+describe('live updates', () => {
+  it('push tables.changed for every change, including a new order', async () => {
+    const { call, table, published } = await startTables();
+    const a = await table('A');
+    const b = await table('B');
+    await call('PATCH', `/${a.id}`, 'admin', { active: false });
+    await call('POST', '/reorder', 'admin', { orderedIds: [b.id, a.id] });
+
+    expect(published.map((p) => p.topic)).toEqual([
+      'tables.changed',
+      'tables.changed',
+      'tables.changed',
+      'tables.changed',
+    ]);
+    expect(published.map((p) => p.payload)).toEqual([
+      { tableId: a.id },
+      { tableId: b.id },
+      { tableId: a.id },
+      { tableId: null },
+    ]);
+  });
+});

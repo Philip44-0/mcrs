@@ -504,3 +504,21 @@ describe('GET /categories/:id/orderables (waiter screens)', () => {
     expect((await call('GET', `/categories/${soft.id}/orderables`)).status).toBe(401);
   });
 });
+
+describe('live updates', () => {
+  it('push catalog.changed after every change that succeeded, and not for reads or refusals', async () => {
+    const { call, published, drinks, soft, cola } = await menu();
+    published.length = 0;
+
+    await call('GET', '/categories', 'waiter');
+    await call('PATCH', `/items/${cola.id}`, 'admin', { active: false });
+    await call('PATCH', `/categories/${drinks.id}`, 'admin', { name: 'Beverages' });
+    await call('POST', '/reorder', 'admin', { parentId: soft.id, orderedIds: ['nope'] }); // 400
+    await call('PATCH', `/items/${cola.id}`, 'waiter', { active: true }); // 403
+
+    expect(published).toEqual([
+      { topic: 'catalog.changed', payload: null },
+      { topic: 'catalog.changed', payload: null },
+    ]);
+  });
+});

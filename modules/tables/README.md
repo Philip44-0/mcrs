@@ -31,6 +31,11 @@ Reading needs a login, writing the role `admin`. The event `tables.table.changed
 follows every change. Tables come in `sortOrder`, then creation time. Each admin row has the slot
 `list.row.controls`; its `move()` saves the order with `POST /api/tables/reorder`.
 
+## Live updates
+
+With `live@1` (optional), every change is pushed as `tables.changed` (`{ tableId }`, `null` after
+reordering). The waiter's table selection (orders module) follows it.
+
 ## tables@1
 
 ```ts

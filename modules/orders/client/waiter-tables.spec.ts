@@ -4,7 +4,8 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { provideClientModules, type ClientModule } from '@mcrs/core-client';
+import { LiveService, provideClientModules, type ClientModule } from '@mcrs/core-client';
+import { Subject } from 'rxjs';
 import type { WaiterTable } from '@mcrs/shared';
 import orders from './index';
 
@@ -22,9 +23,11 @@ const catalog: ClientModule = {
 };
 
 async function start() {
+  const live = new Subject<string>();
   TestBed.configureTestingModule({
     providers: [
       provideClientModules([orders, catalog]),
+      { provide: LiveService, useValue: { changes: () => live } },
       provideHttpClient(),
       provideHttpClientTesting(),
     ],
@@ -41,7 +44,7 @@ async function start() {
     [...page.querySelectorAll<HTMLAnchorElement>('.mcrs-orders-table')].map((a) =>
       [...a.querySelectorAll('span')].map((span) => span.textContent!.trim()).join(' '),
     );
-  return { http, harness, page, settle, tiles };
+  return { http, harness, page, settle, tiles, live };
 }
 
 describe('the waiter table selection', () => {
@@ -89,5 +92,19 @@ describe('the waiter table selection', () => {
     await settle();
 
     expect(tiles()).toEqual(['B1']);
+  });
+
+  it('follows changes of the tables quietly', async () => {
+    const { http, page, settle, tiles, live } = await start();
+    http.expectOne('/api/orders/tables').flush({ tables: [b1, b2] });
+    await settle();
+
+    live.next('tables.changed');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(page.textContent).not.toContain('Loading');
+    http.expectOne('/api/orders/tables').flush({ tables: [b2] });
+    await settle();
+
+    expect(tiles()).toEqual(['B2 Open bill']);
   });
 });

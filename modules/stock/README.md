@@ -33,6 +33,11 @@ The client part adds "Remaining quantity" to the catalog's item form through the
 out; anything else than a whole number stops the save. After the form saved the item, the field saves
 the level (only when it changed).
 
+## Live updates
+
+With `live@1` (optional), every new level is pushed as `stock.changed` (`{ itemId, quantity }`), so an
+item that sells out on one phone is greyed out on the others at once.
+
 ## API
 
 | Request                         | Access    | Body                                | Answer       |

@@ -1,5 +1,10 @@
-import type { ApiRequest, ServerModule } from '@mcrs/core-server';
-import { ApiError, type CatalogProvider, type StorageProvider } from '@mcrs/shared';
+import type { ApiRequest, ModuleRoutes, ServerModule } from '@mcrs/core-server';
+import {
+  ApiError,
+  type CatalogProvider,
+  type LiveProvider,
+  type StorageProvider,
+} from '@mcrs/shared';
 import { CATEGORIES, Catalog, ITEMS } from './catalog';
 
 const admin = { roles: ['admin'] };
@@ -24,7 +29,23 @@ const catalog: ServerModule = {
     await storage.defineCollection(CATEGORIES);
     await storage.defineCollection(ITEMS);
     const store = new Catalog(storage, context.events, context.hooks);
-    const routes = context.routes;
+    // Every change that succeeded is pushed as `catalog.changed` (spec 10): the open waiter screens
+    // load what they show again. Without live@1 nothing is pushed; screens load on navigation.
+    const live = context.capabilities.tryGet<LiveProvider>('live@1');
+    const routes: ModuleRoutes = {
+      add: (route) =>
+        context.routes.add(
+          route.method === 'GET'
+            ? route
+            : {
+                ...route,
+                handler: async (request, response) => {
+                  await route.handler(request, response);
+                  if (response.statusCode < 400) live?.publish('catalog.changed');
+                },
+              },
+        ),
+    };
 
     // Categories: ?parentId=<id> lists the sub-categories of a category; without it, the top level.
     routes.add({

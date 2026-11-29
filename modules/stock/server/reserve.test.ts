@@ -76,6 +76,7 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
       modules: [],
       capabilities: {
         get: (name: string) => capabilities[name],
+        tryGet: (name: string) => capabilities[name],
         provide: (name: string, value: unknown) => void (capabilities[name] = value),
       },
     }) as unknown as ModuleContext;
