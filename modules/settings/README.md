@@ -3,7 +3,15 @@
 The settings module (spec 12.2): the cog in the top bar and the settings page at `/settings`, where
 other modules show their settings as sections. Required.
 
-The module overview (issue #34) comes next.
+## The module overview
+
+The built-in admin section **Modules** shows what is installed: every module with id, name, version,
+parts, provides and requires, and `fingerprint` and `clientFingerprint` with a **Copy** button (it
+copies all 64 characters, also on plain HTTP). The quickest way to compare two installations. It is
+read-only: modules are changed in `mcrs.config.json`, followed by a restart and a new client build.
+
+The data comes from `GET /api/settings/_modules` (admin only). It never contains the modules'
+`config` blocks.
 
 ## Adding a section from another module
 

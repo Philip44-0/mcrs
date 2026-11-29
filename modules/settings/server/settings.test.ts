@@ -7,6 +7,7 @@ import {
   type ModuleContext,
 } from '@mcrs/core-server';
 import type { AuthProvider, AuthUser, SettingsProvider, StorageProvider } from '@mcrs/shared';
+import { computeFingerprints } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
 import settings from './index';
@@ -181,5 +182,69 @@ describe('global settings', () => {
     expect(await provider().get('output')).toEqual({ host: 'new', port: 9100 });
     expect(await provider().get('tables')).toBeNull();
     expect(await provider().get('nope')).toBeNull();
+  });
+});
+
+describe('the module overview', () => {
+  it('lists every installed module with id, name, version, parts, provides and requires', async () => {
+    const { call } = await start();
+
+    const answer = await call('GET', '_modules', 'admin');
+
+    expect(answer.status).toBe(200);
+    expect(answer.body.modules).toEqual([
+      {
+        id: 'output',
+        name: 'Output',
+        version: '1.0.0',
+        parts: ['server'],
+        provides: [],
+        requires: [],
+        optional: [],
+      },
+      {
+        id: 'tables',
+        name: 'Tables',
+        version: '1.0.0',
+        parts: ['client'],
+        provides: [],
+        requires: [],
+        optional: [],
+      },
+    ]);
+  });
+
+  it('gives both fingerprints in full, as the handshake computes them', async () => {
+    const { call } = await start();
+
+    const answer = await call('GET', '_modules', 'admin');
+
+    const expected = computeFingerprints(
+      modules.map((module) => ({
+        id: module.id,
+        version: module.manifest.version,
+        parts: module.manifest.parts,
+      })),
+    );
+    expect(answer.body.fingerprint).toBe(expected.fingerprint);
+    expect(answer.body.clientFingerprint).toBe(expected.clientFingerprint);
+    expect(answer.body.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('is only for admins, and only to read', async () => {
+    const { call } = await start();
+
+    expect((await call('GET', '_modules')).status).toBe(401);
+    expect((await call('GET', '_modules', 'waiter')).status).toBe(403);
+    for (const method of ['PUT', 'POST', 'PATCH', 'DELETE'])
+      expect([404, 405]).toContain((await call(method, '_modules', 'admin', {})).status);
+  });
+
+  it('never shows the config blocks, which may hold secrets', async () => {
+    const { call } = await start();
+
+    const answer = await call('GET', '_modules', 'admin');
+
+    expect(JSON.stringify(answer.body)).not.toContain('printer.local');
   });
 });
