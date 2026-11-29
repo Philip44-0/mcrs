@@ -1,5 +1,6 @@
 import type { ServerModule } from '@mcrs/core-server';
 import type { AuthProvider, StorageProvider } from '@mcrs/shared';
+import { DEFAULT_LOGIN_LIMITS } from './login-limiter';
 import { addSessionRoutes, Sessions } from './session';
 import { addSetupRoutes } from './setup';
 import { loadSigningKey } from './signing-key';
@@ -29,6 +30,16 @@ const auth: ServerModule = {
     const sessions = new Sessions(users, loadSigningKey(context.dataDir), {
       lifetimeSeconds: Number(context.config.sessionHours ?? 12) * 3600,
       secureCookie: (context.config.secureCookie ?? 'auto') as 'auto' | boolean,
+      loginLimits: {
+        perUser: Number(context.config.loginAttemptsPerUser ?? DEFAULT_LOGIN_LIMITS.perUser),
+        perIp: Number(context.config.loginAttemptsPerIp ?? DEFAULT_LOGIN_LIMITS.perIp),
+        windowMinutes: Number(
+          context.config.loginWindowMinutes ?? DEFAULT_LOGIN_LIMITS.windowMinutes,
+        ),
+        lockoutMinutes: Number(
+          context.config.loginLockoutMinutes ?? DEFAULT_LOGIN_LIMITS.lockoutMinutes,
+        ),
+      },
     });
     context.capabilities.provide<AuthProvider>('auth@1', sessions.provider);
 

@@ -10,6 +10,7 @@ import {
   type LoginRequest,
   type Session,
 } from '@mcrs/shared';
+import { LoginLimiter, type LoginLimits } from './login-limiter';
 import { hashPassword, verifyPassword } from './password';
 import { signToken, verifyToken } from './token';
 import type { UserRecord, Users } from './users';
@@ -21,6 +22,8 @@ export interface SessionOptions {
   lifetimeSeconds: number;
   /** Config `secureCookie`: "auto" (Secure when the request came over HTTPS), true or false. */
   secureCookie: 'auto' | boolean;
+  /** Limits for failed logins (see `LoginLimiter`). */
+  loginLimits: LoginLimits;
 }
 
 const seconds = (): number => Math.floor(Date.now() / 1000);
@@ -40,27 +43,52 @@ export class Sessions {
   private readonly key: Buffer;
   private readonly options: SessionOptions;
   private dummyHash: Promise<string> | undefined;
+  private readonly limiter: LoginLimiter;
 
   constructor(users: Users, key: Buffer, options: SessionOptions) {
     this.users = users;
     this.key = key;
     this.options = options;
+    this.limiter = new LoginLimiter(options.loginLimits);
   }
 
   /** The capability `auth@1`: who a request belongs to. */
   readonly provider: AuthProvider = { user: (request) => this.userOf(request as Request) };
 
-  /** Checks username and password. The same error for every reason, so it does not reveal users. */
-  async login(input: LoginRequest): Promise<UserRecord> {
-    const user = await this.users.findByUsername(input.username);
-    // Unknown users still cost one hash, so the answer time does not tell whether the user exists.
-    const valid =
-      user === null
-        ? await verifyPassword(await this.dummy(), input.password).then(() => false)
-        : await this.users.checkPassword(user, input.password);
-    if (user === null || !valid || !user.active)
-      throw new ApiError(401, 'auth.invalidCredentials', 'The username or the password is wrong.');
-    return user;
+  /**
+   * Checks username and password. The same error for every reason, so it does not reveal users. After
+   * too many failures for the username or from the address (`ip`), every login is refused with 429
+   * `auth.tooManyAttempts` until the lockout expired, without looking at the password.
+   */
+  async login(input: LoginRequest, ip: string): Promise<UserRecord> {
+    const locked = this.limiter.start(ip, input.username);
+    if (locked !== null)
+      throw new ApiError(
+        429,
+        'auth.tooManyAttempts',
+        'Too many failed logins. Please wait and try again.',
+        locked,
+      );
+
+    let success = false;
+    try {
+      const user = await this.users.findByUsername(input.username);
+      // Unknown users still cost one hash, so the answer time does not tell whether the user exists.
+      const valid =
+        user === null
+          ? await verifyPassword(await this.dummy(), input.password).then(() => false)
+          : await this.users.checkPassword(user, input.password);
+      if (user === null || !valid || !user.active)
+        throw new ApiError(
+          401,
+          'auth.invalidCredentials',
+          'The username or the password is wrong.',
+        );
+      success = true;
+      return user;
+    } finally {
+      this.limiter.finish(ip, input.username, success);
+    }
   }
 
   /** Sets a fresh session cookie for the user. */
@@ -148,7 +176,18 @@ export function addSessionRoutes(routes: ModuleRoutes, users: Users, sessions: S
     path: '/login',
     access: 'public',
     handler: async (request, response) => {
-      const user = await sessions.login(readLogin(request.body));
+      let user: UserRecord;
+      try {
+        // request.ip is the address of the connection (a reverse proxy's, if there is one).
+        user = await sessions.login(readLogin(request.body), request.ip ?? 'unknown');
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 429)
+          response.setHeader(
+            'Retry-After',
+            String((error.details as { retryAfterSeconds: number }).retryAfterSeconds),
+          );
+        throw error;
+      }
       sessions.issue(request, response, user);
       const answer: Session = {
         user: users.toAuthUser(user),
