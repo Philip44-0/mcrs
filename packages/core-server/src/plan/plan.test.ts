@@ -32,6 +32,24 @@ describe('planModules', () => {
     expect(ids(plan.order)).toEqual(['catalog', 'stock']);
   });
 
+  it('counts the capabilities of the core as provided (live@1)', () => {
+    const plan = planModules([
+      mod('stock', { requires: ['live@1'] }),
+      mod('tables', { optional: ['live@1'] }),
+    ]);
+
+    expect(plan.errors).toEqual([]);
+    expect(ids(plan.order)).toEqual(['stock', 'tables']);
+  });
+
+  it('does not let a module provide a capability of the core', () => {
+    const plan = planModules([mod('mylive', { provides: ['live@1'] })]);
+
+    expect(plan.errors.map((error) => error.message)).toEqual([
+      'capability "live@1" is provided by the core; a module cannot provide it',
+    ]);
+  });
+
   it('keeps the config order for modules without a relation', () => {
     const plan = planModules([mod('c'), mod('a'), mod('b')]);
 
@@ -151,12 +169,12 @@ describe('planModules', () => {
 
   it('starts the provider of an optional dependency first when it is present', () => {
     const plan = planModules([
-      mod('stock', { optional: ['live@1'] }),
-      mod('live', { provides: ['live@1'] }),
+      mod('output', { optional: ['printer@1'] }),
+      mod('printer', { provides: ['printer@1'] }),
     ]);
 
     expect(plan.errors).toEqual([]);
-    expect(ids(plan.order)).toEqual(['live', 'stock']);
+    expect(ids(plan.order)).toEqual(['printer', 'output']);
   });
 
   it('ignores an optional dependency that would close a cycle', () => {

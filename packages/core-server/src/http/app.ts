@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import type { Logger } from '../common';
 import { describeError, errorBody } from './errors';
 import { resolveRequestId } from './request-id';
+import type { LiveHub } from '../live';
 import { addCoreRoutes, type CoreInfo } from './core-routes';
 import { RouteRegistry } from './route-registry';
 
@@ -18,6 +19,8 @@ export interface HttpAppOptions {
   bodyLimit?: string;
   /** The installed modules. Without it, health only says "ok" and there is no handshake endpoint. */
   core?: CoreInfo;
+  /** The push channel; with it, `GET /api/_core/events` streams its messages. */
+  live?: LiveHub;
 }
 
 export interface HttpApp {
@@ -106,7 +109,7 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
     routes.router,
   );
 
-  addCoreRoutes(routes, { log: options.log, core: options.core });
+  addCoreRoutes(routes, { log: options.log, core: options.core, live: options.live });
 
   return {
     app,

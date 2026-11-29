@@ -16,6 +16,11 @@ export class CapabilityStore {
     this.registering = moduleId;
   }
 
+  /** Offers a capability of the core itself (for example `live@1`), before any module registers. */
+  provideCore(name: string, implementation: unknown): void {
+    this.provided.set(name, [{ moduleId: '_core', implementation }]);
+  }
+
   /** The capabilities a module has provided so far. */
   providedBy(moduleId: string): string[] {
     return [...this.provided]

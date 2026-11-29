@@ -115,10 +115,10 @@ describe('EventBus outbox', () => {
   it('announces nothing until it is flushed', async () => {
     const { bus } = setup();
     const received: unknown[] = [];
-    bus.on('orders.order.sent', (payload) => void received.push(payload));
+    bus.on('orders.order.done', (payload) => void received.push(payload));
     const outbox = bus.outbox();
 
-    outbox.emit('orders.order.sent', { orderId: '1' });
+    outbox.emit('orders.order.done', { orderId: '1' });
     await tick();
     expect(received).toEqual([]);
 
@@ -130,10 +130,10 @@ describe('EventBus outbox', () => {
   it('drops everything when discarded', async () => {
     const { bus } = setup();
     const received: unknown[] = [];
-    bus.on('orders.order.sent', (payload) => void received.push(payload));
+    bus.on('orders.order.done', (payload) => void received.push(payload));
     const outbox = bus.outbox();
 
-    outbox.emit('orders.order.sent', 1);
+    outbox.emit('orders.order.done', 1);
     outbox.discard();
     outbox.flush();
     await bus.idle();
@@ -146,22 +146,22 @@ describe('EventBus outbox', () => {
     const outbox = bus.outbox();
     outbox.flush();
 
-    expect(() => outbox.emit('orders.order.sent', 1)).toThrow('already flushed or discarded');
+    expect(() => outbox.emit('orders.order.done', 1)).toThrow('already flushed or discarded');
   });
 });
 
 describe('EventBus scoped to a module', () => {
   it('lets a module listen to any event and names it in the log when its listener fails', async () => {
     const { bus, errors } = setup();
-    bus.scoped('stock').on('orders.order.sent', () => {
+    bus.scoped('stock').on('orders.order.done', () => {
       throw new Error('boom');
     });
 
-    bus.emit('orders.order.sent');
+    bus.emit('orders.order.done');
     await bus.idle();
 
     expect(errors).toEqual([
-      'listener of module "stock" for event "orders.order.sent" failed: boom',
+      'listener of module "stock" for event "orders.order.done" failed: boom',
     ]);
   });
 
@@ -170,10 +170,10 @@ describe('EventBus scoped to a module', () => {
     const stock = bus.scoped('stock');
 
     expect(() => stock.emit('stock.changed', { itemId: 'a', quantity: 1 })).not.toThrow();
-    expect(() => stock.emit('orders.order.sent')).toThrow(
-      'module "stock" cannot emit event "orders.order.sent"',
+    expect(() => stock.emit('orders.order.done')).toThrow(
+      'module "stock" cannot emit event "orders.order.done"',
     );
-    expect(() => stock.outbox().emit('orders.order.sent')).toThrow('cannot emit event');
+    expect(() => stock.outbox().emit('orders.order.done')).toThrow('cannot emit event');
   });
 
   it('knows the payload types of declared events at compile time', () => {

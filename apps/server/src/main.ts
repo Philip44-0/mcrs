@@ -5,6 +5,7 @@ import {
   createLogger,
   formatProblem,
   handleShutdownSignals,
+  LiveHub,
   loadBlueprint,
   ModuleHost,
   ModuleRegistry,
@@ -53,12 +54,16 @@ log.info(
   `fingerprint ${shortFingerprint(registry.fingerprint)}, client ${shortFingerprint(registry.clientFingerprint)}`,
 );
 
+// The push channel of the core (live@1): Server-Sent Events at /api/_core/events.
+const live = new LiveHub({ log: createLogger('live') });
+
 // The HTTP side. Routes that are not public ask the auth module (capability auth@1) who is calling;
 // until there is one, only public routes can be reached.
 const http = createHttpApp({
   log: createLogger('http'),
   auth: () => host.findCapability<AuthProvider>('auth@1'),
   core: { registry, mismatchPolicy: blueprint.config.mismatchPolicy },
+  live,
 });
 
 // Load, register and start the modules. The storage migrations will run between register and start.
@@ -70,6 +75,7 @@ const host = new ModuleHost(registry, {
   migrate: async () => {
     await host.findCapability<StorageProvider>('storage@1')?.migrate();
   },
+  core: { 'live@1': live },
 });
 try {
   await host.start();
@@ -99,7 +105,9 @@ const server = http.app.listen(port, (error?: Error) => {
 });
 
 // Ctrl+C or a stop signal: stop accepting requests, then stop the modules in reverse order.
+// The open event streams are ended first: server.close() waits for every open connection.
 handleShutdownSignals(async () => {
+  live.close();
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await host.stop();
 });

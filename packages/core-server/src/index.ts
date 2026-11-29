@@ -5,6 +5,7 @@ export * from './hooks';
 export * from './handshake';
 export * from './host';
 export * from './http';
+export * from './live';
 export * from './plan';
 export * from './registry';
 export * from './shutdown';
