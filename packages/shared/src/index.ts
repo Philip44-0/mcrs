@@ -6,6 +6,7 @@ export type * from './handshake';
 export type * from './manifest';
 export type * from './orders';
 export type * from './settings';
+export * from './stock';
 export type * from './tables';
 export * from './api-error';
 export * from './fingerprint';

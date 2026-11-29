@@ -1,0 +1,113 @@
+import type { ApiRequest, ServerModule } from '@mcrs/core-server';
+import {
+  ApiError,
+  MAX_STOCK,
+  type BaseRecord,
+  type CatalogProvider,
+  type CollectionDef,
+  type StockLevel,
+  type StockProvider,
+  type StorageProvider,
+  type Tx,
+} from '@mcrs/shared';
+
+/**
+ * The remaining quantities (spec 13.4). One record per item; its id is the item's id, so the guard of
+ * the next issue can count it down with `adjust(itemId, 'quantity', -qty, { min: 0 })`. `quantity`
+ * null means unlimited, and so does an item without a record.
+ */
+export const LEVELS: CollectionDef = {
+  name: 'stock_levels',
+  schemaVersion: 1,
+  fields: { itemId: 'string', quantity: 'number' },
+  unique: [['itemId']],
+};
+
+export interface LevelRecord extends BaseRecord {
+  itemId: string;
+  quantity: number | null;
+}
+
+const admin = { roles: ['admin'] };
+
+const view = (record: LevelRecord): StockLevel => ({
+  itemId: record.itemId,
+  quantity: record.quantity ?? null,
+});
+
+/** `quantity` of a request: a whole number from 0 to MAX_STOCK, or null (or "") for unlimited. */
+export function parseQuantity(value: unknown): number | null {
+  if (value === null || value === '') return null;
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_STOCK)
+    return value;
+  throw new ApiError(
+    400,
+    'stock.invalidQuantity',
+    `"quantity" has to be a whole number from 0 to ${MAX_STOCK}, or null for unlimited.`,
+  );
+}
+
+function body(request: ApiRequest): Record<string, unknown> {
+  const value = request.body as unknown;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw new ApiError(400, 'request.invalid', 'The body has to be a JSON object.');
+  return value as Record<string, unknown>;
+}
+
+/**
+ * The stock module: remaining quantities per item at /api/stock/levels and the capability `stock@1`.
+ * Logged-in users read; admins set. Every change is announced with `stock.changed`.
+ */
+const stock: ServerModule = {
+  async register(context) {
+    const storage = context.capabilities.get<StorageProvider>('storage@1');
+    const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
+    await storage.defineCollection(LEVELS);
+    const levels = () => storage.collection<LevelRecord>(LEVELS.name);
+
+    const getLevel = async (itemId: string, tx?: Tx): Promise<StockLevel> => {
+      const record = await levels().get(itemId, { tx });
+      return record === null ? { itemId, quantity: null } : view(record);
+    };
+    /** The items with a limited quantity, in the order they were first given one. */
+    const limited = async (): Promise<StockLevel[]> =>
+      (await levels().list({})).filter((record) => record.quantity !== null).map(view);
+
+    context.routes.add({
+      method: 'GET',
+      path: '/levels',
+      access: 'authenticated',
+      handler: async (_request, response) => void response.json({ levels: await limited() }),
+    });
+    context.routes.add({
+      method: 'GET',
+      path: '/levels/:itemId',
+      access: 'authenticated',
+      handler: async (request, response) =>
+        void response.json({ level: await getLevel(String(request.params.itemId)) }),
+    });
+    context.routes.add({
+      method: 'PUT',
+      path: '/levels/:itemId',
+      access: admin,
+      handler: async (request, response) => {
+        const itemId = String(request.params.itemId);
+        const quantity = parseQuantity(body(request).quantity);
+        const level = await storage.transaction(async (tx) => {
+          if ((await catalog.getOrderable(itemId, tx)) === null)
+            throw new ApiError(404, 'stock.itemNotFound', 'There is no such item.', { itemId });
+          const existing = await levels().get(itemId, { tx });
+          if (existing === null) await levels().insert({ id: itemId, itemId, quantity }, { tx });
+          else await levels().update(itemId, { quantity }, { tx });
+          return { itemId, quantity };
+        });
+        context.events.emit('stock.changed', level);
+        response.json({ level });
+      },
+    });
+
+    context.capabilities.provide<StockProvider>('stock@1', { getLevel, listLevels: limited });
+  },
+};
+
+export default stock;

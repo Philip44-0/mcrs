@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.44 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.45 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -1045,6 +1045,9 @@ Flow:
 ### 13.4 `stock`
 
 - Collection `stock_levels`: `itemId`, `quantity` (`null` = unlimited, which is also the default when the field is left blank).
+  - One record per item, whose **id is the item's id** (`itemId` is stored too, unique), so the guard can count it down with `adjust(itemId, 'quantity', …)`. An item without a record is unlimited as well.
+  - API under `/api/stock` (reading: logged in; writing: role `admin`): `GET /levels` (`{ levels }`: the items with a limited quantity), `GET /levels/:itemId` (`{ level }`, `quantity: null` when unlimited), `PUT /levels/:itemId` with `{ quantity }`: a whole number from 0 to 1,000,000, or `null` or `""` for unlimited (a blank form field). Errors: 400 `stock.invalidQuantity`, 404 `stock.itemNotFound` (checked through `catalog@1`). Every change emits `stock.changed` (`{ itemId, quantity }`).
+  - `stock@1` (types in `@mcrs/shared`, `stock.ts`): `getLevel(itemId, tx?)` → `{ itemId, quantity }` and `listLevels()` (the limited ones).
 - Guard on `orders.order.sending`: for every limited line `adjust(itemId, 'quantity', -qty, { min: 0 })` inside the transaction. Any failure rejects the whole order.
 - Filter on `catalog.items.list`: `quantity === 0` becomes `available: false, unavailableReason: 'sold-out'`.
 - Listens to `orders.order.cancelled` and restocks (config `restockOnCancel`, default `true`).
@@ -1187,6 +1190,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.45    | Stock levels (13.4): record per item with the item id, API under `/api/stock`, `stock@1` with `getLevel` and `listLevels`.                                                                                                                 |
 | 0.44    | Testing (17): load tests for orders (parallel sends, rollbacks, same table, last piece, paying while sending).                                                                                                                             |
 | 0.43    | Paying (11.2, 13.3, step 6): pay endpoint, guard and event payloads, `orders_bills` v2, `BILL_CONTEXT` for `bill.footer.actions`, Pay with confirmation.                                                                                   |
 | 0.42    | Idempotent sending (13.3, step 5): 200 for an identical repeat, 409 `orders.orderConflict`, pending order on the client with "Send again".                                                                                                 |
