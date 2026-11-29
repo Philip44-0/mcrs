@@ -15,6 +15,10 @@
     {
       "id": "settings",
       "path": "modules/settings"
+    },
+    {
+      "id": "dialogs",
+      "path": "modules/dialogs"
     }
   ]
 }

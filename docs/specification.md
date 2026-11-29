@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.26 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.27 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -838,6 +838,19 @@ The core exposes `TranslateService.t(key, params?)` and the template pipe `t` (`
 
 Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService`. The core contains no dialog implementation. The `dialogs` module provides one; someone else may provide their own.
 
+- The contract (types) is in `@mcrs/shared` (`dialog.ts`):
+  - `open(component, { data?, title?, size?: 'small' | 'medium' | 'large', dismissible? })` returns a `DialogRef` with `closed` (a promise of the result, `undefined` when dismissed) and `close(result?)`.
+  - `confirm({ title, message?, confirmLabel?, cancelLabel?, danger? })` resolves `true` or `false`.
+  - `close(result?)` closes the dialog on top.
+  - Texts are passed already translated.
+- The Angular tokens are in `@mcrs/core-client`: modules inject `DIALOG_SERVICE`; a component shown in a dialog injects `DIALOG_DATA` and `DIALOG_REF`. Nobody imports the `dialogs` module itself.
+- The `dialogs` module (client only, `provides: ["dialog@1"]`) is built on the Angular CDK Dialog (`@angular/cdk`):
+  - a modal with a focus trap; the focus moves into the dialog and returns to where it was;
+  - Escape and a click on the backdrop close it, unless `dismissible: false`;
+  - a header with the title (the dialog's accessible name) and a close button.
+- Sizes on larger screens: `small` 24 rem, `medium` 36 rem, `large` 56 rem. Below 40 rem every dialog is a full-width sheet at the bottom with the phone's safe area respected, and the buttons of `confirm` are stacked and full width.
+- The module brings the CDK's overlay styles with its own styles, so removing it removes them too.
+
 ---
 
 ## 12. Required modules
@@ -1113,6 +1126,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.27    | Dialogs (11.6): `dialog@1` contract in shared, tokens in core-client, `dialogs` module on the Angular CDK, sizes and the sheet on small screens.                                                                                           |
 | 0.26    | Module overview (12.2): `GET /api/settings/_modules`, no config blocks, section order, copy on plain HTTP, phone layout.                                                                                                                   |
 | 0.25    | Device and global settings (12.2): storage key, `GET`/`PUT /api/settings/:moduleId`, validation and errors, `settings@1`; `ctx.modules` in the module context (6.2).                                                                       |
 | 0.24    | Settings module (12.2): `/settings`, section contract in core-client, visibility rules, lazy accordions, `CURRENT_USER`; first `TranslateService` with `provideTranslations` and the `t` pipe (11.5); `settings@1` is the server side (7). |
