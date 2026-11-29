@@ -83,7 +83,8 @@ class TxHandle {
 /**
  * The storage contract (`storage@1`) on top of SQLite (`node:sqlite`). One table per collection; the
  * unique groups are also partial unique indexes (`WHERE deletedAt IS NULL`), as a second line of
- * defence next to the checks in this code. The database is only used by this process.
+ * defence next to the checks in this code. Several processes may share the file: every change takes
+ * the write lock of the database before it reads what it changes.
  */
 export class SqliteStorage implements StorageProvider {
   private readonly db: DatabaseSync;
@@ -177,8 +178,17 @@ export class SqliteStorage implements StorageProvider {
 
   // ---------------------------------------------------------------- used by the collections
 
-  /** Runs one operation: at once inside its transaction, otherwise after the running transaction. */
-  async run<R>(options: Options | undefined, operation: () => R): Promise<R> {
+  /**
+   * Runs one operation: at once inside its transaction, otherwise after the running transaction. An
+   * operation that writes and has no transaction gets one of its own (`BEGIN IMMEDIATE`), so that what it
+   * reads and what it writes are one step, also when another process uses the same file: without it,
+   * two processes could both read the last portion of a stock and both sell it.
+   */
+  async run<R>(
+    options: Options | undefined,
+    operation: () => R,
+    access: 'read' | 'write' = 'write',
+  ): Promise<R> {
     if (!this.migrated) {
       throw new StorageError(
         'invalid-collection',
@@ -192,7 +202,26 @@ export class SqliteStorage implements StorageProvider {
       return operation();
     }
     while (this.current !== null) await this.current;
-    return operation();
+    return access === 'read' ? operation() : this.atomically(operation);
+  }
+
+  /** Runs a synchronous operation in a transaction of its own: all of it is kept, or none of it. */
+  private atomically<R>(operation: () => R): R {
+    this.db.exec('BEGIN IMMEDIATE'); // takes the write lock first, so nobody writes between read and write
+    let result: R;
+    try {
+      result = operation();
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    try {
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    return result;
   }
 
   all(sql: string, params: SqlValue[] = []): Row[] {
@@ -311,52 +340,60 @@ class SqliteCollection<T extends BaseRecord> {
   }
 
   get(id: string, options?: Options & { includeDeleted?: boolean }): Promise<T | null> {
-    return this.storage.run(options, () => {
-      const record = this.select(id);
-      if (record === undefined || (record.deletedAt !== null && options?.includeDeleted !== true))
-        return null;
-      return record as unknown as T;
-    });
+    return this.storage.run(
+      options,
+      () => {
+        const record = this.select(id);
+        if (record === undefined || (record.deletedAt !== null && options?.includeDeleted !== true))
+          return null;
+        return record as unknown as T;
+      },
+      'read',
+    );
   }
 
   list(query?: Query, options?: Options): Promise<T[]> {
-    return this.storage.run(options, () => {
-      const checked = checkQuery(this.definition, query ?? {});
-      const params: SqlValue[] = [];
-      const conditions: string[] = [];
-      if (!checked.includeDeleted) conditions.push('"deletedAt" IS NULL');
+    return this.storage.run(
+      options,
+      () => {
+        const checked = checkQuery(this.definition, query ?? {});
+        const params: SqlValue[] = [];
+        const conditions: string[] = [];
+        if (!checked.includeDeleted) conditions.push('"deletedAt" IS NULL');
 
-      for (const condition of checked.where) {
-        const column = quote(condition.field);
-        const present = condition.values.filter((value) => value !== null);
-        const hasNull = present.length !== condition.values.length;
-        const parts: string[] = [];
-        if (present.length > 0) {
-          parts.push(
-            condition.many
-              ? `${column} IN (${present.map(() => '?').join(', ')})`
-              : `${column} = ?`,
-          );
-          params.push(...present.map((value) => toSql(condition.type, value)));
+        for (const condition of checked.where) {
+          const column = quote(condition.field);
+          const present = condition.values.filter((value) => value !== null);
+          const hasNull = present.length !== condition.values.length;
+          const parts: string[] = [];
+          if (present.length > 0) {
+            parts.push(
+              condition.many
+                ? `${column} IN (${present.map(() => '?').join(', ')})`
+                : `${column} = ?`,
+            );
+            params.push(...present.map((value) => toSql(condition.type, value)));
+          }
+          if (hasNull) parts.push(`${column} IS NULL`);
+          conditions.push(parts.length === 0 ? '0' : `(${parts.join(' OR ')})`);
         }
-        if (hasNull) parts.push(`${column} IS NULL`);
-        conditions.push(parts.length === 0 ? '0' : `(${parts.join(' OR ')})`);
-      }
 
-      const order = [
-        ...checked.orderBy.map(
-          ({ field, descending }) => `${quote(field)} ${descending ? 'DESC' : 'ASC'}`,
-        ),
-        '"createdAt" ASC',
-        '"id" ASC',
-      ];
-      let sql = `SELECT * FROM ${this.table}${conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''} ORDER BY ${order.join(', ')}`;
-      if (checked.limit !== undefined || checked.offset !== undefined) {
-        sql += ' LIMIT ? OFFSET ?';
-        params.push(checked.limit ?? -1, checked.offset ?? 0);
-      }
-      return this.storage.all(sql, params).map((row) => this.record(row)) as unknown as T[];
-    });
+        const order = [
+          ...checked.orderBy.map(
+            ({ field, descending }) => `${quote(field)} ${descending ? 'DESC' : 'ASC'}`,
+          ),
+          '"createdAt" ASC',
+          '"id" ASC',
+        ];
+        let sql = `SELECT * FROM ${this.table}${conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''} ORDER BY ${order.join(', ')}`;
+        if (checked.limit !== undefined || checked.offset !== undefined) {
+          sql += ' LIMIT ? OFFSET ?';
+          params.push(checked.limit ?? -1, checked.offset ?? 0);
+        }
+        return this.storage.all(sql, params).map((row) => this.record(row)) as unknown as T[];
+      },
+      'read',
+    );
   }
 
   insert(record: NewRecord<T>, options?: Options): Promise<T> {

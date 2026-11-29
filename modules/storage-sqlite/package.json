@@ -11,5 +11,8 @@
   "dependencies": {
     "@mcrs/core-server": "*",
     "@mcrs/shared": "*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
   }
 }
