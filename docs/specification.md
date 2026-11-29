@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.34 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.35 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -163,9 +163,10 @@ both.
 
 ### 4.2 Environment variables
 
-| Variable | Meaning                                                                        |
-| -------- | ------------------------------------------------------------------------------ |
-| `PORT`   | Overrides `port` from `mcrs.config.json`. Default when neither is set: `3000`. |
+| Variable      | Meaning                                                                                                                                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`        | Overrides `port` from `mcrs.config.json`. Default when neither is set: `3000`.                                                                                               |
+| `MCRS_CONFIG` | Path of the config file. Default: the first `mcrs.config.json` in the working folder or a parent folder (server), the one in the repository root (client module list, 11.1). |
 
 During development, variables can be put into `apps/server/.env`, which is not committed (it is
 listed in `.gitignore`).
@@ -1157,6 +1158,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.35    | Environment variables (4.2): `MCRS_CONFIG`.                                                                                                                                                                                                |
 | 0.34    | Order (11.2, 13.1, 13.2): `list.row.controls` gets `LIST_ROW` with `move()`, on every admin row; stable order by `sortOrder`, then creation time.                                                                                          |
 | 0.33    | Tables module (13.2): label rules, API under `/api/tables`, event, `tables@1`, admin list; the waiter's table page comes with orders.                                                                                                      |
 | 0.32    | Edit and delete (13.1): row actions, confirmation, deleting a category with its contents, `rev`/`ifRev` and `catalog.conflict`.                                                                                                            |

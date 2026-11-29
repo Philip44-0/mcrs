@@ -7,8 +7,17 @@ A modular cash register and order system for clubs, voluntary fire brigades and 
 Waiters take orders on their phones, administrators manage the menu, the tables and the stock, and
 everything beyond a small skeleton is a replaceable module.
 
-> **Status:** early development (milestone M0, foundation). The architecture is specified; the
-> implementation has just begun.
+> **Status:** in development. Milestones M00 to M05 are done: the core, storage, login, settings,
+> dialogs, the menu and the tables work. Ordering (M06) is next. Not ready for a real event yet.
+
+## What works today
+
+- First-run setup: the first visitor creates the first administrator; after that everybody logs in.
+- Administrators manage users (through the API for now), build the menu (categories,
+  sub-categories and items with prices), define tables, switch entries off and on, and edit or
+  delete them.
+- A settings page behind the cog, with per-device and global settings.
+- The client refuses to run against a server with different modules and says why.
 
 ## What it will do
 
@@ -35,9 +44,10 @@ The full design is in the [specification](docs/specification.md).
 mcrs/
   apps/
     client/      Angular app (the user interface)
-    server/      Express server (API, later the module loader)
+    server/      Express server: reads mcrs.config.json and starts the modules
   packages/
     shared/      Contracts and types shared by client and server
+    core-server/ Module loader, capabilities, events and hooks, HTTP layer (CSRF), storage contract
     core-client/ Angular shell, slot system, client module registration and design tokens
   modules/       Modules: storage-sqlite (database), auth (users, sessions, login screen),
                  settings (cog and settings page), dialogs (popups), catalog (what is for sale), tables
@@ -72,6 +82,17 @@ npm run dev:client    # Angular on http://localhost:4200, /api is proxied to Exp
 
 Open <http://localhost:4200>. The request <http://localhost:4200/api/_core/health> returns the
 server status through the proxy.
+
+On the first start, `/login` shows the **setup**: the first account becomes an administrator. Do it
+right away, before the server can be reached by others, because whoever comes first becomes the
+admin. The database and the secrets (such as the session signing key) are kept in `data/` (the
+`dataDir` in `mcrs.config.json`, not committed). Deleting `data/` starts over.
+
+### Configuration
+
+`mcrs.config.json` in the repository root says which modules are installed, the port and the data
+folder (see section 4 of the [specification](docs/specification.md)). Remove a module from the list
+and both the server and the client run without it. `MCRS_CONFIG=<file>` selects another config file.
 
 The client only contains the modules listed in `mcrs.config.json`. Before the client starts, builds,
 tests or lints, `tools/gen-client-modules.mjs` writes that list to
@@ -111,7 +132,7 @@ The work is organised in eleven milestones (M0 to M10), each with its own issues
 
 ## Contributing
 
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. It explains branches, commit messages,
+Please read [CONTRIBUTING.md](docs/CONTRIBUTING.md) first. It explains branches, commit messages,
 labels and the checks that have to pass.
 
 ## License
