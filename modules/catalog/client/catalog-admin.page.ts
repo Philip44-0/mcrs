@@ -11,10 +11,15 @@ import { formatPrice } from './price';
 /** One tile: a category or sub-category (leads one level down) or an item. */
 interface Tile {
   id: string;
+  kind: 'category' | 'item';
   name: string;
   /** Where tapping leads; null for items. */
   link: string | null;
   price: string | null;
+  /** The entry's own switch. */
+  active: boolean;
+  /** Can be ordered: it and every category above it are switched on. */
+  available: boolean;
 }
 
 /**
@@ -39,22 +44,46 @@ interface Tile {
         </nav>
       }
       <h1>{{ title() }}</h1>
+      @if (inheritedOff(); as name) {
+        <p class="mcrs-catalog-inherited">{{ 'catalog.inheritedOff' | t: { name } }}</p>
+      }
 
       @if (failed()) {
         <p class="mcrs-catalog-error" role="alert">{{ 'catalog.loadFailed' | t }}</p>
       } @else if (tiles(); as tiles) {
         <div class="mcrs-catalog-tiles">
           @for (tile of tiles; track tile.id) {
-            @if (tile.link !== null) {
-              <a class="mcrs-catalog-tile" [routerLink]="tile.link">
-                <span class="mcrs-catalog-name">{{ tile.name }}</span>
-              </a>
-            } @else {
-              <button type="button" class="mcrs-catalog-tile" (click)="edit(tile.id)">
-                <span class="mcrs-catalog-name">{{ tile.name }}</span>
-                <span class="mcrs-catalog-price">{{ tile.price }}</span>
-              </button>
-            }
+            <div class="mcrs-catalog-entry" [class.mcrs-catalog-unavailable]="!tile.available">
+              @if (tile.link !== null) {
+                <a class="mcrs-catalog-tile" [routerLink]="tile.link">
+                  <span class="mcrs-catalog-name">{{ tile.name }}</span>
+                  @if (!tile.available) {
+                    <span class="mcrs-catalog-note">{{ 'catalog.item.unavailable' | t }}</span>
+                  }
+                </a>
+              } @else {
+                <button type="button" class="mcrs-catalog-tile" (click)="edit(tile.id)">
+                  <span class="mcrs-catalog-name">{{ tile.name }}</span>
+                  <span class="mcrs-catalog-price">{{ tile.price }}</span>
+                  @if (!tile.available) {
+                    <span class="mcrs-catalog-note">{{ 'catalog.item.unavailable' | t }}</span>
+                  }
+                </button>
+              }
+              <div class="mcrs-catalog-actions">
+                <button
+                  type="button"
+                  role="switch"
+                  class="mcrs-catalog-switch"
+                  [attr.aria-checked]="tile.active"
+                  [attr.aria-label]="('catalog.available' | t) + ': ' + tile.name"
+                  (click)="toggle(tile)"
+                >
+                  <span class="mcrs-catalog-switch-track" aria-hidden="true"></span>
+                  {{ 'catalog.available' | t }}
+                </button>
+              </div>
+            </div>
           }
           <button type="button" class="mcrs-catalog-tile mcrs-catalog-add" (click)="add()">
             <span aria-hidden="true">+</span> {{ addKey() | t }}
@@ -91,6 +120,74 @@ interface Tile {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(10rem, 45%), 1fr));
       gap: var(--mcrs-space-2);
+    }
+    .mcrs-catalog-entry {
+      display: grid;
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+      overflow: hidden;
+    }
+    .mcrs-catalog-entry > .mcrs-catalog-tile {
+      border: 0;
+      border-radius: 0;
+    }
+    .mcrs-catalog-unavailable .mcrs-catalog-tile {
+      color: var(--mcrs-color-muted);
+      background: var(--mcrs-color-bg);
+    }
+    .mcrs-catalog-unavailable .mcrs-catalog-name {
+      text-decoration: line-through;
+    }
+    .mcrs-catalog-note {
+      font-size: 0.875rem;
+      font-weight: 400;
+    }
+    .mcrs-catalog-inherited {
+      margin: 0;
+      color: var(--mcrs-color-muted);
+    }
+    .mcrs-catalog-actions {
+      display: flex;
+      border-top: 1px solid var(--mcrs-color-border);
+    }
+    .mcrs-catalog-switch {
+      display: flex;
+      align-items: center;
+      gap: var(--mcrs-space-2);
+      flex: 1;
+      min-height: var(--mcrs-tap-target);
+      padding: 0 var(--mcrs-space-3);
+      border: 0;
+      background: transparent;
+      color: var(--mcrs-color-text);
+      font: inherit;
+      font-size: 0.875rem;
+    }
+    .mcrs-catalog-switch-track {
+      position: relative;
+      width: 2.25rem;
+      height: 1.25rem;
+      border-radius: 999px;
+      background: var(--mcrs-color-border);
+      transition: background 0.15s;
+    }
+    .mcrs-catalog-switch-track::after {
+      content: '';
+      position: absolute;
+      top: 0.125rem;
+      left: 0.125rem;
+      width: 1rem;
+      height: 1rem;
+      border-radius: 50%;
+      background: var(--mcrs-color-surface);
+      transition: transform 0.15s;
+    }
+    .mcrs-catalog-switch[aria-checked='true'] .mcrs-catalog-switch-track {
+      background: var(--mcrs-color-accent);
+    }
+    .mcrs-catalog-switch[aria-checked='true'] .mcrs-catalog-switch-track::after {
+      transform: translateX(1rem);
     }
     .mcrs-catalog-tile {
       display: flex;
@@ -148,6 +245,10 @@ export class CatalogAdminPage {
   protected readonly tiles = signal<Tile[] | null>(null);
   protected readonly failed = signal(false);
   protected readonly addKey = signal('catalog.newCategory');
+  /** The name of a switched-off category above this list, if any. */
+  protected readonly inheritedOff = signal<string | null>(null);
+  /** Whether the categories above this list are all switched on. */
+  private parentsOn = true;
 
   constructor() {
     inject(ActivatedRoute)
@@ -167,6 +268,7 @@ export class CatalogAdminPage {
       if (this.categoryId === null) {
         this.title.set(catalog);
         this.path.set([]);
+        this.setParents([]);
         this.addKey.set('catalog.newCategory');
         this.tiles.set((await this.api.categories(null)).map((c) => this.categoryTile(c)));
       } else if (this.subCategoryId === null) {
@@ -176,6 +278,7 @@ export class CatalogAdminPage {
         ]);
         this.title.set(category.name);
         this.path.set([{ name: catalog, link: '/admin/catalog' }]);
+        this.setParents([category]);
         this.addKey.set('catalog.newSubCategory');
         this.tiles.set(children.map((c) => this.categoryTile(c)));
       } else {
@@ -185,6 +288,7 @@ export class CatalogAdminPage {
           this.api.items(this.subCategoryId),
         ]);
         this.title.set(sub.name);
+        this.setParents([category, sub]);
         this.path.set([
           { name: catalog, link: '/admin/catalog' },
           { name: category.name, link: `/admin/catalog/${category.id}` },
@@ -233,12 +337,36 @@ export class CatalogAdminPage {
     );
   }
 
+  /** Switches an entry on or off (PATCH active) and shows the answer. */
+  async toggle(tile: Tile): Promise<void> {
+    const active = !tile.active;
+    const next =
+      tile.kind === 'item'
+        ? this.itemTile(await this.api.updateItem(tile.id, { active }))
+        : this.categoryTile(await this.api.updateCategory(tile.id, { active }));
+    this.tiles.update((tiles) => (tiles ?? []).map((t) => (t.id === next.id ? next : t)));
+  }
+
+  private setParents(parents: CatalogCategory[]): void {
+    const off = parents.find((parent) => !parent.active);
+    this.parentsOn = off === undefined;
+    this.inheritedOff.set(off?.name ?? null);
+  }
+
   private categoryTile(category: CatalogCategory): Tile {
     const link =
       category.parentId === null
         ? `/admin/catalog/${category.id}`
         : `/admin/catalog/${category.parentId}/${category.id}`;
-    return { id: category.id, name: category.name, link, price: null };
+    return {
+      id: category.id,
+      kind: 'category',
+      name: category.name,
+      link,
+      price: null,
+      active: category.active,
+      available: category.active && this.parentsOn,
+    };
   }
 
   /** The items of the shown sub-category, for editing. */
@@ -246,6 +374,14 @@ export class CatalogAdminPage {
 
   private itemTile(item: CatalogItem): Tile {
     this.items.set(item.id, item);
-    return { id: item.id, name: item.name, link: null, price: formatPrice(item.priceCents) };
+    return {
+      id: item.id,
+      kind: 'item',
+      name: item.name,
+      link: null,
+      price: formatPrice(item.priceCents),
+      active: item.active,
+      available: item.active && this.parentsOn,
+    };
   }
 }

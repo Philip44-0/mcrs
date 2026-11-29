@@ -17,8 +17,11 @@ dialogs module) for its "+" dialogs.
   price. Links above the title lead back up.
 - The last tile is always "+": it opens a dialog (a sheet on a phone) for a new entry, which is added at
   the end of the list.
-- Tapping an item opens the item form to edit it. Deleting, deactivating and reordering come with the
-  next issues of M05.
+- Tapping an item opens the item form to edit it.
+- Every entry has an **Available** switch. An entry that is switched off, or that lies in a
+  switched-off category, is greyed out and marked `(No longer available)`; waiters cannot order it
+  (`Orderable.available` is false).
+- Deleting and reordering come with the next issues of M05.
 
 ## The item form
 

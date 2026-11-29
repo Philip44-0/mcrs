@@ -54,4 +54,14 @@ export class CatalogApi {
     );
     return answer.item;
   }
+
+  async updateCategory(
+    id: string,
+    changes: Partial<Pick<CatalogCategory, 'name' | 'active'>>,
+  ): Promise<CatalogCategory> {
+    const answer = await firstValueFrom(
+      this.http.patch<{ category: CatalogCategory }>(`/api/catalog/categories/${id}`, changes),
+    );
+    return answer.category;
+  }
 }
