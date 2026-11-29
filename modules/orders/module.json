@@ -1,0 +1,8 @@
+{
+  "id": "orders",
+  "name": "Orders",
+  "version": "1.0.0",
+  "mcrs": "^1.0.0",
+  "parts": ["server", "client"],
+  "requires": ["storage@1", "auth@1", "tables@1"]
+}

@@ -16,6 +16,7 @@ everything beyond a small skeleton is a replaceable module.
 - Administrators manage users (through the API for now), build the menu (categories,
   sub-categories and items with prices), define tables, switch entries off and on, and edit or
   delete them.
+- Waiters pick their table; tables with an open bill stand out.
 - A settings page behind the cog, with per-device and global settings.
 - The client refuses to run against a server with different modules and says why.
 
@@ -50,7 +51,8 @@ mcrs/
     core-server/ Module loader, capabilities, events and hooks, HTTP layer (CSRF), storage contract
     core-client/ Angular shell, slot system, client module registration and design tokens
   modules/       Modules: storage-sqlite (database), auth (users, sessions, login screen),
-                 settings (cog and settings page), dialogs (popups), catalog (what is for sale), tables
+                 settings (cog and settings page), dialogs (popups), catalog (what is for sale), tables,
+                 orders (bills, the waiter's table selection)
   tools/         gen-client-modules.mjs: the client's module list from mcrs.config.json
   docs/          Specification and guides
 ```

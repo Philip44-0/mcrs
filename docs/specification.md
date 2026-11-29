@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.35 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.36 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -992,7 +992,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 - `tables@1` (types in `@mcrs/shared`, `tables.ts`): `listTables()` (all tables in their order, with `active`) and `getTable(id, tx?)`.
 - Tables are listed in `sortOrder`, then creation time, then id, in the admin list and in `listTables()`; each admin row has the `list.row.controls` slot (11.2).
 - Admin list with "+" tile at `/admin/tables` (entry on the admin home page): big labels as tiles, each with the Available switch, Rename and Delete (after a confirmation); a switched-off table is greyed out with `(No longer available)`.
-- The waiter picks a table at `/waiter/tables`. That page comes with the orders module (M06), which opens a table's bill; it lists the tables through `tables@1` and offers only active ones.
+- The waiter picks a table at `/waiter/tables`. That page belongs to the orders module (13.3); it lists the tables through `tables@1` and offers only active ones.
 
 ### 13.3 `orders`
 
@@ -1001,6 +1001,12 @@ Model:
 - **Bill** (`orders_bills`): one open bill per table. `status`: `open` or `paid`.
 - **Order** (`orders_orders`): one "round" sent to the kitchen/bar, belongs to a bill. Its `id` is created **by the client**.
 - **Line** (`orders_lines`): `itemId`, snapshot `name` and `priceCents`, `qty`, optional `note`.
+
+Table selection:
+
+- `GET /api/orders/tables` (roles `waiter` and `admin`) → `{ tables }`: the active tables from `tables@1`, in their order, each as `{ id, label, openBillId }` (`openBillId` null without an open bill; type `WaiterTable` in `@mcrs/shared`).
+- `/waiter/tables` shows them as big tiles (two columns on a phone). A table with an open bill is highlighted (accent border, "Open bill" badge). Tapping a table opens its category list at `/waiter/t/:tableId` (13.1). Without tables it says so; when loading fails it offers to try again.
+- The orders module adds the entry "Tables" to the waiter home page (`area.menu.waiter`).
 
 Flow:
 
@@ -1158,6 +1164,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.36    | Table selection (13.2, 13.3): `GET /api/orders/tables`, `/waiter/tables` with open bills highlighted.                                                                                                                                      |
 | 0.35    | Environment variables (4.2): `MCRS_CONFIG`.                                                                                                                                                                                                |
 | 0.34    | Order (11.2, 13.1, 13.2): `list.row.controls` gets `LIST_ROW` with `move()`, on every admin row; stable order by `sortOrder`, then creation time.                                                                                          |
 | 0.33    | Tables module (13.2): label rules, API under `/api/tables`, event, `tables@1`, admin list; the waiter's table page comes with orders.                                                                                                      |
