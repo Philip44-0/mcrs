@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.13 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.14 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -811,7 +811,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 - **Users** (collection `auth_users`): `username` (unique, case-insensitive), `displayName`, `passwordHash`, `roles[]`, `active`, `tokenVersion`, `mustChangePassword`.
   - Usernames are stored trimmed and in lowercase: 3 to 32 characters, `a`-`z`, digits, `.`, `_` and `-`, starting with a letter or digit. "Anna" and "anna" are the same user.
   - Display names have 1 to 100 characters. Roles are lowercase letters, digits and `-`; a user has at least one, each once.
-- **First run:** while no user exists, `POST /api/auth/setup` creates the first admin. It stops working as soon as one user exists.
+- **First run:** while no user exists, `POST /api/auth/setup` (`{ username, displayName, password }`, public) creates the first admin (role `admin`) and answers 201 `{ user }`. It stops working for good as soon as one user exists: then it answers 409 `auth.setupDone`. Counting and creating happen in one transaction, so of two setups at the same moment only one succeeds. `GET /api/auth/setup-status` (public) answers `{ needed }`, and the client shows the setup screen while `needed` is true. The setup does not log the admin in.
 - **Endpoints:** `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password`, admin-only user management under `/api/auth/users`.
 - **Passwords:** hashed with argon2id from `node:crypto` (Node.js 24.7 and later), so no native package has to be built (open decision 6). Cost: 19 MiB memory, 2 passes, 1 lane (the OWASP minimum, about 25 ms). Stored in the PHC string format (`$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`), and checked with the parameters stored in the hash, so the cost can be raised later. Length is counted in characters: at least `minPasswordLength` (config, default 8, at least 8), at most 1024.
 - **Session:** JWT (HS256) in the cookie `mcrs_session`.
@@ -1052,6 +1052,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.14    | First-run setup (12.1): `GET /api/auth/setup-status`, `POST /api/auth/setup` with 409 `auth.setupDone` once a user exists.                                                            |
 | 0.13    | `auth` users and passwords (12.1): argon2id from `node:crypto`, username and role rules, open decision 6 decided; `storage-sqlite` migrations and several processes (12.3).           |
 | 0.12    | `storage-sqlite` on `node:sqlite` (12.3); using collections before `migrate()` and shared storage checks (7.1).                                                                       |
 | 0.11    | Storage details every module has to get the same (7.1), the storage conformance suite and the in-memory reference storage (17).                                                       |

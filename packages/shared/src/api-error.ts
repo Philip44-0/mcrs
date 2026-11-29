@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 
   /** Works across copies of this package (see Reject): the check looks for a marker. */
-  static [Symbol.hasInstance](value: unknown): boolean {
+  static override [Symbol.hasInstance](value: unknown): boolean {
     return (
       typeof value === 'object' &&
       value !== null &&
