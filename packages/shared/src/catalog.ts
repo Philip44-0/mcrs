@@ -1,0 +1,50 @@
+import type { Tx } from './storage';
+
+/**
+ * The contract of the `catalog@1` capability (spec 7.3): what can be ordered. The orders module takes
+ * a snapshot of name and price from `getOrderable` for every order line, so replacing the catalog
+ * module never corrupts order history.
+ */
+export interface Orderable {
+  id: string;
+  name: string;
+  priceCents: number;
+  /** False when the item, its sub-category or its category is deactivated, or a filter says so. */
+  available: boolean;
+  unavailableReason?: 'inactive' | 'sold-out' | string;
+  /** Names of the category and the sub-category, for example ["Drinks", "Soft drinks"]. */
+  path: string[];
+}
+
+export interface CatalogProvider {
+  /** One item, or null when it does not exist (or was removed). */
+  getOrderable(itemId: string, tx?: Tx): Promise<Orderable | null>;
+  /** The items of a sub-category in their order, passed through the filter `catalog.items.list`. */
+  listOrderables(subCategoryId: string, request?: unknown): Promise<Orderable[]>;
+  /**
+   * Puts the children of `parentId` in this order (null: the top-level categories; a category: its
+   * sub-categories; a sub-category: its items). `orderedIds` has to list exactly those children.
+   */
+  reorder(parentId: string | null, orderedIds: string[]): Promise<void>;
+}
+
+/** A category or sub-category as the API shows it. */
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  /** Null for a top-level category. */
+  parentId: string | null;
+  active: boolean;
+  sortOrder: number;
+}
+
+/** An item as the API shows it. */
+export interface CatalogItem {
+  id: string;
+  /** The sub-category it belongs to. */
+  categoryId: string;
+  name: string;
+  priceCents: number;
+  active: boolean;
+  sortOrder: number;
+}

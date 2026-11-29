@@ -1,3 +1,5 @@
+import type { Orderable } from './catalog';
+
 /**
  * Typed payloads for events, guards and filters.
  *
@@ -9,6 +11,9 @@
 /** Event name -> payload. */
 export interface EventPayloads {
   'stock.changed': { itemId: string; quantity: number | null };
+  'catalog.item.created': { itemId: string };
+  'catalog.item.updated': { itemId: string };
+  'catalog.item.removed': { itemId: string };
 }
 
 /** Guard name -> payload that is passed to the guards. */
@@ -22,12 +27,8 @@ export interface GuardPayloads {
 
 /** Filter name -> the value that is passed through the filters. */
 export interface FilterValues {
-  'catalog.items.list': Array<{
-    id: string;
-    name: string;
-    available: boolean;
-    unavailableReason?: string;
-  }>;
+  /** The orderables of a sub-category; filters may mark items unavailable (stock: sold out). */
+  'catalog.items.list': Orderable[];
 }
 
 export type PayloadOf<N extends string> = N extends keyof EventPayloads

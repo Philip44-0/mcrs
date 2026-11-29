@@ -1,0 +1,330 @@
+import type { ModuleEvents, ModuleHooks } from '@mcrs/core-server';
+import {
+  ApiError,
+  type BaseRecord,
+  type CatalogCategory,
+  type CatalogItem,
+  type CollectionDef,
+  type Orderable,
+  type Options,
+  type StorageProvider,
+  type Tx,
+} from '@mcrs/shared';
+
+/**
+ * The catalog (spec 13.1): categories with sub-categories (two levels, through `parentId`) and items
+ * in the sub-categories. Every list has its own order (`sortOrder`), which is the order waiters see.
+ */
+export const CATEGORIES: CollectionDef = {
+  name: 'catalog_categories',
+  schemaVersion: 1,
+  fields: { name: 'string', parentId: 'string', active: 'boolean', sortOrder: 'number' },
+  indexes: [['parentId']],
+};
+
+export const ITEMS: CollectionDef = {
+  name: 'catalog_items',
+  schemaVersion: 1,
+  fields: {
+    categoryId: 'string',
+    name: 'string',
+    priceCents: 'number',
+    active: 'boolean',
+    sortOrder: 'number',
+  },
+  indexes: [['categoryId']],
+};
+
+interface CategoryRecord extends BaseRecord, Omit<CatalogCategory, 'id'> {}
+interface ItemRecord extends BaseRecord, Omit<CatalogItem, 'id'> {}
+
+const MAX_NAME = 100;
+/** 100,000.00 in the currency of the installation. */
+const MAX_PRICE_CENTS = 10_000_000;
+
+export class Catalog {
+  private readonly storage: StorageProvider;
+  private readonly events: ModuleEvents;
+  private readonly hooks: ModuleHooks;
+
+  constructor(storage: StorageProvider, events: ModuleEvents, hooks: ModuleHooks) {
+    this.storage = storage;
+    this.events = events;
+    this.hooks = hooks;
+  }
+
+  private get categories() {
+    return this.storage.collection<CategoryRecord>(CATEGORIES.name);
+  }
+
+  private get items() {
+    return this.storage.collection<ItemRecord>(ITEMS.name);
+  }
+
+  // ---------------------------------------------------------------- categories
+
+  /** The top-level categories (null) or the sub-categories of a category, in their order. */
+  async listCategories(parentId: string | null, options?: Options): Promise<CatalogCategory[]> {
+    const records = await this.categories.list(
+      { where: { parentId }, orderBy: [['sortOrder', 'asc']] },
+      options,
+    );
+    return records.map(category);
+  }
+
+  async getCategory(id: string, options?: Options): Promise<CatalogCategory> {
+    return category(await this.categoryRecord(id, options));
+  }
+
+  async createCategory(input: Record<string, unknown>): Promise<CatalogCategory> {
+    const name = checkName(input.name);
+    const parentId =
+      input.parentId === undefined || input.parentId === null ? null : String(input.parentId);
+    return this.storage.transaction(async (tx) => {
+      if (parentId !== null) {
+        const parent = await this.categoryRecord(parentId, { tx });
+        if (parent.parentId !== null)
+          throw new ApiError(
+            400,
+            'catalog.tooDeep',
+            'A sub-category cannot have sub-categories of its own: the catalog has two levels.',
+          );
+      }
+      const sortOrder = await this.nextSortOrder('categories', parentId, tx);
+      return category(
+        await this.categories.insert({ name, parentId, active: true, sortOrder }, { tx }),
+      );
+    });
+  }
+
+  async updateCategory(id: string, change: Record<string, unknown>): Promise<CatalogCategory> {
+    only(change, ['name', 'active']);
+    const patch: Partial<CategoryRecord> = {};
+    if (change.name !== undefined) patch.name = checkName(change.name);
+    if (change.active !== undefined) patch.active = checkBoolean(change.active, 'active');
+    await this.categoryRecord(id);
+    return category(await this.categories.update(id, patch));
+  }
+
+  /** Removes an empty category (soft delete). One with sub-categories or items is refused. */
+  async removeCategory(id: string): Promise<void> {
+    await this.storage.transaction(async (tx) => {
+      await this.categoryRecord(id, { tx });
+      const children = await this.categories.list({ where: { parentId: id }, limit: 1 }, { tx });
+      const items = await this.items.list({ where: { categoryId: id }, limit: 1 }, { tx });
+      if (children.length > 0 || items.length > 0)
+        throw new ApiError(
+          409,
+          'catalog.notEmpty',
+          'The category still contains entries. Delete or move them first.',
+        );
+      await this.categories.remove(id, { tx });
+    });
+  }
+
+  // ---------------------------------------------------------------- items
+
+  async listItems(categoryId: string, options?: Options): Promise<CatalogItem[]> {
+    await this.categoryRecord(categoryId, options);
+    const records = await this.items.list(
+      { where: { categoryId }, orderBy: [['sortOrder', 'asc']] },
+      options,
+    );
+    return records.map(item);
+  }
+
+  async getItem(id: string, options?: Options): Promise<CatalogItem> {
+    return item(await this.itemRecord(id, options));
+  }
+
+  async createItem(input: Record<string, unknown>): Promise<CatalogItem> {
+    const name = checkName(input.name);
+    const priceCents = checkPrice(input.priceCents);
+    const categoryId = String(input.categoryId ?? '');
+    const created = await this.storage.transaction(async (tx) => {
+      await this.subCategory(categoryId, tx);
+      const sortOrder = await this.nextSortOrder('items', categoryId, tx);
+      return this.items.insert({ categoryId, name, priceCents, active: true, sortOrder }, { tx });
+    });
+    this.events.emit('catalog.item.created', { itemId: created.id });
+    return item(created);
+  }
+
+  async updateItem(id: string, change: Record<string, unknown>): Promise<CatalogItem> {
+    only(change, ['name', 'priceCents', 'active', 'categoryId']);
+    const patch: Partial<ItemRecord> = {};
+    if (change.name !== undefined) patch.name = checkName(change.name);
+    if (change.priceCents !== undefined) patch.priceCents = checkPrice(change.priceCents);
+    if (change.active !== undefined) patch.active = checkBoolean(change.active, 'active');
+    const updated = await this.storage.transaction(async (tx) => {
+      const current = await this.itemRecord(id, { tx });
+      if (change.categoryId !== undefined && change.categoryId !== current.categoryId) {
+        const target = String(change.categoryId);
+        await this.subCategory(target, tx);
+        patch.categoryId = target;
+        patch.sortOrder = await this.nextSortOrder('items', target, tx); // at the end of the new list
+      }
+      return this.items.update(id, patch, { tx });
+    });
+    this.events.emit('catalog.item.updated', { itemId: id });
+    return item(updated);
+  }
+
+  async removeItem(id: string): Promise<void> {
+    await this.itemRecord(id);
+    await this.items.remove(id);
+    this.events.emit('catalog.item.removed', { itemId: id });
+  }
+
+  // ---------------------------------------------------------------- order
+
+  /**
+   * Puts the children of `parentId` in this order: null for the top-level categories, a category for
+   * its sub-categories, a sub-category for its items. `orderedIds` has to list exactly those children.
+   */
+  async reorder(parentId: string | null, orderedIds: unknown): Promise<void> {
+    if (!Array.isArray(orderedIds) || !orderedIds.every((id) => typeof id === 'string'))
+      throw invalidOrder();
+    await this.storage.transaction(async (tx) => {
+      const parent = parentId === null ? null : await this.categoryRecord(parentId, { tx });
+      const kind = parent !== null && parent.parentId !== null ? 'items' : 'categories';
+      const children =
+        kind === 'items'
+          ? await this.items.list({ where: { categoryId: parentId } }, { tx })
+          : await this.categories.list({ where: { parentId } }, { tx });
+      const known = new Set(children.map((child) => child.id));
+      if (
+        orderedIds.length !== known.size ||
+        new Set(orderedIds).size !== orderedIds.length ||
+        !orderedIds.every((id) => known.has(id))
+      )
+        throw invalidOrder();
+      const collection = kind === 'items' ? this.items : this.categories;
+      const current = new Map(children.map((child) => [child.id, child.sortOrder]));
+      for (const [index, id] of (orderedIds as string[]).entries())
+        if (current.get(id) !== index) await collection.update(id, { sortOrder: index }, { tx });
+    });
+  }
+
+  // ---------------------------------------------------------------- orderables (catalog@1)
+
+  async getOrderable(itemId: string, tx?: Tx): Promise<Orderable | null> {
+    const record = await this.items.get(itemId, { tx });
+    if (record === null) return null;
+    return this.orderable(record, tx);
+  }
+
+  async listOrderables(subCategoryId: string, request?: unknown): Promise<Orderable[]> {
+    const records = await this.items.list({
+      where: { categoryId: subCategoryId },
+      orderBy: [['sortOrder', 'asc']],
+    });
+    const orderables: Orderable[] = [];
+    for (const record of records) orderables.push(await this.orderable(record));
+    return this.hooks.applyFilters('catalog.items.list', orderables, request);
+  }
+
+  private async orderable(record: ItemRecord, tx?: Tx): Promise<Orderable> {
+    const sub = await this.categories.get(record.categoryId, { tx });
+    const top = sub?.parentId ? await this.categories.get(sub.parentId, { tx }) : null;
+    const available = record.active && sub?.active !== false && top?.active !== false;
+    return {
+      id: record.id,
+      name: record.name,
+      priceCents: record.priceCents,
+      available,
+      ...(available ? {} : { unavailableReason: 'inactive' }),
+      path: [top?.name, sub?.name].filter((name): name is string => typeof name === 'string'),
+    };
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  private async categoryRecord(id: string, options?: Options): Promise<CategoryRecord> {
+    const record = await this.categories.get(id, options);
+    if (record === null)
+      throw new ApiError(404, 'catalog.categoryNotFound', 'There is no such category.', { id });
+    return record;
+  }
+
+  private async itemRecord(id: string, options?: Options): Promise<ItemRecord> {
+    const record = await this.items.get(id, options);
+    if (record === null)
+      throw new ApiError(404, 'catalog.itemNotFound', 'There is no such item.', { id });
+    return record;
+  }
+
+  /** A sub-category (second level): the only place where items live. */
+  private async subCategory(id: string, tx: Tx): Promise<CategoryRecord> {
+    const record = await this.categoryRecord(id, { tx });
+    if (record.parentId === null)
+      throw new ApiError(
+        400,
+        'catalog.notASubCategory',
+        'Items belong to a sub-category, not to a top-level category.',
+      );
+    return record;
+  }
+
+  private async nextSortOrder(kind: 'categories' | 'items', parentId: string | null, tx: Tx) {
+    const siblings =
+      kind === 'items'
+        ? await this.items.list({ where: { categoryId: parentId } }, { tx })
+        : await this.categories.list({ where: { parentId } }, { tx });
+    return siblings.reduce((max, sibling) => Math.max(max, sibling.sortOrder + 1), 0);
+  }
+}
+
+const category = (record: CategoryRecord): CatalogCategory => ({
+  id: record.id,
+  name: record.name,
+  parentId: record.parentId ?? null,
+  active: record.active,
+  sortOrder: record.sortOrder,
+});
+
+const item = (record: ItemRecord): CatalogItem => ({
+  id: record.id,
+  categoryId: record.categoryId,
+  name: record.name,
+  priceCents: record.priceCents,
+  active: record.active,
+  sortOrder: record.sortOrder,
+});
+
+function checkName(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (name === '' || [...name].length > MAX_NAME)
+    throw new ApiError(400, 'catalog.invalidName', `A name has 1 to ${MAX_NAME} characters.`);
+  return name;
+}
+
+function checkPrice(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_PRICE_CENTS)
+    throw new ApiError(
+      400,
+      'catalog.invalidPrice',
+      'A price is a whole number of cents from 0 to 10000000.',
+    );
+  return value;
+}
+
+function checkBoolean(value: unknown, field: string): boolean {
+  if (typeof value !== 'boolean')
+    throw new ApiError(400, 'request.invalid', `"${field}" has to be true or false.`);
+  return value;
+}
+
+function only(change: Record<string, unknown>, allowed: string[]): void {
+  for (const key of Object.keys(change))
+    if (!allowed.includes(key))
+      throw new ApiError(400, 'request.invalid', `"${key}" cannot be changed here.`);
+}
+
+function invalidOrder(): ApiError {
+  return new ApiError(
+    400,
+    'catalog.invalidOrder',
+    'The new order has to list every entry of the list exactly once.',
+  );
+}
