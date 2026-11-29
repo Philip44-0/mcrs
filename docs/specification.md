@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.22 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.23 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -769,6 +769,7 @@ export interface ClientModule {
 
 - `provideClientModules(modules)` (from `@mcrs/core-client`) turns the list into the app's providers: the router with all routes, the slot contributions, the modules' providers, and their styles as `<style data-mcrs-module="<id>">` elements. A module id listed twice is refused.
 - A route can have `canActivate` (Angular functional guards) of its own.
+- A module can contribute HTTP interceptors with `{ provide: HTTP_INTERCEPTORS, useClass, multi: true }` in `providers`; the app uses `provideHttpClient(withInterceptorsFromDi())`.
 - Routes live in three areas: `public` at `/<path>`, `admin` at `/admin/<path>` and `waiter` at `/waiter/<path>`. Every route gets `data.module` (the module's id). Two modules with the same route are refused at startup. Unknown addresses go to `/`; while no module provides `/`, the core shows a start page there.
 
 `tools/gen-client-modules.mjs` reads `mcrs.config.json` and generates `apps/client/src/app/modules.generated.ts`, which imports only the installed modules' client parts. Removed modules are not in the bundle at all.
@@ -849,6 +850,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - The area guards of the auth module: `/admin` needs the role `admin`, `/waiter` the role `waiter`. Others are sent to their own area, visitors to `/login`.
   - The top bar (`shell.topbar.right`) shows the user's display name and **Log out**, which ends the session (`POST /api/auth/logout`) and returns to `/login`.
   - The client learns who is logged in from `GET /api/auth/me` once on startup and after login or logout; the session itself stays in the HttpOnly cookie.
+  - A session that ends while the app is open (expired, the user deactivated or logged out everywhere): the first request answered with 401 `auth.required` makes the client forget the session and go to `/login`, which says "Your session has ended. Please log in again." Other errors (403, a wrong password, a refused action) are left to the code that made the request.
 - **Users** (collection `auth_users`): `username` (unique, case-insensitive), `displayName`, `passwordHash`, `roles[]`, `active`, `tokenVersion`, `mustChangePassword`.
   - Usernames are stored trimmed and in lowercase: 3 to 32 characters, `a`-`z`, digits, `.`, `_` and `-`, starting with a letter or digit. "Anna" and "anna" are the same user.
   - Display names have 1 to 100 characters. Roles are lowercase letters, digits and `-`; a user has at least one, each once.
@@ -1099,6 +1101,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                       |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.23    | A session that ends while the app is open returns to `/login` (12.1); modules can contribute HTTP interceptors (11.1).                                                                        |
 | 0.22    | Login screen and areas (11.1, 11.3, 12.1): area home pages and fallbacks, `AREA_ACCESS` guards, route `canActivate`, setup on `/login`, `/` redirect, password change, logout in the top bar. |
 | 0.21    | Client side of the handshake (9): app initializer, `CLIENT_API`, mismatch screen instead of the page, Reload and Continue anyway, failure does not stop the app.                              |
 | 0.20    | Client module generator (11.1, 4.1): when it runs, default export of `client/index.ts`, import forms, skipped and missing modules, `clientModuleVersions`.                                    |

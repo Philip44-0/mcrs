@@ -25,6 +25,8 @@ export class AuthService {
 
   readonly session = signal<Session | null>(null);
   readonly user = computed(() => this.session()?.user ?? null);
+  /** A note for the login screen, for example that the session ended. Read once with `takeNotice()`. */
+  private readonly notice = signal<string | null>(null);
 
   /** Asks the server once who is logged in (`GET /api/auth/me`); later calls wait for that answer. */
   ensureLoaded(): Promise<void> {
@@ -59,6 +61,20 @@ export class AuthService {
       this.loading = Promise.resolve();
       this.session.set(null);
     }
+  }
+
+  /** The server no longer accepts the session (see SessionExpiredInterceptor): forget it. */
+  sessionEnded(): void {
+    this.loading = Promise.resolve();
+    this.session.set(null);
+    this.notice.set('Your session has ended. Please log in again.');
+  }
+
+  /** The note for the login screen, if there is one; it is shown once. */
+  takeNotice(): string | null {
+    const text = this.notice();
+    this.notice.set(null);
+    return text;
   }
 
   async changePassword(currentPassword: string, newPassword: string): Promise<Session> {

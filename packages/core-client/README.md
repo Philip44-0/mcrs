@@ -37,6 +37,8 @@ export default catalog;
   modules with the same route stop the client at startup.
 - A route can have its own `canActivate`. Guards for a whole area are contributed with
   `{ provide: AREA_ACCESS, multi: true, useValue: { area: 'admin', canActivate } }` in `providers`.
+- HTTP interceptors go into `providers` with `{ provide: HTTP_INTERCEPTORS, useClass, multi: true }`
+  (the app uses `withInterceptorsFromDi()`).
 - `/admin` and `/waiter` have a home page that lists `area.menu.admin` / `area.menu.waiter`.
 - `slots` put components into slots (spec 11.2). Lower `order` comes first (default 100).
 - `styles` are added to the page once. Scope them with `[data-mcrs-module="<id>"]`.
