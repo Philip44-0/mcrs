@@ -1,3 +1,4 @@
+import { csrfProtection } from './csrf';
 import { ApiError, type AuthProvider } from '@mcrs/shared';
 import express from 'express';
 import type { ErrorRequestHandler, Express, Request, RequestHandler, Response } from 'express';
@@ -97,7 +98,13 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
   );
 
   const routes = new RouteRegistry({ auth: options.auth });
-  app.use('/api', express.json({ limit: options.bodyLimit ?? '100kb' }), routes.router);
+  // CSRF first: an unsafe request without the token is refused before its body is read.
+  app.use(
+    '/api',
+    csrfProtection(),
+    express.json({ limit: options.bodyLimit ?? '100kb' }),
+    routes.router,
+  );
 
   addCoreRoutes(routes, { log: options.log, core: options.core });
 

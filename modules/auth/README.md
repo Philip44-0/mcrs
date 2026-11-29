@@ -3,7 +3,9 @@
 The default auth module: users and their passwords, sessions, and the capability `auth@1` (see
 `packages/shared/src/auth.ts`). Required: MCRS does not start without a provider of `auth@1`.
 
-CSRF protection and the user management API come in the next issues of milestone M03.
+The user management API comes in a later issue of milestone M03. CSRF protection is not part of this
+module: the core checks the `mcrs_csrf` token for every module's POST, PUT, PATCH and DELETE, login
+and setup included (see the specification, section 12.1).
 
 ## Configuration
 

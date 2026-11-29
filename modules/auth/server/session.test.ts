@@ -114,6 +114,23 @@ describe('login', () => {
     }
   });
 
+  it('needs the CSRF token, so another website cannot log a browser in', async () => {
+    const { call } = await start();
+    const body = { username: 'anna', password: 'correct horse' };
+
+    const missing = await call('POST', '/auth/login', body, { 'x-csrf-token': '' });
+    const wrong = await call('POST', '/auth/login', body, {
+      cookie: `mcrs_csrf=${'a'.repeat(43)}`,
+      'x-csrf-token': 'b'.repeat(43),
+    });
+
+    for (const answer of [missing, wrong]) {
+      expect(answer.status).toBe(403);
+      expect(answer.body.error.code).toBe('csrf.badToken');
+      expect(sessionCookie(answer.headers)).toBeNull();
+    }
+  });
+
   it('refuses a body without username and password as text', async () => {
     const { call } = await start();
 
