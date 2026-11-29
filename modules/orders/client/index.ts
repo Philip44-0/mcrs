@@ -7,6 +7,7 @@ import {
   type ClientModule,
 } from '@mcrs/core-client';
 import { BillBar } from './bill-bar';
+import { PayButton } from './pay-button';
 import { BillStore } from './bill.store';
 import { DraftService } from './draft.service';
 
@@ -57,6 +58,7 @@ const orders: ClientModule = {
   slots: [
     { slot: 'area.menu.waiter', component: OrdersMenuEntry, order: 10 },
     { slot: 'shell.bottom', component: BillBar },
+    { slot: 'bill.footer.actions', component: PayButton, order: 10 },
   ],
   providers: [
     DraftService,
@@ -99,6 +101,15 @@ const orders: ClientModule = {
         'The server did not answer. Tap "Send again": the order will not be stored twice.',
       'orders.pendingHint':
         'The last order is not confirmed yet. "Send again" repeats exactly it; lines added since then stay new.',
+      'orders.pay': 'Pay',
+      'orders.paying': 'Paying…',
+      'orders.payTitle': 'Pay table {label}?',
+      'orders.payTotal': 'Total {total}.',
+      'orders.payUnsent': '{count} new pieces were not sent; they will be discarded.',
+      'orders.payConfirm': 'Paid',
+      'orders.payCancel': 'Cancel',
+      'orders.payFailed': 'Paying did not work. Please try again.',
+      'orders.billPaidAlready': 'This bill was paid already.',
     }),
   ],
 };

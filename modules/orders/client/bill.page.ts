@@ -1,9 +1,23 @@
 import { Location } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  forwardRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
+import {
+  BILL_CONTEXT,
+  DIALOG_SERVICE,
+  SlotOutlet,
+  TranslatePipe,
+  TranslateService,
+  type BillContext,
+} from '@mcrs/core-client';
 import { firstValueFrom } from 'rxjs';
 import { BillStore, formatCents } from './bill.store';
 import { DraftService, lineKey, type DraftLine } from './draft.service';
@@ -25,7 +39,9 @@ function refused(error: unknown): boolean {
  */
 @Component({
   selector: 'mcrs-orders-bill',
-  imports: [TranslatePipe],
+  imports: [SlotOutlet, TranslatePipe],
+  // The bill on screen for the slot bill.footer.actions (Pay, and what other modules add).
+  providers: [{ provide: BILL_CONTEXT, useExisting: forwardRef(() => BillPage) }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mcrs-orders-bill" data-mcrs-module="orders">
@@ -121,6 +137,7 @@ function refused(error: unknown): boolean {
       >
         {{ (sending() ? 'orders.sending' : pending() ? 'orders.sendAgain' : 'orders.send') | t }}
       </button>
+      <mcrs-slot class="mcrs-orders-footer" name="bill.footer.actions" />
       <button type="button" class="mcrs-orders-back" (click)="back()">
         {{ 'orders.backToMenu' | t }}
       </button>
@@ -256,6 +273,13 @@ function refused(error: unknown): boolean {
       color: var(--mcrs-color-accent);
       font-weight: 600;
     }
+    .mcrs-orders-footer {
+      display: grid;
+      gap: var(--mcrs-space-2);
+    }
+    .mcrs-orders-footer:empty {
+      display: none;
+    }
     .mcrs-orders-back {
       min-height: var(--mcrs-tap-target);
       border: 1px solid var(--mcrs-color-border);
@@ -266,7 +290,7 @@ function refused(error: unknown): boolean {
     }
   `,
 })
-export class BillPage {
+export class BillPage implements BillContext {
   private readonly draft = inject(DraftService);
   private readonly store = inject(BillStore);
   private readonly router = inject(Router);
@@ -288,7 +312,7 @@ export class BillPage {
 
   protected readonly lines = computed(() => this.draft.lines(this.id()));
   /** Whether an order of this table is on its way and not confirmed yet. */
-  protected readonly pending = computed(() => this.draft.pending(this.id()) !== null);
+  readonly pending = computed(() => this.draft.pending(this.id()) !== null);
   protected readonly sent = computed(() => {
     const state = this.state();
     return state.status === 'loaded' ? (state.value.bill?.lines ?? []) : [];
@@ -298,6 +322,19 @@ export class BillPage {
     const state = this.state();
     return state.status === 'loaded' ? state.value.table.label : '';
   });
+  // BillContext (spec 11.2): what the components in bill.footer.actions see of this bill.
+  readonly tableId = computed(() => this.id());
+  readonly tableLabel = computed(() => this.heading());
+  readonly billId = computed(() => {
+    const state = this.state();
+    return state.status === 'loaded' ? (state.value.bill?.id ?? null) : null;
+  });
+  readonly sentCents = computed(() => this.store.sentCents(this.id()));
+  readonly newCount = computed(() => this.draft.count(this.id()));
+  reload(): Promise<void> {
+    return this.store.load(this.id());
+  }
+
   protected readonly total = computed(() =>
     formatCents(this.store.sentCents(this.id()) + this.draft.totalCents(this.id())),
   );

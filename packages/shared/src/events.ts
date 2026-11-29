@@ -1,5 +1,5 @@
 import type { Orderable } from './catalog';
-import type { SendOrderLine, SentOrder } from './orders';
+import type { PaidBill, SendOrderLine, SentOrder } from './orders';
 
 /**
  * Typed payloads for events, guards and filters.
@@ -18,6 +18,8 @@ export interface EventPayloads {
   'tables.table.changed': { tableId: string };
   /** After the commit of a sent order, with the stored lines (snapshots of name and price). */
   'orders.order.sent': SentOrder;
+  /** After the commit of paying a bill. */
+  'orders.bill.paid': PaidBill;
 }
 
 /** Guard name -> payload that is passed to the guards. */
@@ -27,6 +29,8 @@ export interface GuardPayloads {
     tableId: string;
     lines: SendOrderLine[];
   };
+  /** Before a bill is closed; a guard may refuse (for example while something is still open). */
+  'orders.bill.paying': { billId: string; tableId: string; totalCents: number };
 }
 
 /** Filter name -> the value that is passed through the filters. */

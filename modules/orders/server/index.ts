@@ -1,5 +1,6 @@
 import type { ServerModule } from '@mcrs/core-server';
 import { ApiError } from '@mcrs/shared';
+import { payBill } from './pay';
 import { parseOrder, sendOrder } from './send';
 import type {
   AuthUser,
@@ -20,14 +21,20 @@ import type {
  */
 export const BILLS: CollectionDef = {
   name: 'orders_bills',
-  schemaVersion: 1,
-  fields: { tableId: 'string', status: 'string' },
+  schemaVersion: 2,
+  // 2: paidAt and paidBy (the storage adds the empty columns; open bills have none)
+  fields: { tableId: 'string', status: 'string', paidAt: 'datetime', paidBy: 'string' },
+  migrations: { 2: async () => {} },
   indexes: [['status'], ['tableId']],
 };
 
 export interface BillRecord extends BaseRecord {
   tableId: string;
   status: BillStatus;
+  /** When it was paid; null while it is open. */
+  paidAt: string | null;
+  /** Who closed it; null while it is open. */
+  paidBy: string | null;
 }
 
 /** The orders ("rounds") sent for a bill. Their ids are chosen by the client (spec 13.3). */
@@ -88,7 +95,7 @@ const staff = { roles: ['waiter', 'admin'] };
 /**
  * The orders module: bills, orders and paying (spec 13.3): the waiter's table selection
  * (`GET /api/orders/tables`), a table's open bill with its sent lines (`GET /api/orders/bills/:tableId`)
- * and sending (`POST /api/orders/bills/:tableId/orders`).
+ * sending (`POST /api/orders/bills/:tableId/orders`) and paying (`POST /api/orders/bills/:billId/pay`).
  */
 const orders: ServerModule = {
   async register(context) {
@@ -171,6 +178,18 @@ const orders: ServerModule = {
         const sent = await sendOrder(deps, String(request.params.tableId), order, user.id);
         // 201 when stored now, 200 for a repeat of an order that was stored before
         response.status(sent.repeated ? 200 : 201).json({ order: sent.order });
+      },
+    });
+
+    // Paying closes the bill (spec 13.3, step 6). The id is the bill's, not the table's.
+    context.routes.add({
+      method: 'POST',
+      path: '/bills/:billId/pay',
+      access: staff,
+      handler: async (request, response) => {
+        const user = response.locals.user as AuthUser;
+        const bill = await payBill(deps, String(request.params.billId), user.id);
+        response.json({ bill });
       },
     });
   },

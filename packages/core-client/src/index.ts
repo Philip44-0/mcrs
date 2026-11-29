@@ -30,5 +30,7 @@ export { FORM_FIELD_HOST, FormFields } from './form-fields';
 export type { FormFieldHost } from './form-fields';
 export { LIST_ROW, listRowInjector, moved } from './list-row';
 export { ORDER_DRAFT } from './order-draft';
+export { BILL_CONTEXT } from './bill-context';
+export type { BillContext } from './bill-context';
 export type { DraftItem, OrderDraft } from './order-draft';
 export type { ListRow } from './list-row';
