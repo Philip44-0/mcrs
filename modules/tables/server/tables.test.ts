@@ -137,3 +137,18 @@ describe('the tables@1 contract', () => {
     expect(seen).toEqual([t.id, t.id, t.id]);
   });
 });
+
+describe('a stable order', () => {
+  it('falls back to the creation time when two tables have the same sortOrder', async () => {
+    const { call, table, storage, provider } = await startTables();
+    const a = await table('A');
+    const b = await table('B');
+    await storage.collection('tables_tables').update(b.id, { sortOrder: 0 });
+
+    expect((await call('GET', '', 'waiter')).body.tables.map((t: { id: string }) => t.id)).toEqual([
+      a.id,
+      b.id,
+    ]);
+    expect((await provider().listTables()).map((t) => t.id)).toEqual([a.id, b.id]);
+  });
+});

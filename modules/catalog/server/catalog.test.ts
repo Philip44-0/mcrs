@@ -415,3 +415,29 @@ describe('deleting with contents', () => {
     expect(removed.sort()).toEqual([cola.id, water.id].sort());
   });
 });
+
+describe('a stable order', () => {
+  it('falls back to the creation time when two entries have the same sortOrder', async () => {
+    const { call, storage, soft, cola, water } = await menu();
+    // Both at the same place (as after an import or a crash between two updates).
+    await storage.collection('catalog_items').update(water.id, { sortOrder: 0 });
+
+    const first = await call('GET', `/categories/${soft.id}/items`, 'waiter');
+    const again = await call('GET', `/categories/${soft.id}/items`, 'waiter');
+
+    const names = (answer: typeof first) => answer.body.items.map((i: { id: string }) => i.id);
+    expect(names(first)).toEqual([cola.id, water.id]); // Cola was created first
+    expect(names(again)).toEqual(names(first));
+  });
+
+  it('is the same order for admins and for waiters (listOrderables)', async () => {
+    const { call, provider, soft, cola, water } = await menu();
+    await call('POST', '/reorder', 'admin', { parentId: soft.id, orderedIds: [water.id, cola.id] });
+
+    const admin = (await call('GET', `/categories/${soft.id}/items`, 'admin')).body.items;
+    const waiter = await provider().listOrderables(soft.id);
+
+    expect(admin.map((i: { id: string }) => i.id)).toEqual([water.id, cola.id]);
+    expect(waiter.map((i) => i.id)).toEqual([water.id, cola.id]);
+  });
+});

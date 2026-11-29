@@ -85,4 +85,9 @@ export class CatalogApi {
   async removeItem(id: string): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/catalog/items/${id}`));
   }
+
+  /** The order of the children of `parentId` (null: the top-level categories). */
+  async reorder(parentId: string | null, orderedIds: string[]): Promise<void> {
+    await firstValueFrom(this.http.post('/api/catalog/reorder', { parentId, orderedIds }));
+  }
 }

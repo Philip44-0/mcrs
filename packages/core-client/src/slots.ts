@@ -55,16 +55,21 @@ export const SHELL_TOPBAR_RIGHT = slotToken('shell.topbar.right');
   host: { '[attr.name]': 'name()' },
   template: `
     @for (entry of entries(); track $index) {
-      <ng-container *ngComponentOutlet="entry.component" />
+      <ng-container *ngComponentOutlet="entry.component; injector: injector() ?? own" />
     }
   `,
 })
 export class SlotOutlet {
   readonly name = input.required<string>();
-  private readonly injector = inject(Injector);
+  /**
+   * The injector the contributed components get, for context such as one row of a list
+   * (`listRowInjector`). Default: the outlet's own.
+   */
+  readonly injector = input<Injector | undefined>(undefined);
+  protected readonly own = inject(Injector);
 
   protected readonly entries = computed(() =>
-    [...(this.injector.get(slotToken(this.name()), [], { optional: true }) ?? [])]
+    [...(this.own.get(slotToken(this.name()), [], { optional: true }) ?? [])]
       .map((entry, index) => ({ entry, index }))
       .sort((a, b) => (a.entry.order ?? 100) - (b.entry.order ?? 100) || a.index - b.index)
       .map(({ entry }) => entry),

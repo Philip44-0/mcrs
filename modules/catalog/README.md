@@ -54,7 +54,9 @@ class QuantityField {
   category (Drinks); a top-level parent: a sub-category (Soft drinks). There is no third level.
 - `catalog_items`: `categoryId` (always a sub-category), `name`, `priceCents`, `active`, `sortOrder`.
 - Names have 1 to 100 characters. Prices are whole cents (3.50 is `350`), from 0 to 10,000,000.
-- Every list has its own order (`sortOrder`); new entries go to the end. It is the order waiters see.
+- Every list has its own order (`sortOrder`, then creation time); new entries go to the end. It is
+  the order waiters see. Each admin row has the slot `list.row.controls`, where a module such as
+  `reorder` can add up/down buttons; its `move()` saves the order with `POST /reorder`.
 - Deleting is a soft delete: the records stay in storage, marked as removed. Deleting a category
   with contents needs `?withContents=true` and then removes its sub-categories and items too.
 

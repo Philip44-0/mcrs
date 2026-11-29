@@ -28,7 +28,8 @@ confirmation; a soft delete). A switched-off table is greyed out and marked `(No
 | `POST /api/tables/reorder` | `orderedIds`                  | 204             |
 
 Reading needs a login, writing the role `admin`. The event `tables.table.changed` (`{ tableId }`)
-follows every change.
+follows every change. Tables come in `sortOrder`, then creation time. Each admin row has the slot
+`list.row.controls`; its `move()` saves the order with `POST /api/tables/reorder`.
 
 ## tables@1
 
