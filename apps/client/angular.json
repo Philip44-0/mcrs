@@ -25,7 +25,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.css"]
+            "styles": ["../../packages/core-client/src/styles/tokens.css", "src/styles.css"]
           },
           "configurations": {
             "production": {
@@ -69,7 +69,11 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "include": ["**/*.spec.ts", "../../../modules/*/client/**/*.spec.ts"]
+            "include": [
+              "**/*.spec.ts",
+              "../../../packages/core-client/src/**/*.spec.ts",
+              "../../../modules/*/client/**/*.spec.ts"
+            ]
           }
         },
         "lint": {

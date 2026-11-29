@@ -38,7 +38,7 @@ mcrs/
     server/      Express server (API, later the module loader)
   packages/
     shared/      Contracts and types shared by client and server
-    core-client/ Angular shell and slot system (placeholder for now)
+    core-client/ Angular shell, slot system, client module registration and design tokens
   modules/       Modules: storage-sqlite (database), auth (users and passwords)
   docs/          Specification and guides
 ```

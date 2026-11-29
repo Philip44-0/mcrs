@@ -1,0 +1,42 @@
+# @mcrs/core-client
+
+The frame of the MCRS client (Angular): the shell, the slot system, the registration of the modules'
+client parts and the design tokens. The app in `apps/client` uses it; modules only use its types and
+tokens.
+
+```
+src/
+  client-module.ts  ClientModule, provideClientModules(), buildRoutes(), CLIENT_MODULES
+  slots.ts          slot tokens (slotToken, SHELL_TOPBAR_LEFT/RIGHT) and <mcrs-slot>
+  shell.ts          <mcrs-shell>: top bar with the two slots, router outlet
+  start-page.ts     the page at / while no module provides one
+  styles/tokens.css the design tokens (light and dark) and the 44 px tap targets
+```
+
+## A module's client part
+
+```ts
+import type { ClientModule } from '@mcrs/core-client';
+
+export const catalog: ClientModule = {
+  id: 'catalog',
+  routes: [
+    { area: 'admin', path: 'catalog', loadComponent: () => import('./admin').then((m) => m.Admin) },
+  ],
+  slots: [{ slot: 'area.menu.admin', component: CatalogMenuEntry, order: 10 }],
+  providers: [],
+  styles: ['[data-mcrs-module="catalog"] .price { font-weight: 600; }'],
+};
+```
+
+- `area` is `public` (`/<path>`), `admin` (`/admin/<path>`) or `waiter` (`/waiter/<path>`). Two
+  modules with the same route stop the client at startup.
+- `slots` put components into slots (spec 11.2). Lower `order` comes first (default 100).
+- `styles` are added to the page once. Scope them with `[data-mcrs-module="<id>"]`.
+
+The app passes the list of installed modules to `provideClientModules(modules)`. Until the generator
+(issue #29) writes that list from `mcrs.config.json`, it is in `apps/client/src/app/modules.ts`.
+
+## Tests
+
+The tests (`*.spec.ts`) run with the Angular test runner of the app: `npm run test:ci -w @mcrs/client`.

@@ -5,5 +5,10 @@
   "compilerOptions": {
     "types": ["vitest/globals"]
   },
-  "include": ["src/**/*.d.ts", "src/**/*.spec.ts", "../../modules/*/client/**/*.ts"]
+  "include": [
+    "src/**/*.d.ts",
+    "src/**/*.spec.ts",
+    "../../modules/*/client/**/*.ts",
+    "../../packages/core-client/src/**/*.ts"
+  ]
 }
