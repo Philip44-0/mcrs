@@ -48,11 +48,13 @@ const orders: ClientModule = {
       area: 'waiter',
       path: 'tables',
       loadComponent: () => import('./waiter-tables.page').then((m) => m.WaiterTablesPage),
+      data: { parent: '/waiter' },
     },
     {
       area: 'waiter',
       path: 't/:tableId/bill',
       loadComponent: () => import('./bill.page').then((m) => m.BillPage),
+      data: { parent: '/waiter/t/:tableId' },
     },
   ],
   slots: [
