@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.43 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.44 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -1146,6 +1146,7 @@ Container format:
 - **Contract conformance suites** in `packages/shared/conformance`, for example `runStorageConformance(factory)`. Anyone writing a replacement for `storage@1` (or any other contract) runs the suite against their module. `createMemoryStorage()` in `@mcrs/shared/conformance` is a storage module that keeps everything in memory and passes the suite; it is the reference, and a stand-in for tests of other modules. A module that passes is a valid drop-in.
 - **Core tests:** loader errors (missing capability, duplicate provider, cycles), fingerprint stability, handshake diff, mandatory route access, guard rollback.
 - **API tests** with `supertest`: login, rate limit, CSRF rejection, idempotent order sending, concurrent sends of the last item (exactly one succeeds).
+- **Load tests for orders** (`modules/orders/server/hammer.test.ts`), over HTTP, each against the in-memory storage and against SQLite on a real file: 40 sends of the same order id at once store one order (one 201, the others 200, one event); among 30 parallel orders, the ones a guard rolls back leave no order, line or bill behind; 30 orders to the same table at once end up in one open bill with every line and the places 0, 1, 2, … of the bill without gaps or doubles; 20 orders for the last piece of a stock sell it once; paying while orders arrive loses no line, and the paid total matches the paid bill's lines.
 - **Client tests:** slot rendering with and without contributing modules, URL-based back navigation from the bill to the sub-category.
 - **Removal tests:** the system starts and works with each optional module removed individually.
 
@@ -1186,6 +1187,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.44    | Testing (17): load tests for orders (parallel sends, rollbacks, same table, last piece, paying while sending).                                                                                                                             |
 | 0.43    | Paying (11.2, 13.3, step 6): pay endpoint, guard and event payloads, `orders_bills` v2, `BILL_CONTEXT` for `bill.footer.actions`, Pay with confirmation.                                                                                   |
 | 0.42    | Idempotent sending (13.3, step 5): 200 for an identical repeat, 409 `orders.orderConflict`, pending order on the client with "Send again".                                                                                                 |
 | 0.41    | Sending (13.3): body and limits, order of the checks, error codes, `SentOrder` as answer and event payload; orders needs `catalog@1`.                                                                                                      |
