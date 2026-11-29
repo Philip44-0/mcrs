@@ -3,11 +3,14 @@ import {
   InjectionToken,
   inject,
   makeEnvironmentProviders,
+  provideAppInitializer,
   provideEnvironmentInitializer,
   type EnvironmentProviders,
   type Provider,
 } from '@angular/core';
 import { provideRouter, type Routes } from '@angular/router';
+import type { ModuleVersion } from '@mcrs/shared';
+import { HandshakeService } from './handshake';
 import { slotToken, type SlotContribution, type SlotEntry } from './slots';
 import { StartPage } from './start-page';
 
@@ -72,11 +75,23 @@ export function buildRoutes(modules: readonly ClientModule[]): Routes {
   ];
 }
 
+export interface ClientModulesOptions {
+  /**
+   * Id and version of the modules this build contains (`clientModuleVersions` of the generated list).
+   * When given, the handshake with the server runs on startup (spec 9). It needs `provideHttpClient()`.
+   */
+  versions?: readonly ModuleVersion[];
+}
+
 /**
  * Everything the app needs from the installed modules: their routes (with the router), their slot
- * contributions, their providers and their styles. Call it once, with the generated module list.
+ * contributions, their providers and their styles, and the handshake on startup. Call it once, with
+ * the generated module list.
  */
-export function provideClientModules(modules: readonly ClientModule[]): EnvironmentProviders {
+export function provideClientModules(
+  modules: readonly ClientModule[],
+  options: ClientModulesOptions = {},
+): EnvironmentProviders {
   const seen = new Set<string>();
   for (const module of modules) {
     if (seen.has(module.id)) throw new Error(`client module "${module.id}" is listed twice`);
@@ -97,6 +112,9 @@ export function provideClientModules(modules: readonly ClientModule[]): Environm
     ...slots,
     ...modules.flatMap((module) => module.providers ?? []),
     provideEnvironmentInitializer(() => addStyles(inject(DOCUMENT), modules)),
+    ...(options.versions === undefined
+      ? []
+      : [provideAppInitializer(() => inject(HandshakeService).run(options.versions ?? []))]),
   ]);
 }
 
