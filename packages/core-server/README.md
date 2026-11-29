@@ -13,7 +13,8 @@ src/
   events/           the event bus: modules tell each other what happened
   hooks/            guards and filters: modules take part in what others do
   handshake/        compares the modules of a client with the server's
-  http/             the Express app: route registry with access rules, error format, security
+  http/             the Express app: route registry with access rules, error format, security,
+                    CSRF protection
   host/             brings modules to life: load, register, migrate, start, stop
   shutdown/         graceful shutdown on SIGINT and SIGTERM
   testing/          helpers for tests: fake modules, a fake store with a real rollback

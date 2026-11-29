@@ -61,6 +61,9 @@ const add = (http: HttpApp, owner: string, route: Partial<RouteDefinition>) =>
     .scoped(owner)
     .add({ method: 'GET', path: '/', access: 'public', handler: () => {}, ...route });
 
+/** A CSRF token pair, as the client sends it with every POST (see csrf.ts). */
+const csrf = { cookie: `mcrs_csrf=${'t'.repeat(43)}`, 'x-csrf-token': 't'.repeat(43) };
+
 type Body = { error: { code: string; message: string; details?: unknown; requestId?: string } };
 
 describe('HTTP app basics', () => {
@@ -115,7 +118,7 @@ describe('HTTP app basics', () => {
 
     const response = await fetch(`${url}/api/demo/echo`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...csrf },
       body: JSON.stringify({ hello: 'world' }),
     });
 
@@ -275,7 +278,7 @@ describe('one error format', () => {
 
     const response = await fetch(`${url}/api/demo/echo`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...csrf },
       body: '{ nope',
     });
 
@@ -296,7 +299,7 @@ describe('one error format', () => {
 
     const response = await fetch(`${url}/api/demo/echo`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...csrf },
       body: JSON.stringify({ text: 'x'.repeat(5000) }),
     });
 

@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.16 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.17 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -650,7 +650,7 @@ On a mismatch:
 The skeleton does the heavy lifting so that modules only declare things:
 
 - Create the Express app, open the port, graceful shutdown.
-- Request ids, request logging, security headers, JSON bodies with a size limit.
+- Request ids, request logging, security headers, CSRF protection (12.1), JSON bodies with a size limit.
 - One error format for everything.
 - The route registry with mandatory access rules.
 - Serve the built Angular client with SPA fallback, the handshake endpoint (section 9) and the health
@@ -698,6 +698,8 @@ Every error the API answers has the same shape:
 | A handler throws `new ApiError(status, code, message, details)` | the given status | the given code           |
 | A guard refuses an action with `new Reject(code, details)`      | 409              | the code of the `Reject` |
 | Not logged in                                                   | 401              | `auth.required`          |
+| CSRF token missing or not matching the cookie                   | 403              | `csrf.badToken`          |
+| `Origin` header of another website                              | 403              | `csrf.badOrigin`         |
 | Logged in, but without the role                                 | 403              | `auth.forbidden`         |
 | Unknown endpoint                                                | 404              | `api.notFound`           |
 | The body is not valid JSON                                      | 400              | `request.invalidJson`    |
@@ -825,7 +827,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - Signing key: 256-bit, generated on first start, stored as hex in `dataDir/secrets/auth-session.key` (mode 600). Deleting it logs everybody out; a damaged file stops the startup instead of being replaced.
   - Cookie flags: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` = lifetime, `Secure` according to config `secureCookie`: `"auto"` (secure when the request is HTTPS), `true`, or `false`. Plain HTTP on a local network needs `false` or `auto`. Behind a reverse proxy that ends TLS, `auto` sees plain HTTP; use `true` there.
   - `POST /api/auth/login` (`{ username, password }`, public) answers 200 `{ user, mustChangePassword }` and sets the cookie. A wrong password, an unknown user and an inactive user all get the same 401 `auth.invalidCredentials`. `POST /api/auth/logout` (public) removes the cookie (204); it does not touch `tokenVersion`. `GET /api/auth/me` (authenticated) answers `{ user, mustChangePassword }`.
-- **CSRF:** double-submit token. The server sets a readable cookie `mcrs_csrf`; every `POST/PUT/PATCH/DELETE` must send the same value in the header `X-CSRF-Token` (Angular's `withXsrfConfiguration` does this automatically). Origin is also checked.
+- **CSRF:** double-submit token, enforced by the core HTTP layer (section 10) for the routes of every module, public ones such as login and setup included, so it does not depend on which auth module is installed. Every API answer makes sure the client has the readable cookie `mcrs_csrf` (256 random bits, `SameSite=Lax`, `Path=/`, not `HttpOnly`, `Secure` when the request is HTTPS); every `POST/PUT/PATCH/DELETE` must send the same value in the header `X-CSRF-Token` (Angular's `withXsrfConfiguration` does this automatically), otherwise 403 `csrf.badToken`. Origin is also checked: a request whose `Origin` header is not this server (also `null`) gets 403 `csrf.badOrigin`; without `Origin` the token decides. The check runs before the body is read. The only exception is `POST /api/_core/handshake`, the first call of a client, which changes nothing.
 - **Rate limiting** on `/api/auth/login`: per IP and per username, default 5 failed attempts per user and 20 per IP in 15 minutes, then a lockout of 15 minutes (config `loginAttemptsPerUser`, `loginAttemptsPerIp`, `loginWindowMinutes`, `loginLockoutMinutes`). While locked, every login for that username or from that address is answered with 429 `auth.tooManyAttempts` (`details.retryAfterSeconds`, header `Retry-After`) without checking the password, even a correct one. Unknown usernames are counted like known ones. Logins that are still being checked count as failures, so parallel guesses cannot get past the limit. A successful login forgets the failures of its username. The counts are kept in memory (lost on a restart). The IP is the address of the connection: behind a reverse proxy all clients share one address. The error message never reveals whether the username exists; unknown users still go through a dummy hash verification so timing does not leak it.
 - **Admin hardening:** default-deny routing (section 10), role check on the server for every admin route, destructive actions (purge, user deletion) require re-entering the password.
 
@@ -1058,6 +1060,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.17    | CSRF (12.1, 10, 10.2): enforced by the core for all modules, cookie details, `csrf.badToken` and `csrf.badOrigin`, handshake exception.                                               |
 | 0.16    | Login rate limiting (12.1): lockout length, config keys, 429 `auth.tooManyAttempts`, parallel attempts, memory only.                                                                  |
 | 0.15    | Sessions (12.1): JWT details, validity rules, sliding refresh, `sessionHours`, key file, login/logout/me answers.                                                                     |
 | 0.14    | First-run setup (12.1): `GET /api/auth/setup-status`, `POST /api/auth/setup` with 409 `auth.setupDone` once a user exists.                                                            |

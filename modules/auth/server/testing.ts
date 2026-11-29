@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
+import { CSRF_COOKIE, createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
 import type { AuthProvider, StorageProvider } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import auth from './index';
@@ -12,6 +12,8 @@ import auth from './index';
 
 const servers: Server[] = [];
 const folders: string[] = [];
+
+const CSRF_TOKEN = 't'.repeat(43);
 
 export const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -76,19 +78,27 @@ export async function startAuth(options: StartOptions = {}) {
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 
-  /** Sends a request; `cookie` is sent as the Cookie header. */
+  /**
+   * Sends a request. A `cookie` header is sent as it is. POST, PUT, PATCH and DELETE also get a CSRF
+   * token (cookie and header), as the client sends them, unless the test gives its own X-CSRF-Token.
+   */
   async function call(
     method: string,
     route: string,
     body?: unknown,
     headers: Record<string, string> = {},
   ): Promise<Answer> {
+    const all: Record<string, string> = {
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...headers,
+    };
+    if (method !== 'GET' && all['x-csrf-token'] === undefined) {
+      all['x-csrf-token'] = CSRF_TOKEN;
+      all.cookie = [headers.cookie, `${CSRF_COOKIE}=${CSRF_TOKEN}`].filter(Boolean).join('; ');
+    }
     const response = await fetch(`${base}${route}`, {
       method,
-      headers: {
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...headers,
-      },
+      headers: all,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await response.text();
