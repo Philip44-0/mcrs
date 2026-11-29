@@ -40,6 +40,16 @@ describe('the shell', () => {
     expect(element.querySelector('main router-outlet')).not.toBeNull();
   });
 
+  it('has the slot shell.bottom below the page', () => {
+    const fixture = TestBed.createComponent(ShellComponent);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const bottom = element.querySelector('mcrs-slot[name="shell.bottom"]')!;
+    expect(bottom).not.toBeNull();
+    expect(bottom.previousElementSibling?.tagName).toBe('MAIN');
+  });
+
   it('shows the page of the route inside the frame', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/waiter/tables');

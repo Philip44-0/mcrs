@@ -46,6 +46,8 @@ export function slotToken(name: string): InjectionToken<SlotEntry[]> {
 export const SHELL_TOPBAR_LEFT = slotToken('shell.topbar.left');
 /** Right side of the top bar, for example the settings cog. */
 export const SHELL_TOPBAR_RIGHT = slotToken('shell.topbar.right');
+/** Below the page, kept at the bottom of the screen, for example the bill bar of the orders module. */
+export const SHELL_BOTTOM = slotToken('shell.bottom');
 
 /** Shows the components of a slot, in their order. Shows nothing when no module contributes. */
 @Component({

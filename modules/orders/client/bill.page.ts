@@ -1,0 +1,239 @@
+import { Location } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { TranslatePipe } from '@mcrs/core-client';
+import { BillStore, formatCents } from './bill.store';
+import { DraftService, type DraftLine } from './draft.service';
+
+/**
+ * `/waiter/t/:tableId/bill` (spec 11.3, 13.3): the new lines of the table (the draft) with `-` and
+ * `+`, and below them the lines sent already, which cannot be changed. A line at 0 disappears.
+ * "Back to the menu" goes back in the history, so the waiter lands on the sub-category they came from.
+ */
+@Component({
+  selector: 'mcrs-orders-bill',
+  imports: [TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="mcrs-orders-bill" data-mcrs-module="orders">
+      <h1>{{ heading() }}</h1>
+
+      <section class="mcrs-orders-section" aria-labelledby="mcrs-orders-new">
+        <h2 id="mcrs-orders-new">{{ 'orders.newLines' | t }}</h2>
+        @if (lines().length === 0) {
+          <p class="mcrs-orders-empty">{{ 'orders.nothingNew' | t }}</p>
+        } @else {
+          <ul class="mcrs-orders-lines">
+            @for (line of lines(); track line.itemId) {
+              <li class="mcrs-orders-line mcrs-orders-draft-line">
+                <span class="mcrs-orders-line-name">{{ line.name }}</span>
+                <span class="mcrs-orders-line-unit">{{ price(line.priceCents) }}</span>
+                <span class="mcrs-orders-stepper">
+                  <button
+                    type="button"
+                    class="mcrs-orders-minus"
+                    [attr.aria-label]="'orders.less' | t: { name: line.name }"
+                    (click)="change(line, -1)"
+                  >
+                    −
+                  </button>
+                  <span class="mcrs-orders-qty" aria-live="polite">{{ line.qty }}</span>
+                  <button
+                    type="button"
+                    class="mcrs-orders-plus"
+                    [attr.aria-label]="'orders.more' | t: { name: line.name }"
+                    (click)="change(line, 1)"
+                  >
+                    +
+                  </button>
+                </span>
+                <span class="mcrs-orders-line-sum">{{ price(line.qty * line.priceCents) }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      @if (sent().length > 0) {
+        <section class="mcrs-orders-section" aria-labelledby="mcrs-orders-sent">
+          <h2 id="mcrs-orders-sent">{{ 'orders.sentLines' | t }}</h2>
+          <ul class="mcrs-orders-lines">
+            @for (line of sent(); track line.id) {
+              <li class="mcrs-orders-line mcrs-orders-sent-line">
+                <span class="mcrs-orders-line-name">{{ line.qty }} × {{ line.name }}</span>
+                @if (line.note) {
+                  <span class="mcrs-orders-line-note">{{ line.note }}</span>
+                }
+                <span class="mcrs-orders-line-sum">{{ price(line.qty * line.priceCents) }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+      @if (failed()) {
+        <p class="mcrs-orders-error" role="alert">{{ 'orders.billFailed' | t }}</p>
+      }
+
+      <p class="mcrs-orders-total">
+        <span>{{ 'orders.total' | t }}</span>
+        <span class="mcrs-orders-total-sum">{{ total() }}</span>
+      </p>
+      <button type="button" class="mcrs-orders-back" (click)="back()">
+        {{ 'orders.backToMenu' | t }}
+      </button>
+    </div>
+  `,
+  styles: `
+    .mcrs-orders-bill {
+      display: grid;
+      gap: var(--mcrs-space-3);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+    }
+    h2 {
+      margin: 0 0 var(--mcrs-space-2);
+      font-size: 1rem;
+      color: var(--mcrs-color-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .mcrs-orders-lines {
+      display: grid;
+      gap: var(--mcrs-space-2);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .mcrs-orders-line {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: var(--mcrs-space-1) var(--mcrs-space-2);
+      padding: var(--mcrs-space-2) var(--mcrs-space-3);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+    }
+    .mcrs-orders-line-name {
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .mcrs-orders-line-unit,
+    .mcrs-orders-line-note {
+      grid-column: 1;
+      color: var(--mcrs-color-muted);
+      font-size: 0.875rem;
+    }
+    .mcrs-orders-draft-line .mcrs-orders-line-name {
+      grid-column: 1;
+    }
+    .mcrs-orders-stepper {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      display: flex;
+      align-items: center;
+      gap: var(--mcrs-space-1);
+    }
+    .mcrs-orders-stepper button {
+      width: var(--mcrs-tap-target);
+      height: var(--mcrs-tap-target);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-bg);
+      color: var(--mcrs-color-text);
+      font: inherit;
+      font-size: 1.25rem;
+    }
+    .mcrs-orders-qty {
+      min-width: 1.5rem;
+      text-align: center;
+      font-weight: 700;
+    }
+    .mcrs-orders-line-sum {
+      grid-column: 2;
+      justify-self: end;
+    }
+    .mcrs-orders-sent-line {
+      color: var(--mcrs-color-muted);
+    }
+    .mcrs-orders-sent-line .mcrs-orders-line-sum {
+      grid-row: 1;
+    }
+    .mcrs-orders-empty {
+      margin: 0;
+      color: var(--mcrs-color-muted);
+    }
+    .mcrs-orders-error {
+      margin: 0;
+      color: var(--mcrs-color-danger);
+    }
+    .mcrs-orders-total {
+      display: flex;
+      justify-content: space-between;
+      margin: 0;
+      padding-top: var(--mcrs-space-2);
+      border-top: 2px solid var(--mcrs-color-border);
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    .mcrs-orders-back {
+      min-height: var(--mcrs-tap-target);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+      color: var(--mcrs-color-text);
+      font: inherit;
+    }
+  `,
+})
+export class BillPage {
+  private readonly draft = inject(DraftService);
+  private readonly store = inject(BillStore);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  /** Whether this page was reached from another page of the app (then back stays in the app). */
+  private readonly cameFromApp = this.router.lastSuccessfulNavigation() !== null;
+  /** The table of the address. */
+  private readonly id = signal('');
+  private readonly state = computed(() => this.store.bill(this.id())());
+
+  protected readonly lines = computed(() => this.draft.lines(this.id()));
+  protected readonly sent = computed(() => {
+    const state = this.state();
+    return state.status === 'loaded' ? (state.value.bill?.lines ?? []) : [];
+  });
+  protected readonly failed = computed(() => this.state().status === 'failed');
+  protected readonly heading = computed(() => {
+    const state = this.state();
+    return state.status === 'loaded' ? state.value.table.label : '';
+  });
+  protected readonly total = computed(() =>
+    formatCents(this.store.sentCents(this.id()) + this.draft.totalCents(this.id())),
+  );
+
+  constructor() {
+    inject(ActivatedRoute)
+      .paramMap.pipe(takeUntilDestroyed())
+      .subscribe((params) => {
+        this.id.set(params.get('tableId') ?? '');
+        void this.store.load(this.id()); // always fresh when the bill is opened
+      });
+  }
+
+  protected price(cents: number): string {
+    return formatCents(cents);
+  }
+
+  protected change(line: DraftLine, delta: number): void {
+    this.draft.change(this.id(), line.itemId, delta);
+  }
+
+  /** Back to where the waiter came from, or to the table's menu when the bill was opened directly. */
+  protected back(): void {
+    if (this.cameFromApp) this.location.back();
+    else void this.router.navigate(['/waiter/t', this.id()]);
+  }
+}

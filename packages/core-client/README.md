@@ -7,8 +7,9 @@ tokens.
 ```
 src/
   client-module.ts  ClientModule, provideClientModules(), buildRoutes(), CLIENT_MODULES
-  slots.ts          slot tokens (slotToken, SHELL_TOPBAR_LEFT/RIGHT) and <mcrs-slot>
-  shell.ts          <mcrs-shell>: top bar with the two slots, router outlet or mismatch screen
+  slots.ts          slot tokens (slotToken, SHELL_TOPBAR_LEFT/RIGHT, SHELL_BOTTOM) and <mcrs-slot>
+  shell.ts          <mcrs-shell>: top bar with the two slots, router outlet or mismatch screen,
+                    shell.bottom kept at the bottom of the screen
   areas.ts          AREA_ACCESS guards for /admin and /waiter, and their home page
   translate.ts      TranslateService, provideTranslations(), the t pipe (spec 11.5)
   settings-sections.ts  SettingsSection contract, provideSettingsSection(), CURRENT_USER

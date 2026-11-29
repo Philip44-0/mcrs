@@ -1,0 +1,216 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideLocationMocks } from '@angular/common/testing';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { provideClientModules, type ClientModule } from '@mcrs/core-client';
+import type { TableBill } from '@mcrs/shared';
+import { BillBar, tableOf } from './bill-bar';
+import { DraftService } from './draft.service';
+import orders from './index';
+
+/** Stands in for the item list of the catalog module. */
+@Component({ template: `<p class="items">items</p>` })
+class Items {}
+const catalog: ClientModule = {
+  id: 'catalog',
+  routes: [
+    {
+      area: 'waiter',
+      path: 't/:tableId/c/:categoryId/s/:subId',
+      loadComponent: () => Promise.resolve(Items),
+    },
+    { area: 'waiter', path: 't/:tableId', loadComponent: () => Promise.resolve(Items) },
+  ],
+};
+
+const cola = { id: 'i1', name: 'Cola', priceCents: 350 };
+const water = { id: 'i2', name: 'Water', priceCents: 200 };
+const sent: TableBill = {
+  table: { id: 't1', label: 'B1' },
+  bill: {
+    id: 'b1',
+    status: 'open',
+    lines: [
+      {
+        id: 'l1',
+        orderId: 'o1',
+        itemId: 'i9',
+        name: 'Beer',
+        priceCents: 400,
+        qty: 2,
+        note: 'no foam',
+      },
+    ],
+  },
+};
+
+async function start() {
+  localStorage.clear();
+  TestBed.configureTestingModule({
+    providers: [
+      provideClientModules([orders, catalog]),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideLocationMocks(),
+    ],
+  });
+  const http = TestBed.inject(HttpTestingController);
+  const harness = await RouterTestingHarness.create();
+  TestBed.inject(Router).setUpLocationChangeListener();
+  const draft = TestBed.inject(DraftService);
+  const bar = TestBed.createComponent(BillBar);
+
+  /** Answers the bill requests with `answer` and renders. */
+  async function settle(answer: TableBill = sent) {
+    for (let round = 0; round < 3; round++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      for (const request of http.match((r) => r.url.startsWith('/api/orders/bills/')))
+        request.flush(answer);
+    }
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    bar.detectChanges();
+  }
+  async function go(url: string, answer?: TableBill) {
+    const navigation = harness.navigateByUrl(url);
+    await settle(answer);
+    await navigation;
+    await settle(answer);
+  }
+  const page = () => harness.routeNativeElement as HTMLElement;
+  const barElement = () => bar.nativeElement as HTMLElement;
+  const url = () => TestBed.inject(Router).url;
+  return { http, harness, draft, go, settle, page, barElement, url };
+}
+
+describe('the bill bar', () => {
+  afterEach(() => localStorage.clear());
+
+  it('is shown below a table with the new pieces and the total, and opens the bill', async () => {
+    const { draft, go, barElement } = await start();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.add('t1', water);
+
+    await go('/waiter/t/t1/c/c1/s/s1');
+
+    const link = barElement().querySelector('a.mcrs-orders-bar')!;
+    expect(link.getAttribute('href')).toBe('/waiter/t/t1/bill');
+    expect(link.querySelector('.mcrs-orders-bar-count')!.textContent).toBe('3 new');
+    // sent 2 × 4.00 plus new 2 × 3.50 + 2.00
+    expect(link.querySelector('.mcrs-orders-bar-total')!.textContent).toBe('17.00');
+  });
+
+  it('follows the draft at once', async () => {
+    const { draft, go, barElement, settle } = await start();
+    await go('/waiter/t/t1/c/c1/s/s1', { table: sent.table, bill: null });
+    expect(barElement().querySelector('.mcrs-orders-bar-total')!.textContent).toBe('0.00');
+
+    draft.add('t1', water);
+    await settle();
+
+    expect(barElement().querySelector('.mcrs-orders-bar-count')!.textContent).toBe('1 new');
+    expect(barElement().querySelector('.mcrs-orders-bar-total')!.textContent).toBe('2.00');
+  });
+
+  it('is hidden outside a table and on the bill itself', async () => {
+    const { go, barElement } = await start();
+
+    await go('/waiter/tables');
+    expect(barElement().querySelector('a')).toBeNull();
+    await go('/waiter/t/t1/bill');
+    expect(barElement().querySelector('a')).toBeNull();
+  });
+
+  it('finds the table in the address', () => {
+    expect(tableOf('/waiter/t/t1')).toEqual({ tableId: 't1', onBill: false });
+    expect(tableOf('/waiter/t/t1/c/c1/s/s1?x=1')).toEqual({ tableId: 't1', onBill: false });
+    expect(tableOf('/waiter/t/t1/bill')).toEqual({ tableId: 't1', onBill: true });
+    expect(tableOf('/waiter/tables')).toBeNull();
+    expect(tableOf('/admin/tables')).toBeNull();
+  });
+});
+
+describe('the bill view', () => {
+  afterEach(() => localStorage.clear());
+
+  it('shows the new lines and, separately, the sent ones with the total', async () => {
+    const { draft, go, page } = await start();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+
+    await go('/waiter/t/t1/bill');
+
+    expect(page().querySelector('h1')!.textContent).toBe('B1');
+    const newLines = [...page().querySelectorAll('.mcrs-orders-draft-line')];
+    expect(newLines.map((l) => l.querySelector('.mcrs-orders-line-name')!.textContent)).toEqual([
+      'Cola',
+    ]);
+    expect(newLines[0]!.querySelector('.mcrs-orders-qty')!.textContent).toBe('2');
+    expect(newLines[0]!.querySelector('.mcrs-orders-line-sum')!.textContent).toBe('7.00');
+    const sentLines = [...page().querySelectorAll('.mcrs-orders-sent-line')];
+    expect(
+      sentLines.map((l) =>
+        [...l.querySelectorAll('span')].map((span) => span.textContent!.trim()).join(' '),
+      ),
+    ).toEqual(['2 × Beer no foam 8.00']);
+    expect(sentLines[0]!.querySelector('button')).toBeNull(); // sent lines cannot be changed
+    expect(page().querySelector('.mcrs-orders-total-sum')!.textContent).toBe('15.00');
+  });
+
+  it('changes new lines with plus and minus; at 0 the line disappears', async () => {
+    const { draft, go, page, settle } = await start();
+    draft.add('t1', cola);
+    draft.add('t1', water);
+    await go('/waiter/t/t1/bill');
+    const button = (name: string, which: 'plus' | 'minus') =>
+      [...page().querySelectorAll('.mcrs-orders-draft-line')]
+        .find((l) => l.querySelector('.mcrs-orders-line-name')!.textContent === name)!
+        .querySelector<HTMLButtonElement>(`.mcrs-orders-${which}`)!;
+
+    button('Cola', 'plus').click();
+    await settle();
+    expect(draft.quantity('t1', 'i1')).toBe(2);
+    expect(button('Cola', 'minus').getAttribute('aria-label')).toBe('One less Cola');
+
+    button('Water', 'minus').click();
+    await settle();
+
+    expect(draft.lines('t1').map((l) => l.name)).toEqual(['Cola']);
+    expect(page().querySelectorAll('.mcrs-orders-draft-line')).toHaveLength(1);
+    expect(page().querySelector('.mcrs-orders-total-sum')!.textContent).toBe('15.00');
+  });
+
+  it('says so when there is nothing new', async () => {
+    const { go, page } = await start();
+
+    await go('/waiter/t/t1/bill', { table: sent.table, bill: null });
+
+    expect(page().textContent).toContain('Nothing new yet.');
+    expect(page().querySelector('.mcrs-orders-sent-line')).toBeNull();
+  });
+
+  it('goes back to the sub-category the waiter came from', async () => {
+    const { go, page, settle, url } = await start();
+    await go('/waiter/t/t1/c/c1/s/s1');
+    await go('/waiter/t/t1/bill');
+
+    page().querySelector<HTMLButtonElement>('.mcrs-orders-back')!.click();
+    await settle();
+
+    expect(url()).toBe('/waiter/t/t1/c/c1/s/s1');
+  });
+
+  it('goes to the menu of the table when the bill was opened directly', async () => {
+    const { go, page, settle, url } = await start();
+    await go('/waiter/t/t1/bill');
+
+    page().querySelector<HTMLButtonElement>('.mcrs-orders-back')!.click();
+    await settle();
+
+    expect(url()).toBe('/waiter/t/t1');
+  });
+});

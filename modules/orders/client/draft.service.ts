@@ -87,6 +87,17 @@ export class DraftService implements OrderDraft {
     );
   }
 
+  /** Changes the quantity of a line by `delta` (+1 or -1); at 0 the line is removed. */
+  change(tableId: string, itemId: string, delta: number): void {
+    const lines = this.lines(tableId);
+    this.save(
+      tableId,
+      lines
+        .map((line) => (line.itemId === itemId ? { ...line, qty: line.qty + delta } : line))
+        .filter((line) => line.qty > 0),
+    );
+  }
+
   quantity(tableId: string, itemId: string): number {
     return this.lines(tableId).find((line) => line.itemId === itemId)?.qty ?? 0;
   }

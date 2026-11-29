@@ -7,7 +7,8 @@ import { SlotOutlet } from './slots';
 /**
  * The frame around every page (spec 11.2): a top bar with the slots `shell.topbar.left` and
  * `shell.topbar.right`, and the page of the current route below it, or the mismatch screen instead
- * when the handshake found that client and server do not match (spec 9). Mobile first: the bar stays at
+ * when the handshake found that client and server do not match (spec 9). Below the page the slot
+ * `shell.bottom` sticks to the bottom of the screen (for the bill bar), above the safe-area inset. Mobile first: the bar stays at
  * the top, respects the safe-area insets of phones, and its buttons are at least 44 px.
  */
 @Component({
@@ -27,6 +28,9 @@ import { SlotOutlet } from './slots';
         <router-outlet />
       }
     </main>
+    @if (!handshake.showMismatch()) {
+      <mcrs-slot class="mcrs-bottombar" name="shell.bottom" />
+    }
   `,
   styles: `
     :host {
@@ -61,6 +65,15 @@ import { SlotOutlet } from './slots';
       flex: 1;
       text-align: center;
       font-weight: 600;
+    }
+    .mcrs-bottombar {
+      position: sticky;
+      bottom: 0;
+      z-index: 10;
+      display: block;
+    }
+    .mcrs-bottombar:empty {
+      display: none;
     }
     .mcrs-page {
       flex: 1;
