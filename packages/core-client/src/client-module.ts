@@ -33,7 +33,8 @@ export interface ClientModule {
   id: string;
   routes?: ClientRoute[];
   slots?: SlotContribution[];
-  providers?: Provider[];
+  /** Providers, also environment providers such as `provideAppInitializer()`. */
+  providers?: Array<Provider | EnvironmentProviders>;
   /** CSS that is added to the page. Scope it with `[data-mcrs-module="<id>"]`. */
   styles?: string[];
 }

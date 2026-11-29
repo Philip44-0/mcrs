@@ -47,7 +47,7 @@ A lighter or darker shade of a token is made with `color-mix()`, for example the
 
 The tokens have a light and a dark palette. Dark is used when the device prefers it
 (`prefers-color-scheme`); `data-theme="light"` or `"dark"` on `<html>` overrides that (the `theme`
-module sets it). A module that only uses tokens needs nothing else. If you really need a colour of
+module sets it from the user's choice in the settings). A module that only uses tokens needs nothing else. If you really need a colour of
 your own, define it as a token of your own for both palettes:
 
 ```css

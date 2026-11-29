@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.53 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.54 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -853,6 +853,9 @@ The core defines design tokens as CSS custom properties, with light and dark pal
 They are defined in `packages/core-client/src/styles/tokens.css`, which the client build loads first. It also sets the page background, text and font, and gives buttons, inputs and selects at least `--mcrs-tap-target` height (buttons also width). `data-theme="light"` or `"dark"` on `<html>` overrides `prefers-color-scheme`.
 
 - The `theme` module adds a manual light/dark/system choice (`data-theme` attribute, stored per device).
+  - A device settings section "Appearance" (`theme.mode`, for everybody) with three choices: like the device, light, dark. The choice is applied at once and kept in the device settings of `theme` (`mcrs.settings.theme`, `{ mode }`); "like the device" removes `data-theme`.
+  - No flash of the other palette: `apps/client/public/theme-boot.js`, loaded in `<head>` before anything is drawn, applies a saved `light` or `dark` (a file, because the Content Security Policy blocks inline scripts). The module applies the choice again when the app starts. Without the module the boot script finds nothing saved and the device's preference applies.
+- `ClientModule.providers` also takes environment providers (for example `provideAppInitializer()`).
 - A module can override tokens inside its own scope with `[data-mcrs-module="<id>"]` in the `styles` of its `ClientModule`. The core sets the attribute: on `<main>` the module of the page shown (`data.module` of the route; none on core pages), and around every slot contribution an element with its module's id (`display: contents`, so the layout does not change).
 - The dark palette defines every colour token of the light one. The styling guide for module authors is `docs/styling.md`.
 - Minimum tap target 44 px, bill bar fixed at the bottom of the screen, safe-area insets respected.
@@ -1215,6 +1218,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.54    | Theme module (11.4): Appearance section, `data-theme` per device, boot script against a flash of the wrong palette.                                                                                                                        |
 | 0.53    | Theming (11.4): tokens `on-danger`, `backdrop`, `shadow`; the core sets `data-mcrs-module` on pages and slot contributions; styling guide.                                                                                                 |
 | 0.52    | Back button (11.3): history depth, `data.parent` with parameters, area home as fallback, start pages without it.                                                                                                                           |
 | 0.51    | Live updates (10): `catalog.changed`, `tables.changed`, `stock.changed` from the modules; waiter screens reload quietly.                                                                                                                   |
