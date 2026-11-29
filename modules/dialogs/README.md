@@ -38,7 +38,8 @@ save() { this.ref.close(this.changed); }
 
 ## Behaviour
 
-- Modal with a focus trap: the focus moves into the dialog and comes back to where it was.
+- Modal with a focus trap: the focus moves to the first field or button of the content (not to the
+  close button), so a form can be typed into at once, and comes back to where it was afterwards.
 - Escape, a click on the backdrop and the close button dismiss it (result `undefined`), unless
   `dismissible: false`, which also hides the close button.
 - The title is shown in the header and is the dialog's accessible name.

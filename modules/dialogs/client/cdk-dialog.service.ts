@@ -8,6 +8,10 @@ import { DialogFrame, type FrameData } from './dialog-frame';
 
 let nextId = 0;
 
+const BODY_FOCUS = ['input', 'select', 'textarea', 'button', '[tabindex]:not([tabindex="-1"])']
+  .map((selector) => `.mcrs-dialog-body ${selector}:not([disabled])`)
+  .join(', ');
+
 /**
  * The default implementation of `dialog@1` (spec 11.6), on the Angular CDK Dialog: a modal with a
  * focus trap (the focus moves into the dialog and comes back to where it was afterwards), Escape and
@@ -46,7 +50,9 @@ export class CdkDialogService implements DialogService {
       panelClass: ['mcrs-dialog-panel', `mcrs-dialog-${options.size ?? 'medium'}`],
       ariaModal: true,
       ariaLabelledBy: options.title === undefined ? null : titleId,
-      autoFocus: 'first-tabbable',
+      // The first field or button of the content, not the close button in the header: so a form can be
+      // typed into at once, and Enter does not close the dialog.
+      autoFocus: BODY_FOCUS,
       restoreFocus: true,
     });
     this.open_.push(cdkRef as CdkDialogRef<unknown>);

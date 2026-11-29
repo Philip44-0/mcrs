@@ -3,7 +3,7 @@
   "name": "Catalog",
   "version": "1.0.0",
   "mcrs": "^1.0.0",
-  "parts": ["server"],
+  "parts": ["server", "client"],
   "provides": ["catalog@1"],
-  "requires": ["storage@1", "auth@1"]
+  "requires": ["storage@1", "auth@1", "dialog@1"]
 }

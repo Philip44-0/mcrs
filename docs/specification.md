@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.28 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.29 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -847,7 +847,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - Texts are passed already translated.
 - The Angular tokens are in `@mcrs/core-client`: modules inject `DIALOG_SERVICE`; a component shown in a dialog injects `DIALOG_DATA` and `DIALOG_REF`. Nobody imports the `dialogs` module itself.
 - The `dialogs` module (client only, `provides: ["dialog@1"]`) is built on the Angular CDK Dialog (`@angular/cdk`):
-  - a modal with a focus trap; the focus moves into the dialog and returns to where it was;
+  - a modal with a focus trap; the focus moves to the first field or button of the content (not to the close button in the header, so a form can be typed into at once) and returns to where it was;
   - Escape and a click on the backdrop close it, unless `dismissible: false`;
   - a header with the title (the dialog's accessible name) and a close button.
 - Sizes on larger screens: `small` 24 rem, `medium` 36 rem, `large` 56 rem. Below 40 rem every dialog is a full-width sheet at the bottom with the phone's safe area respected, and the buttons of `confirm` are stacked and full width.
@@ -961,6 +961,10 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - Not found: 404 `catalog.categoryNotFound` / `catalog.itemNotFound`.
 - **Events** `catalog.item.created` / `updated` / `removed` with `{ itemId }`.
 - **Admin screens** (nested): level 1 categories, level 2 sub-categories, level 3 items. Each list ends with a **"+" tile**; tapping it opens a dialog.
+  - Addresses: `/admin/catalog` (categories), `/admin/catalog/:categoryId` (its sub-categories), `/admin/catalog/:categoryId/:subCategoryId` (the items). The admin home page links to `/admin/catalog` (slot `area.menu.admin`).
+  - Entries are big tiles (two columns on a phone, more on larger screens): tapping a category or sub-category opens the next level; items show their price. The "+" tile is always the last tile. Above the title, links lead back up (Catalog › Drinks).
+  - The "+" tile opens a dialog (`dialog@1`, so the catalog `requires` it): a name for categories and sub-categories, name and price for items. A new entry is added at the end of the list.
+  - Prices are typed with up to two decimals, with a point or a comma (`3,5` is 3.50), and shown with two decimals.
 - **Item form:** name (required), price (required, two decimals, stored as integer cents). Other modules add fields through the slot `catalog.item.form.field` (for example stock's optional remaining quantity).
 - **Every entry** has Edit and Delete (soft delete), a drag/up/down area through `list.row.controls`, and items and categories can be **deactivated**.
 - **Deactivated or unavailable** entries are greyed out and show `(No longer available)` (key `catalog.item.unavailable`).
@@ -1136,6 +1140,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.29    | Catalog admin screens (13.1): addresses, tiles, "+" dialogs, typing prices; dialogs focus the first field of the content (11.6).                                                                                                           |
 | 0.28    | Catalog data and API (13.1, 7.3): collections, two levels, validation, endpoints, deleting, reorder, events; `listOrderables` request optional.                                                                                            |
 | 0.27    | Dialogs (11.6): `dialog@1` contract in shared, tokens in core-client, `dialogs` module on the Angular CDK, sizes and the sheet on small screens.                                                                                           |
 | 0.26    | Module overview (12.2): `GET /api/settings/_modules`, no config blocks, section order, copy on plain HTTP, phone layout.                                                                                                                   |

@@ -1,0 +1,62 @@
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/core-client';
+
+/** The catalog's entry on the admin home page (slot `area.menu.admin`). */
+@Component({
+  selector: 'mcrs-catalog-menu-entry',
+  imports: [RouterLink, TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<a class="mcrs-catalog-entry" routerLink="/admin/catalog">{{
+    'catalog.title' | t
+  }}</a>`,
+  styles: `
+    .mcrs-catalog-entry {
+      display: flex;
+      align-items: center;
+      min-height: 4rem;
+      padding: 0 var(--mcrs-space-3);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+      color: var(--mcrs-color-text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+  `,
+})
+export class CatalogMenuEntry {}
+
+const page = () => import('./catalog-admin.page').then((m) => m.CatalogAdminPage);
+
+/**
+ * The client part of the catalog module: the admin screens for categories, sub-categories and items
+ * (spec 13.1), reached from the admin home page.
+ */
+const catalog: ClientModule = {
+  id: 'catalog',
+  routes: [
+    { area: 'admin', path: 'catalog', loadComponent: page },
+    { area: 'admin', path: 'catalog/:categoryId', loadComponent: page },
+    { area: 'admin', path: 'catalog/:categoryId/:subCategoryId', loadComponent: page },
+  ],
+  slots: [{ slot: 'area.menu.admin', component: CatalogMenuEntry, order: 10 }],
+  providers: [
+    provideTranslations({
+      'catalog.title': 'Catalog',
+      'catalog.path': 'Where you are',
+      'catalog.loading': 'Loading…',
+      'catalog.loadFailed': 'The catalog could not be loaded.',
+      'catalog.newCategory': 'New category',
+      'catalog.newSubCategory': 'New sub-category',
+      'catalog.newItem': 'New item',
+      'catalog.name': 'Name',
+      'catalog.price': 'Price',
+      'catalog.create': 'Create',
+      'catalog.nameRequired': 'Please enter a name.',
+      'catalog.priceInvalid': 'Please enter a price like 3.50.',
+    }),
+  ],
+};
+
+export default catalog;
