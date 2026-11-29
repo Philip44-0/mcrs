@@ -5,6 +5,7 @@ import { addSessionRoutes, Sessions } from './session';
 import { addSetupRoutes } from './setup';
 import { loadSigningKey } from './signing-key';
 import { USERS, Users } from './users';
+import { addUserRoutes } from './users-api';
 
 let users: Users | undefined;
 
@@ -45,6 +46,7 @@ const auth: ServerModule = {
 
     addSetupRoutes(context.routes, users, storage);
     addSessionRoutes(context.routes, users, sessions);
+    addUserRoutes(context.routes, users, sessions, storage);
   },
 
   stop() {

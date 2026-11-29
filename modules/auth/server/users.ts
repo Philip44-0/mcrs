@@ -6,6 +6,7 @@ import {
   type CollectionDef,
   type Options,
   type StorageProvider,
+  type UserSummary,
 } from '@mcrs/shared';
 import { hashPassword, verifyPassword } from './password';
 
@@ -154,6 +155,74 @@ export class Users {
       );
   }
 
+  /** All users (not the removed ones), oldest first. */
+  list(options?: Options): Promise<UserRecord[]> {
+    return this.collection.list({}, options);
+  }
+
+  /** How many users are active and have the role `admin`. */
+  async activeAdmins(options?: Options): Promise<number> {
+    const active = await this.collection.list({ where: { active: true } }, options);
+    return active.filter((user) => user.roles.includes('admin')).length;
+  }
+
+  /**
+   * Changes fields of a user. `displayName` and `roles` are checked with the usual rules. Does not
+   * check who may do it, nor the last admin: the caller does.
+   */
+  async update(
+    id: string,
+    change: Partial<
+      Pick<UserRecord, 'displayName' | 'roles' | 'active' | 'mustChangePassword' | 'tokenVersion'>
+    >,
+    options?: Options,
+  ): Promise<UserRecord> {
+    const patch: Partial<UserRecord> = { ...change };
+    if (change.displayName !== undefined)
+      patch.displayName = this.checkDisplayName(change.displayName);
+    if (change.roles !== undefined) patch.roles = this.checkRoles(change.roles);
+    return this.collection.update(id, patch, options);
+  }
+
+  /**
+   * Gives the user a new password (checked with the rules) and raises the tokenVersion, so every
+   * session of the user ends.
+   */
+  async setPassword(
+    user: UserRecord,
+    password: string,
+    mustChangePassword: boolean,
+    options?: Options,
+  ): Promise<UserRecord> {
+    this.checkNewPassword(password);
+    return this.collection.update(
+      user.id,
+      {
+        passwordHash: await hashPassword(password),
+        mustChangePassword,
+        tokenVersion: user.tokenVersion + 1,
+      },
+      options,
+    );
+  }
+
+  /** Removes the user (soft delete) after raising the tokenVersion. The username is free again. */
+  async remove(user: UserRecord, options?: Options): Promise<void> {
+    await this.collection.update(user.id, { tokenVersion: user.tokenVersion + 1 }, options);
+    await this.collection.remove(user.id, options);
+  }
+
+  /** The user as the admin API shows it. */
+  toSummary(user: UserRecord): UserSummary {
+    return {
+      ...this.toAuthUser(user),
+      active: user.active,
+      mustChangePassword: user.mustChangePassword,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
+  }
+
   /** The user as the `auth@1` contract describes it: no hash, no internal fields. */
   toAuthUser(user: UserRecord): AuthUser {
     return {
@@ -175,7 +244,7 @@ export class Users {
     return username;
   }
 
-  private checkDisplayName(value: unknown): string {
+  checkDisplayName(value: unknown): string {
     const displayName = typeof value === 'string' ? value.trim() : '';
     if (displayName === '' || lengthOf(displayName) > MAX_DISPLAY_NAME_LENGTH)
       throw new ApiError(
@@ -186,7 +255,7 @@ export class Users {
     return displayName;
   }
 
-  private checkRoles(value: unknown): string[] {
+  checkRoles(value: unknown): string[] {
     const roles = Array.isArray(value) ? value : [];
     if (
       roles.length === 0 ||

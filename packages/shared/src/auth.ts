@@ -40,3 +40,44 @@ export interface Session {
   /** The user has to choose a new password before working. */
   mustChangePassword: boolean;
 }
+
+/** A user as the admin API (`/api/auth/users`) shows it: no password hash, no token version. */
+export interface UserSummary extends AuthUser {
+  active: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** `POST /api/auth/users`. `mustChangePassword` defaults to true: the password is a temporary one. */
+export interface CreateUserRequest {
+  username: string;
+  displayName: string;
+  password: string;
+  roles: string[];
+  mustChangePassword?: boolean;
+}
+
+/**
+ * `PATCH /api/auth/users/:id`: only the fields to change. Deactivating (`active: false`) needs
+ * `adminPassword`, the password of the admin who asks.
+ */
+export interface UpdateUserRequest {
+  displayName?: string;
+  roles?: string[];
+  active?: boolean;
+  mustChangePassword?: boolean;
+  adminPassword?: string;
+}
+
+/** `POST /api/auth/users/:id/reset-password`: a new temporary password, confirmed with the admin's. */
+export interface ResetPasswordRequest {
+  password: string;
+  adminPassword: string;
+}
+
+/** `POST /api/auth/change-password`: the logged-in user changes their own password. */
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}

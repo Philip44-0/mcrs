@@ -53,6 +53,13 @@ describe('the auth module', () => {
       'POST /login "public"',
       'POST /logout "public"',
       'GET /me "authenticated"',
+      'GET /users {"roles":["admin"]}',
+      'GET /users/:id {"roles":["admin"]}',
+      'POST /users {"roles":["admin"]}',
+      'PATCH /users/:id {"roles":["admin"]}',
+      'POST /users/:id/reset-password {"roles":["admin"]}',
+      'DELETE /users/:id {"roles":["admin"]}',
+      'POST /change-password "authenticated"',
     ]);
   });
 
