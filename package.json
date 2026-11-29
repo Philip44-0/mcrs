@@ -12,10 +12,11 @@
     "dev:server": "npm run dev -w @mcrs/server",
     "dev:client": "npm start -w @mcrs/client",
     "build": "npm run build --workspaces --if-present",
-    "test": "npm run test:ci --workspaces --if-present",
+    "test": "npm run test:ci --workspaces --if-present && npm run test:tools",
     "lint": "npm run lint --workspaces --if-present",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:tools": "node --test \"tools/*.test.mjs\""
   },
   "devDependencies": {
     "prettier": "^3.9.9"

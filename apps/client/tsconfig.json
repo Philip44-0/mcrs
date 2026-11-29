@@ -15,7 +15,8 @@
     "module": "preserve",
     "paths": {
       "@mcrs/shared": ["../../packages/shared/src/index.ts"],
-      "@mcrs/core-client": ["../../packages/core-client/src/index.ts"]
+      "@mcrs/core-client": ["../../packages/core-client/src/index.ts"],
+      "@mcrs/modules/*": ["../../modules/*/client/index.ts"]
     }
   },
   "angularCompilerOptions": {

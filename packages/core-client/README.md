@@ -18,7 +18,7 @@ src/
 ```ts
 import type { ClientModule } from '@mcrs/core-client';
 
-export const catalog: ClientModule = {
+const catalog: ClientModule = {
   id: 'catalog',
   routes: [
     { area: 'admin', path: 'catalog', loadComponent: () => import('./admin').then((m) => m.Admin) },
@@ -27,6 +27,7 @@ export const catalog: ClientModule = {
   providers: [],
   styles: ['[data-mcrs-module="catalog"] .price { font-weight: 600; }'],
 };
+export default catalog;
 ```
 
 - `area` is `public` (`/<path>`), `admin` (`/admin/<path>`) or `waiter` (`/waiter/<path>`). Two
@@ -34,8 +35,9 @@ export const catalog: ClientModule = {
 - `slots` put components into slots (spec 11.2). Lower `order` comes first (default 100).
 - `styles` are added to the page once. Scope them with `[data-mcrs-module="<id>"]`.
 
-The app passes the list of installed modules to `provideClientModules(modules)`. Until the generator
-(issue #29) writes that list from `mcrs.config.json`, it is in `apps/client/src/app/modules.ts`.
+The client part is `client/index.ts` of the module and exports the `ClientModule` as default export.
+`tools/gen-client-modules.mjs` writes the list of installed modules from `mcrs.config.json` to
+`apps/client/src/app/modules.generated.ts`, and the app passes it to `provideClientModules()`.
 
 ## Tests
 
