@@ -1,17 +1,20 @@
 import type { ModuleContext } from '@mcrs/core-server';
 import type { AuthProvider, StorageProvider } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import auth, { currentUsers } from './index';
+import { stopAll, tempDir } from './testing';
+
+afterEach(stopAll);
 
 /** What the module sees: only the parts of the context that it uses. */
-function contextFor(config: Record<string, unknown>, storage: StorageProvider) {
+function contextFor(config: Record<string, unknown>, storage: StorageProvider, dataDir: string) {
   const provided = new Map<string, unknown>();
   const routes: string[] = [];
   const context = {
     id: 'auth',
     config,
-    dataDir: '/data',
+    dataDir,
     log: { debug() {}, info() {}, warn() {}, error() {} },
     routes: {
       add: (route: { method: string; path: string; access: unknown }) =>
@@ -31,21 +34,31 @@ function contextFor(config: Record<string, unknown>, storage: StorageProvider) {
 describe('the auth module', () => {
   it('defines auth_users and provides auth@1', async () => {
     const storage = createMemoryStorage();
-    const { context, provided, routes } = contextFor({ minPasswordLength: 8 }, storage);
+    const { context, provided, routes } = contextFor(
+      { minPasswordLength: 8 },
+      storage,
+      await tempDir(),
+    );
 
     await auth.register(context);
     await storage.migrate();
 
     const provider = provided.get('auth@1') as AuthProvider;
     expect(typeof provider.user).toBe('function');
-    expect(await provider.user({})).toBeNull(); // nobody can log in yet (sessions come with #24)
+    expect(await provider.user({ headers: {} })).toBeNull(); // no session cookie
     await expect(storage.collection('auth_users').list()).resolves.toEqual([]);
-    expect(routes).toEqual(['GET /setup-status "public"', 'POST /setup "public"']);
+    expect(routes).toEqual([
+      'GET /setup-status "public"',
+      'POST /setup "public"',
+      'POST /login "public"',
+      'POST /logout "public"',
+      'GET /me "authenticated"',
+    ]);
   });
 
   it('uses minPasswordLength from its config', async () => {
     const storage = createMemoryStorage();
-    const { context } = contextFor({ minPasswordLength: 10 }, storage);
+    const { context } = contextFor({ minPasswordLength: 10 }, storage, await tempDir());
 
     await auth.register(context);
     await storage.migrate();

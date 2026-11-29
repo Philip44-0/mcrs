@@ -1,19 +1,25 @@
 # auth
 
-The default auth module: users and their passwords, and the capability `auth@1` (see
+The default auth module: users and their passwords, sessions, and the capability `auth@1` (see
 `packages/shared/src/auth.ts`). Required: MCRS does not start without a provider of `auth@1`.
 
-Sessions (login, logout, the cookie), rate limiting, CSRF protection and the user management API come
-in the next issues of milestone M03. Until then `auth@1` reports nobody as
-logged in, so only public routes can be reached.
+Rate limiting, CSRF protection and the user management API come in the next issues of milestone M03.
 
 ## Configuration
 
 ```json
-{ "id": "auth", "path": "modules/auth", "config": { "minPasswordLength": 8 } }
+{
+  "id": "auth",
+  "path": "modules/auth",
+  "config": { "minPasswordLength": 8, "sessionHours": 12, "secureCookie": "auto" }
+}
 ```
 
 - `minPasswordLength`: the fewest characters a password may have. Default 8, at least 8, at most 128.
+- `sessionHours`: how long a session lasts without requests. Default 12, at most 720.
+- `secureCookie`: `"auto"` (default: the cookie is `Secure` when the request came over HTTPS), `true` or
+  `false`. Plain HTTP on a local network needs `"auto"` or `false`. Behind a reverse proxy that ends
+  TLS, the server sees plain HTTP, so use `true` there.
 
 ## First-run setup
 
@@ -33,6 +39,25 @@ from a network you do not trust.
 
 The client part (`client/`) has `SetupService` and the setup screen `SetupComponent`. The screen is
 not routed yet: the login screen (issue #31) shows it while setup is needed.
+
+## Sessions
+
+- `POST /api/auth/login` with `{ "username", "password" }` (public) answers
+  `{ "user", "mustChangePassword" }` and sets the cookie `mcrs_session`. A wrong password, an unknown
+  user and an inactive user all get the same 401 `auth.invalidCredentials`, and unknown users still
+  cost one hash, so neither the message nor the time tells whether a user exists.
+- `GET /api/auth/me` (logged in) answers `{ "user", "mustChangePassword" }`.
+- `POST /api/auth/logout` (public) removes the cookie (204).
+
+The cookie holds a JWT (HS256) with `sub` (user id), `roles`, `tv` (tokenVersion), `iat` and `exp`. It is
+`HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` as `secureCookie` says.
+
+- A session counts while the token is valid, the user exists and is active, and `tv` is the user's
+  current `tokenVersion`. Raising `tokenVersion` logs the user out on every device.
+- Roles are checked against the database, so a changed role counts at once.
+- Sliding: once half of the lifetime has passed, the next request gets a fresh cookie.
+- The signing key (256 random bits) is made on the first start in `dataDir/secrets/auth-session.key`.
+  Back it up with the database. Deleting it logs everybody out. A damaged key file stops the startup.
 
 ## Users
 

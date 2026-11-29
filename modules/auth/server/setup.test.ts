@@ -1,61 +1,18 @@
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
-import type { StorageProvider } from '@mcrs/shared';
-import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
-import auth, { currentUsers } from './index';
+import { currentUsers } from './index';
+import { startAuth, stopAll } from './testing';
 
-const servers: Server[] = [];
+afterEach(stopAll);
 
-afterEach(async () => {
-  await auth.stop?.({} as ModuleContext);
-  await Promise.all(
-    servers
-      .splice(0)
-      .map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
-  );
-});
-
-const silent = { debug() {}, info() {}, warn() {}, error() {} };
-
-/** A server with only the auth module (on the in-memory storage), as the core would run it. */
 async function start() {
-  const storage: StorageProvider = createMemoryStorage();
-  const http = createHttpApp({ log: createLogger('http', silent), auth: () => undefined });
-  const context = {
-    id: 'auth',
-    config: { minPasswordLength: 8 },
-    dataDir: '/data',
-    log: silent,
-    routes: http.routes.scoped('auth'),
-    capabilities: {
-      get: () => storage,
-      provide() {},
-    },
-  } as unknown as ModuleContext;
-
-  await auth.register(context);
-  await storage.migrate();
-  await auth.start?.(context);
-  http.finish();
-
-  const server = http.app.listen(0);
-  servers.push(server);
-  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/auth`;
-
+  const { call } = await startAuth();
   const status = async () => {
-    const response = await fetch(`${url}/setup-status`);
-    return { status: response.status, body: await response.json() };
+    const { status, body } = await call('GET', '/auth/setup-status');
+    return { status, body };
   };
   const setup = async (body: unknown) => {
-    const response = await fetch(`${url}/setup`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    return { status: response.status, body: await response.json() };
+    const { status, body: answer } = await call('POST', '/auth/setup', body);
+    return { status, body: answer };
   };
   return { status, setup };
 }

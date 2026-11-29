@@ -9,7 +9,22 @@
   "configSchema": {
     "type": "object",
     "properties": {
-      "minPasswordLength": { "type": "integer", "minimum": 8, "maximum": 128, "default": 8 }
+      "minPasswordLength": {
+        "type": "integer",
+        "minimum": 8,
+        "maximum": 128,
+        "default": 8
+      },
+      "secureCookie": {
+        "enum": ["auto", true, false],
+        "default": "auto"
+      },
+      "sessionHours": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 720,
+        "default": 12
+      }
     },
     "additionalProperties": false
   }
