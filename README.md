@@ -16,7 +16,8 @@ everything beyond a small skeleton is a replaceable module.
 - Administrators manage users (through the API for now), build the menu (categories,
   sub-categories and items with prices), define tables, switch entries off and on, and edit or
   delete them.
-- Waiters pick their table; tables with an open bill stand out.
+- Waiters pick their table (tables with an open bill stand out) and walk the menu down to the
+  items; unavailable items are greyed out.
 - A settings page behind the cog, with per-device and global settings.
 - The client refuses to run against a server with different modules and says why.
 

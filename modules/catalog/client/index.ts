@@ -28,10 +28,11 @@ import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/cor
 export class CatalogMenuEntry {}
 
 const page = () => import('./catalog-admin.page').then((m) => m.CatalogAdminPage);
+const waiter = () => import('./catalog-waiter.page').then((m) => m.CatalogWaiterPage);
 
 /**
  * The client part of the catalog module: the admin screens for categories, sub-categories and items
- * (spec 13.1), reached from the admin home page.
+ * (spec 13.1), reached from the admin home page, and the waiter screens below a table (spec 11.3).
  */
 const catalog: ClientModule = {
   id: 'catalog',
@@ -39,6 +40,9 @@ const catalog: ClientModule = {
     { area: 'admin', path: 'catalog', loadComponent: page },
     { area: 'admin', path: 'catalog/:categoryId', loadComponent: page },
     { area: 'admin', path: 'catalog/:categoryId/:subCategoryId', loadComponent: page },
+    { area: 'waiter', path: 't/:tableId', loadComponent: waiter },
+    { area: 'waiter', path: 't/:tableId/c/:categoryId', loadComponent: waiter },
+    { area: 'waiter', path: 't/:tableId/c/:categoryId/s/:subId', loadComponent: waiter },
   ],
   slots: [{ slot: 'area.menu.admin', component: CatalogMenuEntry, order: 10 }],
   providers: [
@@ -66,6 +70,10 @@ const catalog: ClientModule = {
       'catalog.conflictInForm':
         'Somebody else changed this meanwhile. Close the form and open it again.',
       'catalog.item.unavailable': '(No longer available)',
+      'catalog.item.soldOut': 'Sold out',
+      'catalog.menu': 'Menu',
+      'catalog.retry': 'Try again',
+      'catalog.nothingHere': 'Nothing here yet.',
       'catalog.inheritedOff': '{name} is switched off, so nothing in it can be ordered.',
       'catalog.editItem': 'Edit item',
       'catalog.nameRequired': 'Please enter a name.',

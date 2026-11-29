@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { CatalogCategory, CatalogItem, CategoryContents } from '@mcrs/shared';
+import type { CatalogCategory, CatalogItem, CategoryContents, Orderable } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 
 /** The catalog API of the server part (`/api/catalog`). */
@@ -89,5 +89,15 @@ export class CatalogApi {
   /** The order of the children of `parentId` (null: the top-level categories). */
   async reorder(parentId: string | null, orderedIds: string[]): Promise<void> {
     await firstValueFrom(this.http.post('/api/catalog/reorder', { parentId, orderedIds }));
+  }
+
+  /** What waiters see of a sub-category: its items with availability (`catalog.items.list`). */
+  async orderables(subCategoryId: string): Promise<Orderable[]> {
+    const answer = await firstValueFrom(
+      this.http.get<{ orderables: Orderable[] }>(
+        `/api/catalog/categories/${subCategoryId}/orderables`,
+      ),
+    );
+    return answer.orderables;
   }
 }

@@ -50,6 +50,16 @@ const catalog: ServerModule = {
       handler: async (request, response) =>
         void response.json({ items: await store.listItems(id(request)) }),
     });
+    // What waiters see of a sub-category: its items with availability, through the filters.
+    routes.add({
+      method: 'GET',
+      path: '/categories/:id/orderables',
+      access: 'authenticated',
+      handler: async (request, response) => {
+        await store.getCategory(id(request)); // 404 for an unknown category
+        response.json({ orderables: await store.listOrderables(id(request), request) });
+      },
+    });
     routes.add({
       method: 'POST',
       path: '/categories',
