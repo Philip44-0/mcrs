@@ -1,0 +1,207 @@
+import {
+  ApiError,
+  StorageError,
+  type AuthUser,
+  type BaseRecord,
+  type CollectionDef,
+  type Options,
+  type StorageProvider,
+} from '@mcrs/shared';
+import { hashPassword, verifyPassword } from './password';
+
+/**
+ * The users (collection `auth_users`). Usernames are stored in lowercase, so that they are unique
+ * without minding upper and lower case: "Anna" and "anna" are the same user.
+ */
+export const USERS: CollectionDef = {
+  name: 'auth_users',
+  schemaVersion: 1,
+  fields: {
+    username: 'string',
+    displayName: 'string',
+    passwordHash: 'string',
+    roles: 'json',
+    active: 'boolean',
+    tokenVersion: 'number',
+    mustChangePassword: 'boolean',
+  },
+  unique: [['username']],
+};
+
+export interface UserRecord extends BaseRecord {
+  username: string;
+  displayName: string;
+  passwordHash: string;
+  roles: string[];
+  active: boolean;
+  /** Raising it logs the user out everywhere (it is part of every session token). */
+  tokenVersion: number;
+  mustChangePassword: boolean;
+}
+
+export interface NewUser {
+  username: string;
+  displayName: string;
+  password: string;
+  roles: string[];
+  mustChangePassword?: boolean;
+}
+
+export interface UserRules {
+  /** Passwords need at least this many characters (config `minPasswordLength`, default 8). */
+  minPasswordLength: number;
+}
+
+/** 3 to 32 letters, digits, ".", "_" and "-"; starting with a letter or digit. */
+const USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+/** Roles are an open set: lowercase letters, digits and "-", starting with a letter. */
+const ROLE = /^[a-z][a-z0-9-]{0,31}$/;
+const MAX_PASSWORD_LENGTH = 1024;
+const MAX_DISPLAY_NAME_LENGTH = 100;
+
+/** The same spelling for storing and for looking up: trimmed and in lowercase. */
+export function normalizeUsername(username: string): string {
+  return username.trim().toLowerCase();
+}
+
+/** Characters as people count them (code points), not UTF-16 units. */
+const lengthOf = (text: string): number => [...text].length;
+
+export class Users {
+  private readonly storage: StorageProvider;
+  private readonly rules: UserRules;
+
+  constructor(storage: StorageProvider, rules: UserRules) {
+    this.storage = storage;
+    this.rules = rules;
+  }
+
+  private get collection() {
+    return this.storage.collection<UserRecord>(USERS.name);
+  }
+
+  /** How many users exist (also inactive ones). */
+  async count(options?: Options): Promise<number> {
+    return (await this.collection.list({}, options)).length;
+  }
+
+  async get(id: string, options?: Options): Promise<UserRecord | null> {
+    return this.collection.get(id, options);
+  }
+
+  /** The user with this username, in any case; null when there is none. */
+  async findByUsername(username: string, options?: Options): Promise<UserRecord | null> {
+    const [user] = await this.collection.list(
+      { where: { username: normalizeUsername(username) }, limit: 1 },
+      options,
+    );
+    return user ?? null;
+  }
+
+  /**
+   * Checks the input, hashes the password and stores the user. Throws `ApiError` 400 for input that
+   * breaks the rules and 409 `auth.usernameTaken` when the username exists (in any case).
+   */
+  async create(input: NewUser, options?: Options): Promise<UserRecord> {
+    const username = this.checkUsername(input.username);
+    const displayName = this.checkDisplayName(input.displayName);
+    const roles = this.checkRoles(input.roles);
+    this.checkNewPassword(input.password);
+
+    if ((await this.findByUsername(username, options)) !== null) throw taken(username);
+    const passwordHash = await hashPassword(input.password);
+    try {
+      return await this.collection.insert(
+        {
+          username,
+          displayName,
+          passwordHash,
+          roles,
+          active: true,
+          tokenVersion: 0,
+          mustChangePassword: input.mustChangePassword ?? false,
+        },
+        options,
+      );
+    } catch (error) {
+      // Somebody else took it while the password was being hashed.
+      if (error instanceof StorageError && error.code === 'unique-violation') throw taken(username);
+      throw error;
+    }
+  }
+
+  /** Whether the password is the user's. */
+  checkPassword(user: UserRecord, password: string): Promise<boolean> {
+    return verifyPassword(user.passwordHash, password);
+  }
+
+  /** The rules for a new password: at least `minPasswordLength`, at most 1024 characters. */
+  checkNewPassword(password: unknown): void {
+    const length = typeof password === 'string' ? lengthOf(password) : 0;
+    if (length < this.rules.minPasswordLength)
+      throw new ApiError(
+        400,
+        'auth.passwordTooShort',
+        `The password needs at least ${this.rules.minPasswordLength} characters.`,
+        { minLength: this.rules.minPasswordLength },
+      );
+    if (length > MAX_PASSWORD_LENGTH)
+      throw new ApiError(
+        400,
+        'auth.passwordTooLong',
+        `The password can have at most ${MAX_PASSWORD_LENGTH} characters.`,
+        { maxLength: MAX_PASSWORD_LENGTH },
+      );
+  }
+
+  /** The user as the `auth@1` contract describes it: no hash, no internal fields. */
+  toAuthUser(user: UserRecord): AuthUser {
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      roles: [...user.roles],
+    };
+  }
+
+  private checkUsername(value: unknown): string {
+    const username = typeof value === 'string' ? normalizeUsername(value) : '';
+    if (!USERNAME.test(username))
+      throw new ApiError(
+        400,
+        'auth.invalidUsername',
+        'A username has 3 to 32 characters: letters a to z, digits, ".", "_" and "-", starting with a letter or digit.',
+      );
+    return username;
+  }
+
+  private checkDisplayName(value: unknown): string {
+    const displayName = typeof value === 'string' ? value.trim() : '';
+    if (displayName === '' || lengthOf(displayName) > MAX_DISPLAY_NAME_LENGTH)
+      throw new ApiError(
+        400,
+        'auth.invalidDisplayName',
+        `A display name has 1 to ${MAX_DISPLAY_NAME_LENGTH} characters.`,
+      );
+    return displayName;
+  }
+
+  private checkRoles(value: unknown): string[] {
+    const roles = Array.isArray(value) ? value : [];
+    if (
+      roles.length === 0 ||
+      !roles.every((role) => typeof role === 'string' && ROLE.test(role)) ||
+      new Set(roles).size !== roles.length
+    )
+      throw new ApiError(
+        400,
+        'auth.invalidRoles',
+        'A user needs at least one role, each one only once: lowercase letters, digits and "-".',
+      );
+    return [...roles] as string[];
+  }
+}
+
+function taken(username: string): ApiError {
+  return new ApiError(409, 'auth.usernameTaken', 'This username is taken.', { username });
+}

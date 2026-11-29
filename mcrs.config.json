@@ -1,6 +1,7 @@
 {
   "port": 3000,
   "modules": [
-    { "id": "storage-sqlite", "path": "modules/storage-sqlite", "config": { "file": "mcrs.db" } }
+    { "id": "storage-sqlite", "path": "modules/storage-sqlite", "config": { "file": "mcrs.db" } },
+    { "id": "auth", "path": "modules/auth" }
   ]
 }

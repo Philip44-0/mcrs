@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.12 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.13 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -809,9 +809,11 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 - **Single login screen** at `/login` for waiters and admins. After login: `admin` goes to `/admin`, `waiter` to `/waiter/tables`, a user with both roles gets a choice.
 - **Users** (collection `auth_users`): `username` (unique, case-insensitive), `displayName`, `passwordHash`, `roles[]`, `active`, `tokenVersion`, `mustChangePassword`.
+  - Usernames are stored trimmed and in lowercase: 3 to 32 characters, `a`-`z`, digits, `.`, `_` and `-`, starting with a letter or digit. "Anna" and "anna" are the same user.
+  - Display names have 1 to 100 characters. Roles are lowercase letters, digits and `-`; a user has at least one, each once.
 - **First run:** while no user exists, `POST /api/auth/setup` creates the first admin. It stops working as soon as one user exists.
 - **Endpoints:** `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password`, admin-only user management under `/api/auth/users`.
-- **Passwords:** hashed with argon2id (see open decision 6), minimum length configurable (`minPasswordLength`, default 8).
+- **Passwords:** hashed with argon2id from `node:crypto` (Node.js 24.7 and later), so no native package has to be built (open decision 6). Cost: 19 MiB memory, 2 passes, 1 lane (the OWASP minimum, about 25 ms). Stored in the PHC string format (`$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`), and checked with the parameters stored in the hash, so the cost can be raised later. Length is counted in characters: at least `minPasswordLength` (config, default 8, at least 8), at most 1024.
 - **Session:** JWT (HS256) in the cookie `mcrs_session`.
   - Claims: `sub`, `roles`, `tv` (tokenVersion), `iat`, `exp`.
   - Lifetime default 12 h with sliding refresh. Increasing a user's `tokenVersion` logs them out everywhere.
@@ -844,8 +846,11 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   The table `_mcrs_collections` remembers the version and shape of every collection.
 - Soft delete through `deletedAt`. Unique groups are checked by the module and also protected by partial
   unique indexes (`WHERE "deletedAt" IS NULL`).
-- `migrate()` creates missing tables. A collection whose `schemaVersion` is higher than the stored one cannot
-  be upgraded yet, and a changed definition with the same version is refused.
+- `migrate()` creates missing tables and upgrades older collections (7.1): it checks every collection first
+  and refuses, changing nothing, when a step `migrations[N]` is missing, the database is newer than the code,
+  the definition changed without a new version, a field changes its type or a dropped field comes back.
+  Each upgrade (new columns, the steps, the new indexes) runs in one transaction. Dropped fields keep their data.
+- Several processes may share the file: every change outside a transaction takes the write lock first.
 - Must pass the **storage conformance suite** (section 17).
 
 ---
@@ -1037,7 +1042,7 @@ Container format:
 3. **Draft location:** the draft bill lives on the client. If two waiters regularly share one table at the same time, a server-side draft would be better.
 4. **Restock on cancel:** default `true`; food that is already prepared may argue for `false`.
 5. **Sent lines without `cancellations`:** currently read-only. Alternative: admin may edit.
-6. **Password hashing library:** `argon2` needs a native build; bcrypt is the fallback if installation on the target device is a problem.
+6. ~~**Password hashing library:** `argon2` needs a native build; bcrypt is the fallback if installation on the target device is a problem.~~ Decided: argon2id from `node:crypto` (Node.js 24.7 and later), no native build and no fallback needed (12.1).
 7. **Capability versioning:** strict major version matching (this draft) versus semver ranges.
 8. **Fiscal rules:** none implemented (see non-goals).
 
@@ -1047,6 +1052,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.13    | `auth` users and passwords (12.1): argon2id from `node:crypto`, username and role rules, open decision 6 decided; `storage-sqlite` migrations and several processes (12.3).           |
 | 0.12    | `storage-sqlite` on `node:sqlite` (12.3); using collections before `migrate()` and shared storage checks (7.1).                                                                       |
 | 0.11    | Storage details every module has to get the same (7.1), the storage conformance suite and the in-memory reference storage (17).                                                       |
 | 0.10    | Storage contract (7.1): exact behaviour of every operation, `migrate()`, options with `tx`, error codes, collection and field rules, `createId()`.                                    |
