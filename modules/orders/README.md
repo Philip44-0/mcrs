@@ -4,7 +4,7 @@ Bills, orders and paying (spec 13.3). Needs `storage@1`, `auth@1`, `catalog@1`,
 `tables@1` and `dialog@1`.
 
 So far: the waiter's table selection, the draft bill, the bill bar, the bill view and sending with
-safe retries. Paying follows in milestone M06.
+safe retries, and paying.
 
 ## Table selection
 
@@ -52,9 +52,18 @@ after a refresh. The server recognises the id: the same content is answered with
 (200, nothing stored twice, no event), other content with 409 `orders.orderConflict`. Only a
 confirmation takes the sent lines off the draft; lines added meanwhile stay.
 
+## Paying
+
+"Pay" (slot `bill.footer.actions`) asks for a confirmation with the total and closes the bill. Unsent
+new pieces are named in the confirmation and discarded. The bill becomes read-only (`status: 'paid'`,
+`paidAt`, `paidBy`), the guards `orders.bill.paying` may refuse first, and `orders.bill.paid` follows
+the commit. The waiter returns to the table selection, where the table is free; its next order opens
+a fresh bill.
+
 ## Data
 
-- `orders_bills`: `tableId`, `status` (`open` or `paid`). One open bill per table.
+- `orders_bills`: `tableId`, `status` (`open` or `paid`), `paidAt`, `paidBy`. One open bill per
+  table.
 - `orders_orders`: `billId`, `sentBy` (user id). The id is chosen by the client.
 - `orders_lines`: `orderId`, `billId`, `itemId`, snapshot `name` and `priceCents`, `qty`, `note`,
   `position` (place in the bill; the bill view sorts by it).
@@ -66,6 +75,7 @@ confirmation takes the sent lines off the draft; lines added meanwhile stay.
 | `GET /api/orders/tables`                 | `waiter`, `admin` | `{ tables }`: `{ id, label, openBillId }`                                                     |
 | `GET /api/orders/bills/:tableId`         | `waiter`, `admin` | `{ table, bill }`: the open bill and its sent lines, or `bill: null`                          |
 | `POST /api/orders/bills/:tableId/orders` | `waiter`, `admin` | 201 `{ order }` (200 for an identical repeat); body `{ id, lines: [{ itemId, qty, note? }] }` |
+| `POST /api/orders/bills/:billId/pay`     | `waiter`, `admin` | `{ bill }`: `{ id, tableId, totalCents, paidAt, paidBy }`                                     |
 
 `tables` holds only active tables, in the order of `tables@1`. `openBillId` is null when the table
 has no open bill.

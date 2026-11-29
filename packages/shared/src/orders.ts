@@ -48,3 +48,15 @@ export interface SentOrder {
   tableId: string;
   lines: BillLine[];
 }
+
+/** A paid bill: the answer of paying and the payload of the event `orders.bill.paid`. */
+export interface PaidBill {
+  id: string;
+  tableId: string;
+  /** The sum of its lines in cents. */
+  totalCents: number;
+  /** When it was paid (`Date.toISOString()`). */
+  paidAt: string;
+  /** The id of the user who closed it. */
+  paidBy: string;
+}

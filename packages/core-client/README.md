@@ -18,6 +18,7 @@ src/
   form-fields.ts    FORM_FIELD_HOST and FormFields: fields that other modules add to a form's slot
   list-row.ts       LIST_ROW, listRowInjector(), moved(): what list.row.controls sees of its row
   order-draft.ts    ORDER_DRAFT: the draft bill of a table (provided by the orders module)
+  bill-context.ts   BILL_CONTEXT: the bill on screen, for the slot bill.footer.actions
   handshake.ts      HandshakeService: POST /api/_core/handshake on startup, CLIENT_API
   mismatch-screen.ts the screen when client and server modules differ (no module needed)
   start-page.ts     the page at / while no module provides one

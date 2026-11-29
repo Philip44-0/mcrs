@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.42 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.43 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -803,6 +803,8 @@ The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch scr
 
 `list.row.controls` is on every row of an admin list (catalog, tables). Each row passes its own injector (`<mcrs-slot [injector]>`, `listRowInjector()`), so a contributed component injects `LIST_ROW`: the entry's `id`, its `index` (from 0), the list's `count` and `move(toIndex)`, which moves the entry, saves the new order of that list through the module's `reorder` endpoint and shows it. Without a contributing module the slot stays empty and the list keeps its stored order.
 
+`bill.footer.actions` is below the bill view's Send button. The bill view provides `BILL_CONTEXT` (core-client) to it: `tableId`, `tableLabel`, `billId` (null without an open bill), `sentCents`, `newCount`, `pending` (signals) and `reload()`. The orders module puts Pay there (order 10).
+
 ### 11.3 Routes and back navigation
 
 State is part of the URL, so the browser's own back button always works and a refresh keeps your place.
@@ -1035,6 +1037,9 @@ Flow:
    - The server looks the id up first, inside the transaction. Identical means the same table and the same lines in the same order (`itemId`, `qty`, `note` after trimming). Then it answers **200** `{ order }` with the stored order: no checks, no guards, no event, nothing stored twice; this holds even when an item was switched off or sold out since. Other content gets 409 `orders.orderConflict` (`{ orderId }`). When two requests with the same id arrive at the same moment, the second one's insert fails with `duplicate-id` and is answered the same way. A new order is answered with **201**.
    - The client keeps the order on its way as **pending** (local storage `mcrs.orders.pending`, per table: `{ id, lines }`) from before the request leaves until the server answers. A confirmation (200 or 201) takes exactly the sent quantities off the draft, so lines added meanwhile stay. A refusal (4xx except 408 and 429) means nothing was stored: the pending order is dropped and the draft stays. No answer, a timeout or a 5xx keep it: the bill view says the server did not answer and the button becomes "Send again", which sends the pending order unchanged, with the same id, also after a page refresh.
 6. **Pay:** `POST /api/orders/bills/:id/pay` closes the bill (guard `orders.bill.paying`, event `orders.bill.paid`). A paid bill is read-only.
+   - `:id` is the bill's id. Roles `waiter` and `admin`. One transaction: the bill exists (404 `orders.billNotFound`) and is open (409 `orders.billPaid`); the guards `orders.bill.paying` (`{ billId, tableId, totalCents }`) may refuse (a `Reject` becomes 409, the bill stays open); then `status: 'paid'`, `paidAt` and `paidBy` are stored (`orders_bills` schema version 2) and, after the commit, `orders.bill.paid` is announced. Answer 200 `{ bill: PaidBill }` (`{ id, tableId, totalCents, paidAt, paidBy }`, also the event payload).
+   - Read-only: nothing changes a paid bill. Sending looks only for an open bill of the table, so the next order opens a fresh one; the table selection and the bill view show the table as free.
+   - Client: "Pay" in `bill.footer.actions`, shown when the table has an open bill and disabled while an order is unconfirmed. It asks for a confirmation ("Pay table B1?", "Total 8.00."); new pieces that were not sent are named there (a warning) and discarded after paying. Then it returns to `/waiter/tables`. A bill that was paid meanwhile is reported and the view reloads.
 7. Sent lines are read-only. Without the `cancellations` module they cannot be changed afterwards.
 
 ### 13.4 `stock`
@@ -1181,6 +1186,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.43    | Paying (11.2, 13.3, step 6): pay endpoint, guard and event payloads, `orders_bills` v2, `BILL_CONTEXT` for `bill.footer.actions`, Pay with confirmation.                                                                                   |
 | 0.42    | Idempotent sending (13.3, step 5): 200 for an identical repeat, 409 `orders.orderConflict`, pending order on the client with "Send again".                                                                                                 |
 | 0.41    | Sending (13.3): body and limits, order of the checks, error codes, `SentOrder` as answer and event payload; orders needs `catalog@1`.                                                                                                      |
 | 0.40    | Notes on draft lines (13.3): note dialog, lines kept apart by note, one piece can get its own note; orders needs `dialog@1`.                                                                                                               |

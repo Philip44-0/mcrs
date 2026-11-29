@@ -6,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { DIALOG_SERVICE, provideClientModules, type ClientModule } from '@mcrs/core-client';
-import type { DialogOptions, DialogService, TableBill } from '@mcrs/shared';
+import type { ConfirmOptions, DialogOptions, DialogService, TableBill } from '@mcrs/shared';
 import { BillBar, tableOf } from './bill-bar';
 import { DraftService } from './draft.service';
 import { NoteDialog } from './note-dialog';
@@ -56,8 +56,11 @@ class FakeDialogs implements DialogService {
     this.opened.push({ component, options });
     return { closed: Promise.resolve(this.next as R), close() {} };
   }
-  confirm() {
-    return Promise.resolve(true);
+  confirmed: ConfirmOptions[] = [];
+  confirmAnswer = true;
+  confirm(options: ConfirmOptions) {
+    this.confirmed.push(options);
+    return Promise.resolve(this.confirmAnswer);
   }
   close() {}
 }
@@ -423,5 +426,100 @@ describe('the bill view', () => {
     expect(third.request.body.id).not.toBe(first.request.body.id);
     third.flush({ order: {} }, { status: 201, statusText: 'Created' });
     await settle();
+  });
+});
+
+describe('paying', () => {
+  afterEach(() => localStorage.clear());
+
+  const payButton = (page: HTMLElement) =>
+    page.querySelector<HTMLButtonElement>('mcrs-slot[name="bill.footer.actions"] .mcrs-orders-pay');
+
+  it('is offered in bill.footer.actions only when the table has an open bill', async () => {
+    const { go, page } = await start();
+
+    await go('/waiter/t/t1/bill', { table: sent.table, bill: null });
+    expect(payButton(page())).toBeNull();
+
+    await go('/waiter/t/t2/bill', { ...sent, table: { id: 't2', label: 'B2' } });
+    expect(payButton(page())!.textContent!.trim()).toBe('Pay');
+  });
+
+  it('asks with the total, closes the bill and returns to the table selection', async () => {
+    const { go, page, http, settle, dialogs, url } = await start();
+    await go('/waiter/t/t1/bill');
+
+    payButton(page())!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(dialogs.confirmed[0]).toMatchObject({
+      title: 'Pay table B1?',
+      message: 'Total 8.00.',
+      confirmLabel: 'Paid',
+      danger: false,
+    });
+    const request = http.expectOne('/api/orders/bills/b1/pay');
+    expect(request.request.method).toBe('POST');
+    request.flush({ bill: { id: 'b1' } });
+    await settle();
+    http.match('/api/orders/tables').forEach((r) => r.flush({ tables: [] }));
+    await settle();
+
+    expect(url()).toBe('/waiter/tables');
+  });
+
+  it('names new pieces that were not sent, and discards them after paying', async () => {
+    const { go, page, http, settle, dialogs, draft } = await start();
+    draft.add('t1', cola);
+    draft.add('t1', water);
+    await go('/waiter/t/t1/bill');
+
+    payButton(page())!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(dialogs.confirmed[0]!.message).toBe(
+      'Total 8.00. 2 new pieces were not sent; they will be discarded.',
+    );
+    expect(dialogs.confirmed[0]!.danger).toBe(true);
+    http.expectOne('/api/orders/bills/b1/pay').flush({ bill: { id: 'b1' } });
+    await settle();
+
+    expect(draft.lines('t1')).toEqual([]);
+  });
+
+  it('does nothing when the waiter cancels', async () => {
+    const { go, page, http, settle, dialogs } = await start();
+    await go('/waiter/t/t1/bill');
+    dialogs.confirmAnswer = false;
+
+    payButton(page())!.click();
+    await settle();
+
+    http.expectNone('/api/orders/bills/b1/pay');
+  });
+
+  it('waits while an order is not confirmed yet', async () => {
+    const { go, page, draft } = await start();
+    draft.add('t1', cola);
+    draft.beginSend('t1');
+
+    await go('/waiter/t/t1/bill');
+
+    expect(payButton(page())!.disabled).toBe(true);
+  });
+
+  it('says so when the bill was paid meanwhile, and loads it again', async () => {
+    const { go, page, http, settle } = await start();
+    await go('/waiter/t/t1/bill');
+
+    payButton(page())!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    http
+      .expectOne('/api/orders/bills/b1/pay')
+      .flush(
+        { error: { code: 'orders.billPaid', message: 'x' } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle({ table: sent.table, bill: null });
+
+    expect(page().textContent).toContain('This bill was paid already.');
   });
 });
