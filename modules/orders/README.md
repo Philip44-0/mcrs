@@ -60,6 +60,13 @@ new pieces are named in the confirmation and discarded. The bill becomes read-on
 the commit. The waiter returns to the table selection, where the table is free; its next order opens
 a fresh bill.
 
+## Tests
+
+`server/*.test.ts` test the API with the in-memory storage. `server/hammer.test.ts` sends many
+requests at once, against the in-memory storage and against SQLite on a real file: the same order id
+many times, rollbacks among successful orders, many waiters at one table, the last piece of a stock,
+and paying while orders arrive.
+
 ## Data
 
 - `orders_bills`: `tableId`, `status` (`open` or `paid`), `paidAt`, `paidBy`. One open bill per

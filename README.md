@@ -7,8 +7,9 @@ A modular cash register and order system for clubs, voluntary fire brigades and 
 Waiters take orders on their phones, administrators manage the menu, the tables and the stock, and
 everything beyond a small skeleton is a replaceable module.
 
-> **Status:** in development. Milestones M00 to M05 are done: the core, storage, login, settings,
-> dialogs, the menu and the tables work. Ordering (M06) is next. Not ready for a real event yet.
+> **Status:** in development. Milestones M00 to M06 are done: the core, storage, login, settings,
+> dialogs, the menu, the tables and ordering work. Stock and live updates (M07) are next. Not ready
+> for a real event yet.
 
 ## What works today
 
