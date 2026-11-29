@@ -18,7 +18,7 @@
  * Without --config, MCRS_CONFIG or the mcrs.config.json in the repository root is used.
  */
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,10 +26,19 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * @param {{ configFile: string, outFile: string, repoRoot?: string, warn?: (message: string) => void }} options
- * @returns {Promise<{ written: boolean, modules: Array<{ id: string, version: string, specifier: string }> }>}
+ * Also copies the language files of every included module (`<module>/i18n/<lang>.json`) to
+ * `i18nDir/<id>/<lang>.json`, which the client build serves as `i18n/<id>/<lang>.json` (spec 11.5).
+ *
+ * @param {{ configFile: string, outFile: string, i18nDir?: string, repoRoot?: string, warn?: (message: string) => void }} options
+ * @returns {Promise<{ written: boolean, modules: Array<{ id: string, version: string, specifier: string }>, languageFiles: string[] }>}
  */
-export async function generate({ configFile, outFile, repoRoot = REPO_ROOT, warn = console.warn }) {
+export async function generate({
+  configFile,
+  outFile,
+  i18nDir = path.join(path.dirname(outFile), '..', 'i18n.generated'),
+  repoRoot = REPO_ROOT,
+  warn = console.warn,
+}) {
   const config = await readJson(configFile, 'the config');
   const entries = Array.isArray(config.modules) ? config.modules : [];
   const configDir = path.dirname(configFile);
@@ -37,6 +46,7 @@ export async function generate({ configFile, outFile, repoRoot = REPO_ROOT, warn
 
   const included = [];
   const skipped = [];
+  const folders = new Map(); // id -> folder, for the language files
   for (const entry of entries) {
     const id = String(entry?.id ?? '?');
     const found = locate(entry, configDir);
@@ -74,14 +84,50 @@ export async function generate({ configFile, outFile, repoRoot = REPO_ROOT, warn
       version: String(manifest.version ?? '0.0.0'),
       specifier,
     });
+    folders.set(String(manifest.id ?? id), found.dir);
   }
 
+  const languageFiles = await copyLanguages(folders, i18nDir);
   const text = render(included, skipped);
   const previous = existsSync(outFile) ? await readFile(outFile, 'utf8') : null;
-  if (previous === text) return { written: false, modules: included };
+  if (previous === text) return { written: false, modules: included, languageFiles };
   await mkdir(path.dirname(outFile), { recursive: true });
   await writeFile(outFile, text);
-  return { written: true, modules: included };
+  return { written: true, modules: included, languageFiles };
+}
+
+/**
+ * Copies `<folder>/i18n/*.json` of every module to `<target>/<id>/`, and removes what belongs to no
+ * module any more. Unchanged files are not written again (so a running dev server does not reload).
+ */
+async function copyLanguages(folders, target) {
+  const wanted = new Map();
+  for (const [id, dir] of folders) {
+    const source = path.join(dir, 'i18n');
+    if (!existsSync(source)) continue;
+    for (const name of await readdir(source)) {
+      if (!/^[a-z]{2,3}(-[A-Za-z0-9]+)?\.json$/.test(name)) continue;
+      wanted.set(path.join(target, id, name), await readFile(path.join(source, name), 'utf8'));
+    }
+  }
+  if (existsSync(target)) {
+    for (const id of await readdir(target)) {
+      const dir = path.join(target, id);
+      for (const name of existsSync(dir) ? await readdir(dir) : []) {
+        const file = path.join(dir, name);
+        if (!wanted.has(file)) await rm(file, { force: true });
+      }
+    }
+  }
+  for (const [file, text] of wanted) {
+    const previous = existsSync(file) ? await readFile(file, 'utf8') : null;
+    if (previous === text) continue;
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, text);
+  }
+  return [...wanted.keys()]
+    .map((file) => path.relative(target, file).split(path.sep).join('/'))
+    .sort();
 }
 
 /** The folder of a module, or null when it cannot be found. */

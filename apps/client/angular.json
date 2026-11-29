@@ -23,6 +23,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "**/*.json",
+                "input": "src/i18n.generated",
+                "output": "i18n"
               }
             ],
             "styles": ["../../packages/core-client/src/styles/tokens.css", "src/styles.css"]

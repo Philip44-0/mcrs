@@ -13,6 +13,7 @@
     "importHelpers": true,
     "target": "ES2022",
     "module": "preserve",
+    "resolveJsonModule": true,
     "paths": {
       "@mcrs/shared": ["../../packages/shared/src/index.ts"],
       "@mcrs/core-client": ["../../packages/core-client/src/index.ts"],

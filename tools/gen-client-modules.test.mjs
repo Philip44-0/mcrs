@@ -173,4 +173,25 @@ describe('gen-client-modules', () => {
 
     await assert.rejects(run(root), /mcrs\.config\.json/);
   });
+
+  it('copies the language files of the included modules and removes those of others', async () => {
+    const root = await repo({
+      'mcrs.config.json': { modules: [{ id: 'catalog', path: 'modules/catalog' }] },
+      'modules/catalog/module.json': manifest('catalog', ['client']),
+      'modules/catalog/client/index.ts': 'export default { id: "catalog" };',
+      'modules/catalog/i18n/en.json': { 'catalog.title': 'Catalog' },
+      'modules/catalog/i18n/de.json': { 'catalog.title': 'Katalog' },
+      'modules/catalog/i18n/notes.txt': 'not a language',
+      'apps/client/src/i18n.generated/gone/de.json': { 'gone.x': 'old' },
+    });
+
+    const { languageFiles } = await run(root);
+
+    assert.deepEqual(languageFiles, ['catalog/de.json', 'catalog/en.json']);
+    const generated = path.join(root, 'apps/client/src/i18n.generated');
+    assert.deepEqual(JSON.parse(await readFile(path.join(generated, 'catalog/de.json'), 'utf8')), {
+      'catalog.title': 'Katalog',
+    });
+    await assert.rejects(readFile(path.join(generated, 'gone/de.json'), 'utf8'));
+  });
 });

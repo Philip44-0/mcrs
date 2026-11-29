@@ -1,6 +1,7 @@
 import { inject, provideAppInitializer } from '@angular/core';
 import { provideSettingsSection, provideTranslations, type ClientModule } from '@mcrs/core-client';
 import { ThemeSection, ThemeService } from './theme';
+import en from '../i18n/en.json';
 
 /**
  * The theme module (spec 11.4): a settings section to choose light, dark or like the device, kept on
@@ -18,12 +19,7 @@ const theme: ClientModule = {
       component: ThemeSection,
       order: 10,
     }),
-    provideTranslations({
-      'theme.title': 'Appearance',
-      'theme.system': 'Like the device',
-      'theme.light': 'Light',
-      'theme.dark': 'Dark',
-    }),
+    provideTranslations(en),
   ],
 };
 

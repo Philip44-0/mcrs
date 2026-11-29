@@ -10,6 +10,7 @@ import { BillBar } from './bill-bar';
 import { PayButton } from './pay-button';
 import { BillStore } from './bill.store';
 import { DraftService } from './draft.service';
+import en from '../i18n/en.json';
 
 /** The table selection's entry on the waiter home page (slot `area.menu.waiter`). */
 @Component({
@@ -66,54 +67,7 @@ const orders: ClientModule = {
     DraftService,
     BillStore,
     { provide: ORDER_DRAFT, useExisting: DraftService },
-    provideTranslations({
-      'orders.tables': 'Tables',
-      'orders.pickTable': 'Pick a table',
-      'orders.loading': 'Loading…',
-      'orders.loadFailed': 'The tables could not be loaded.',
-      'orders.retry': 'Try again',
-      'orders.noTables': 'There are no tables yet. An administrator adds them under Tables.',
-      'orders.openBill': 'Open bill',
-      'orders.newCount': '{count} new',
-      'orders.showBill': 'Bill',
-      'orders.newLines': 'New',
-      'orders.nothingNew': 'Nothing new yet. Tap items in the menu to add them.',
-      'orders.sentLines': 'Sent',
-      'orders.less': 'One less {name}',
-      'orders.more': 'One more {name}',
-      'orders.total': 'Total',
-      'orders.backToMenu': 'Back to the menu',
-      'orders.billFailed': 'The sent lines could not be loaded.',
-      'orders.note': 'Note',
-      'orders.noteFor': 'Note for {name}',
-      'orders.addNote': 'Add a note',
-      'orders.editNote': 'Change the note',
-      'orders.notePlaceholder': 'For example: no onions',
-      'orders.noteSingle': 'Only for one of the {count}',
-      'orders.saveNote': 'Save',
-      'orders.send': 'Send',
-      'orders.sending': 'Sending…',
-      'orders.sentNotice': 'Sent. The new lines are now on the bill.',
-      'orders.sendFailed': 'Sending did not work. The lines are kept; please try again.',
-      'orders.soldOut': '{name} is sold out. Remove it and send again.',
-      'orders.notEnough': 'Only {remaining} × {name} left. Change the quantity and send again.',
-      'orders.itemUnavailable': '{name} cannot be ordered now. Remove it and send again.',
-      'orders.tableInactive': 'This table is switched off. Nothing was sent.',
-      'orders.sendAgain': 'Send again',
-      'orders.noAnswer':
-        'The server did not answer. Tap "Send again": the order will not be stored twice.',
-      'orders.pendingHint':
-        'The last order is not confirmed yet. "Send again" repeats exactly it; lines added since then stay new.',
-      'orders.pay': 'Pay',
-      'orders.paying': 'Paying…',
-      'orders.payTitle': 'Pay table {label}?',
-      'orders.payTotal': 'Total {total}.',
-      'orders.payUnsent': '{count} new pieces were not sent; they will be discarded.',
-      'orders.payConfirm': 'Paid',
-      'orders.payCancel': 'Cancel',
-      'orders.payFailed': 'Paying did not work. Please try again.',
-      'orders.billPaidAlready': 'This bill was paid already.',
-    }),
+    provideTranslations(en),
   ],
 };
 
