@@ -4,7 +4,7 @@
  */
 export const DIALOG_STYLES = `
 .mcrs-dialog-backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: var(--mcrs-color-backdrop);
 }
 .mcrs-dialog-panel {
   display: block;
@@ -13,7 +13,7 @@ export const DIALOG_STYLES = `
   background: var(--mcrs-color-surface);
   color: var(--mcrs-color-text);
   border-radius: var(--mcrs-radius);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 30%);
+  box-shadow: var(--mcrs-shadow);
 }
 .mcrs-dialog-panel.mcrs-dialog-small { width: min(24rem, calc(100vw - 2rem)); }
 .mcrs-dialog-panel.mcrs-dialog-medium { width: min(36rem, calc(100vw - 2rem)); }
@@ -71,7 +71,7 @@ export const DIALOG_STYLES = `
 .mcrs-dialog-actions .mcrs-dialog-danger {
   background: var(--mcrs-color-danger);
   border-color: var(--mcrs-color-danger);
-  color: #fff;
+  color: var(--mcrs-color-on-danger);
 }
 
 /* Small screens: a full-width sheet at the bottom. */

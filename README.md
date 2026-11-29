@@ -43,7 +43,8 @@ router and the Angular shell. Everything else is a **module** that can be remove
 catalog, tables, orders, stock, reports, cancellations, printing, translations, themes and more.
 Modules talk to each other through contracts, events and hooks and never touch each other's data.
 
-The full design is in the [specification](docs/specification.md).
+The full design is in the [specification](docs/specification.md). Module authors find the
+styling rules and design tokens in the [styling guide](docs/styling.md).
 
 ## Repository layout
 
