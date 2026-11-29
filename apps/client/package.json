@@ -15,7 +15,9 @@
     "prelint": "node ../../tools/gen-client-modules.mjs",
     "lint": "ng lint",
     "pretest:ci": "node ../../tools/gen-client-modules.mjs",
-    "test:ci": "ng test --no-watch"
+    "test:ci": "ng test --no-watch",
+    "pretypecheck": "node ../../tools/gen-client-modules.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.spec.json"
   },
   "dependencies": {
     "@angular/cdk": "^22.3.0",

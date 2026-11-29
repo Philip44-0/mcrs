@@ -8,12 +8,13 @@ Before you open a pull request or merge into `main`, run this from the repositor
 
 ```
 npm run lint
+npm run typecheck
 npm run format:check
 npm run build
 npm test
 ```
 
-All four must pass. They are exactly the steps of the CI workflow.
+All five must pass. They are exactly the steps of the CI workflow.
 
 ## Workflow
 

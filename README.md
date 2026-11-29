@@ -125,6 +125,7 @@ npm start -w @mcrs/server        # runs the built server
 
 ```
 npm run lint            # ESLint
+npm run typecheck       # TypeScript, including test files (tsc --noEmit)
 npm run format:check    # Prettier (use `npm run format` to fix)
 npm test                # unit tests (run once, no watch mode)
 ```
