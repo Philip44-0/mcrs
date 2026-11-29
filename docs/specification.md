@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.25 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.26 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -894,6 +894,9 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - The settings module provides `settings@1`: `get(moduleId)` gives other server modules the same values (null for a module without `configSchema`). `ctx.config` stays the config block from the file; a module that lets admins change its settings while it runs reads them through `settings@1`.
   - In the client, `GlobalSettings` of `@mcrs/core-client` reads and saves them.
 - Built-in admin section **Modules**: read-only list of installed modules (id, version, parts, provides, requires), `fingerprint` and `clientFingerprint` with a copy button. Modules cannot be switched here (section 1, principle 5).
+  - Data from `GET /api/settings/_modules` (role `admin`): `{ fingerprint, clientFingerprint, modules: [{ id, name, version, parts, provides, requires, optional }] }`, the full fingerprints computed like the handshake's (section 9). `config` blocks are never included, as they may hold secrets. Module ids cannot start with `_`, so the path never collides with `/:moduleId`.
+  - A `global` section (role `admin`, `order` 1000, so it comes last). The fingerprints show 12 characters; **Copy** copies all 64. On plain HTTP, where browsers have no clipboard API, it copies through a hidden text field.
+  - A table on larger screens; on a phone every module becomes a small card with labelled lines.
 
 ### 12.3 `storage-sqlite`
 
@@ -1110,6 +1113,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.26    | Module overview (12.2): `GET /api/settings/_modules`, no config blocks, section order, copy on plain HTTP, phone layout.                                                                                                                   |
 | 0.25    | Device and global settings (12.2): storage key, `GET`/`PUT /api/settings/:moduleId`, validation and errors, `settings@1`; `ctx.modules` in the module context (6.2).                                                                       |
 | 0.24    | Settings module (12.2): `/settings`, section contract in core-client, visibility rules, lazy accordions, `CURRENT_USER`; first `TranslateService` with `provideTranslations` and the `t` pipe (11.5); `settings@1` is the server side (7). |
 | 0.23    | A session that ends while the app is open returns to `/login` (12.1); modules can contribute HTTP interceptors (11.1).                                                                                                                     |

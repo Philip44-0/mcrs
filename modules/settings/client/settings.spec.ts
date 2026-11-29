@@ -114,7 +114,7 @@ describe('the settings page', () => {
   it('shows the sections in their order, as collapsed accordions', async () => {
     const { titles, page } = await open(user(['admin']));
 
-    expect(titles()).toEqual(['Theme', 'Printer', 'Counted']);
+    expect(titles()).toEqual(['Theme', 'Printer', 'Counted', 'Modules']);
     expect(page.querySelector('h1')?.textContent).toContain('Settings');
     for (const details of page.querySelectorAll('details')) expect(details.open).toBe(false);
   });

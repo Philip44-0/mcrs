@@ -1,6 +1,8 @@
 import { checkModuleValues, type InstalledModule, type ServerModule } from '@mcrs/core-server';
 import {
   ApiError,
+  computeFingerprints,
+  type ModuleOverview,
   type BaseRecord,
   type CollectionDef,
   type GlobalSettingsAnswer,
@@ -29,6 +31,7 @@ interface ValuesRecord extends BaseRecord {
  *   nothing was saved.
  * - `PUT /api/settings/:moduleId` with `{ values }`: checked against the configSchema (defaults filled
  *   in, unknown fields refused), then saved.
+ * - `GET /api/settings/_modules`: the module overview (installed modules and both fingerprints), read-only.
  * - `settings@1` gives the same values to other modules on the server.
  *
  * The config a module gets in `ctx.config` stays the one from mcrs.config.json; a module that lets
@@ -64,6 +67,35 @@ const settings: ServerModule = {
         ? { moduleId: module.id, values: structuredClone(module.config), source: 'config' }
         : { moduleId: module.id, values: record.values, source: 'stored' };
     };
+
+    // The module overview (spec 12.2), read-only. "_" cannot start a module id, so it never collides with
+    // /:moduleId, and it is added first so that it wins.
+    const overview: ModuleOverview = {
+      ...computeFingerprints(
+        context.modules.map((module) => ({
+          id: module.id,
+          version: module.manifest.version,
+          parts: module.manifest.parts,
+        })),
+      ),
+      modules: context.modules.map(({ manifest }) => ({
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        parts: [...manifest.parts],
+        provides: (manifest.provides ?? []).map((item) =>
+          typeof item === 'string' ? item : item.name,
+        ),
+        requires: [...(manifest.requires ?? [])],
+        optional: [...(manifest.optional ?? [])],
+      })),
+    };
+    context.routes.add({
+      method: 'GET',
+      path: '/_modules',
+      access: { roles: ['admin'] },
+      handler: (_request, response) => void response.json(overview),
+    });
 
     context.routes.add({
       method: 'GET',

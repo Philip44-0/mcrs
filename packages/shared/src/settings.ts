@@ -17,3 +17,22 @@ export interface GlobalSettingsAnswer {
   /** `stored`: saved by an admin; `config`: taken from mcrs.config.json because nothing was saved. */
   source: 'stored' | 'config';
 }
+
+/** A module in the module overview (`GET /api/settings/_modules`). */
+export interface ModuleOverviewEntry {
+  id: string;
+  name: string;
+  version: string;
+  parts: string[];
+  /** Capability names, for example `storage@1`. */
+  provides: string[];
+  requires: string[];
+  optional: string[];
+}
+
+/** `GET /api/settings/_modules` (admin): what is installed, with both full fingerprints. */
+export interface ModuleOverview {
+  fingerprint: string;
+  clientFingerprint: string;
+  modules: ModuleOverviewEntry[];
+}
