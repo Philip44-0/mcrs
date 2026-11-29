@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.49 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.50 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -751,6 +751,7 @@ request id, and the client gets a general message with the same request id.
 - `roles`: only users with one of the roles get the message, also when it is sent again on a resume. The session is checked when the stream is opened.
 - Resume: the last 200 messages are kept. A reconnect sends `Last-Event-ID` (or `?lastEventId=` for a new `EventSource`, which cannot set headers) and gets what it missed. An id from another server start, or one older than the buffer, gets one message with the topic `live.reset` instead: the client has to load its data again.
 - Shutdown: the server ends the open streams first, because closing the HTTP server waits for every open connection.
+- Client: `LiveService` in `@mcrs/core-client`, started by the shell. It keeps one connection open while somebody is logged in (`CURRENT_USER`) and closes it on logout. `on(topic)` gives the payloads of a topic (an Observable); `changes(...topics)` fires for any of them and for `live.reset` (load the data again); `status` is a signal (`off`, `connecting`, `open`, `retrying`). After an error it closes the connection itself and opens it again after 1 s, 2 s, 4 s, … up to 30 s (±20 %), with `?lastEventId=` of the last event it got; at once when the browser reports `online`. A browser without `EventSource` works without live updates.
 - Typical topics: `catalog.changed`, `stock.changed`, `tables.changed`, `orders.sent`.
 
 ---
@@ -1201,6 +1202,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.50    | Realtime client (10): `LiveService` with `on`, `changes`, `status`, reconnect with backoff and resume, closed on logout.                                                                                                                   |
 | 0.49    | Realtime (10): `live@1` from the core, wire format, roles on resume, ring buffer of 200 and `live.reset`, shutdown.                                                                                                                        |
 | 0.48    | Quantity field (13.4): stock's field in the item form through `catalog.item.form.field`.                                                                                                                                                   |
 | 0.47    | Sold-out filter (13.4): levels kept in memory for the synchronous filter, other reasons kept, "Sold out" on the waiter screens.                                                                                                            |

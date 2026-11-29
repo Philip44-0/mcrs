@@ -19,6 +19,7 @@ src/
   list-row.ts       LIST_ROW, listRowInjector(), moved(): what list.row.controls sees of its row
   order-draft.ts    ORDER_DRAFT: the draft bill of a table (provided by the orders module)
   bill-context.ts   BILL_CONTEXT: the bill on screen, for the slot bill.footer.actions
+  live.ts           LiveService: the live connection (Server-Sent Events), on(topic), changes()
   handshake.ts      HandshakeService: POST /api/_core/handshake on startup, CLIENT_API
   mismatch-screen.ts the screen when client and server modules differ (no module needed)
   start-page.ts     the page at / while no module provides one

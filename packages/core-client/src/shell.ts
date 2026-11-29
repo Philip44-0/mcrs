@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { HandshakeService } from './handshake';
+import { LiveService } from './live';
 import { MismatchScreen } from './mismatch-screen';
 import { SlotOutlet } from './slots';
 
@@ -88,4 +89,6 @@ import { SlotOutlet } from './slots';
 })
 export class ShellComponent {
   protected readonly handshake = inject(HandshakeService);
+  /** Started with the app: it connects while somebody is logged in (spec 10, "Realtime"). */
+  protected readonly live = inject(LiveService);
 }
