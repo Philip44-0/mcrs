@@ -110,6 +110,8 @@ describe('the dialogs module (dialog@1)', () => {
     await tick();
     await tick();
     expect(panel()!.contains(document.activeElement)).toBe(true);
+    // The first field of the content, not the close button in the header.
+    expect(document.activeElement?.classList).toContain('first');
 
     ref.close();
     await ref.closed;

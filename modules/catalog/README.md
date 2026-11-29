@@ -1,8 +1,23 @@
 # catalog
 
 What is for sale (spec 13.1): categories, sub-categories and items, and the capability `catalog@1`
-that other modules (orders, stock, reports) use. For now it has a server part; the admin screens come
-with the next issues of milestone M05.
+that other modules (orders, stock, reports) use, and the admin screens. It needs `dialog@1` (the
+dialogs module) for its "+" dialogs.
+
+## Admin screens
+
+| Address                                     | Shows                            |
+| ------------------------------------------- | -------------------------------- |
+| `/admin/catalog`                            | the categories                   |
+| `/admin/catalog/:categoryId`                | the sub-categories of a category |
+| `/admin/catalog/:categoryId/:subCategoryId` | the items of a sub-category      |
+
+- The admin home page has a "Catalog" entry.
+- Every entry is a big tile; tapping a category or sub-category opens the next level, items show their
+  price. Links above the title lead back up.
+- The last tile is always "+": it opens a dialog (a sheet on a phone) for a new entry, which is added at
+  the end of the list. Items need a name and a price; `3.50`, `3,5` and `3` all work.
+- Editing, deleting, deactivating and reordering come with the next issues of M05.
 
 ## Data
 
