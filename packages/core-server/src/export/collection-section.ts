@@ -21,6 +21,10 @@ export interface CollectionSectionOptions {
   schema?: number;
   /** The data is sensitive: exported only when the admin asks for it (see `ExportSection.sensitive`). */
   sensitive?: boolean;
+  /** See `ExportSection.checkImport`: a last check inside the import's transaction. */
+  checkImport?(tx: Tx): Promise<void>;
+  /** See `ExportSection.afterImport`: runs once the import is kept. */
+  afterImport?(): Promise<void>;
 }
 
 const invalid = (message: string) => new ApiError(400, 'import.invalidData', message);
@@ -75,6 +79,8 @@ export function collectionSection(
   return {
     moduleId,
     sensitive: options.sensitive === true,
+    checkImport: options.checkImport,
+    afterImport: options.afterImport,
 
     async exportData() {
       const data: CollectionRows = {};

@@ -13,6 +13,12 @@ export interface AuthUser {
 export interface AuthProvider {
   /** The user a request belongs to, or null when nobody is logged in. May look at the database. */
   user(request: unknown): AuthUser | null | Promise<AuthUser | null>;
+  /**
+   * Whether `password` is the password of the user with this id (an inactive or unknown user: false).
+   * For modules that ask for the password again before a dangerous action. Optional: without it,
+   * such actions are refused.
+   */
+  checkPassword?(userId: string, password: string): Promise<boolean>;
 }
 
 /** `GET /api/auth/setup-status`: whether the first-run setup is still needed. */

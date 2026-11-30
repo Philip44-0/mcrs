@@ -1,10 +1,10 @@
 import { collectionSection, type ServerModule } from '@mcrs/core-server';
-import type { AuthProvider, StorageProvider } from '@mcrs/shared';
+import { ApiError, type AuthProvider, type StorageProvider } from '@mcrs/shared';
 import { DEFAULT_LOGIN_LIMITS } from './login-limiter';
 import { addSessionRoutes, Sessions } from './session';
 import { addSetupRoutes } from './setup';
 import { loadSigningKey } from './signing-key';
-import { USERS, Users } from './users';
+import { USERS, Users, type UserRecord } from './users';
 import { addUserRoutes } from './users-api';
 
 let users: Users | undefined;
@@ -27,7 +27,17 @@ const auth: ServerModule = {
     // Its part of the export file (spec 15). Sensitive (password hashes): only when the admin asks.
     context.capabilities.provide(
       'export.section@1',
-      collectionSection(context.id, storage, [USERS], { sensitive: true }),
+      collectionSection(context.id, storage, [USERS], {
+        sensitive: true,
+        // An import must leave an active admin, or nobody could log in to fix it.
+        checkImport: async (tx) => {
+          const active = await storage
+            .collection<UserRecord>(USERS.name)
+            .list({ where: { active: true } }, { tx });
+          if (!active.some((user) => user.roles.includes('admin')))
+            throw new ApiError(409, 'auth.lastAdmin', 'The import would leave no active admin.');
+        },
+      }),
     );
     users = new Users(storage, {
       minPasswordLength: Number(context.config.minPasswordLength ?? 8),
@@ -47,7 +57,13 @@ const auth: ServerModule = {
         ),
       },
     });
-    context.capabilities.provide<AuthProvider>('auth@1', sessions.provider);
+    context.capabilities.provide<AuthProvider>('auth@1', {
+      ...sessions.provider,
+      checkPassword: async (userId, password) => {
+        const user = await users!.get(userId);
+        return user !== null && user.active && (await users!.checkPassword(user, password));
+      },
+    });
 
     addSetupRoutes(context.routes, users, storage);
     addSessionRoutes(context.routes, users, sessions);

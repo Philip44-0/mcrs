@@ -38,6 +38,11 @@ the level (only when it changed).
 With `live@1` (optional), every new level is pushed as `stock.changed` (`{ itemId, quantity }`), so an
 item that sells out on one phone is greyed out on the others at once.
 
+## Import and export
+
+The levels are an export section (`export.section@1`). After an import the in-memory copy that the
+sold-out filter uses is loaded again.
+
 ## API
 
 | Request                         | Access    | Body                                | Answer       |

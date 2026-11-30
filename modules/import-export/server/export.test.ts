@@ -1,74 +1,29 @@
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  collectionSection,
-  createHttpApp,
-  createLogger,
-  type InstalledModule,
-  type ModuleContext,
-} from '@mcrs/core-server';
+import { collectionSection, type InstalledModule } from '@mcrs/core-server';
 import {
   checksumOf,
   fingerprintOf,
   shortFingerprint,
-  type AuthProvider,
-  type AuthUser,
   type CollectionDef,
   type ExportContainer,
   type ExportSection,
-  type ModuleManifest,
 } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
-import importExport, { exportSections } from './index';
+import { exportSections } from './index';
+import { installed, startImportExport, stopAll } from './testing';
 
-const silent = { debug() {}, info() {}, warn() {}, error() {} };
-const servers: Server[] = [];
-afterEach(async () => {
-  await Promise.all(
-    servers
-      .splice(0)
-      .map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
-  );
-});
-
-const installed = (id: string, extra: Partial<ModuleManifest> = {}): InstalledModule => ({
-  id,
-  config: {},
-  manifest: { id, name: id, version: '1.2.0', mcrs: '^1.0.0', parts: ['server'], ...extra },
-});
-
-const users: Record<string, AuthUser> = {
-  admin: { id: '1', username: 'anna', displayName: 'Anna', roles: ['admin'] },
-  waiter: { id: '2', username: 'bert', displayName: 'Bert', roles: ['waiter'] },
-};
-const auth: AuthProvider = {
-  user: (request) =>
-    users[(request as { header(n: string): string }).header('x-test-user')] ?? null,
-};
+afterEach(stopAll);
 
 async function start(modules: InstalledModule[], sections: ExportSection[]) {
-  const log = createLogger('test', silent);
-  const http = createHttpApp({ log, auth: () => auth });
-  const context = {
-    id: 'import-export',
-    config: {},
-    dataDir: '/data',
-    log: silent,
-    routes: http.routes.scoped('import-export'),
-    modules,
-    capabilities: { getAll: () => sections },
-  } as unknown as ModuleContext;
-  await importExport.register(context);
-  http.finish();
-  const server = http.app.listen(0);
-  servers.push(server);
-  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
-  const port = (server.address() as AddressInfo).port;
-  return (as?: string, query = '') =>
-    fetch(`http://127.0.0.1:${port}/api/import-export/export${query}`, {
-      headers: as === undefined ? {} : { 'x-test-user': as },
-    });
+  const { call } = await startImportExport({ modules, sections });
+  return async (as?: string, query = '') => {
+    const answer = await call('GET', `/export${query}`, as);
+    return {
+      status: answer.status,
+      headers: answer.headers,
+      json: async () => answer.body as unknown,
+    };
+  };
 }
 
 async function catalogSection() {
@@ -96,9 +51,9 @@ describe('the export file', () => {
     const response = await download('admin');
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-type')).toMatch(/^application\/json/);
+    expect(response.headers.get('content-type')).toMatch(/^application\/vnd\.mcrs\+json/);
     expect(response.headers.get('content-disposition')).toMatch(
-      /^attachment; filename="?mcrs-export-\d{4}-\d{2}-\d{2}\.json"?$/,
+      /^attachment; filename="?mcrs-export-\d{4}-\d{2}-\d{2}\.mcrs"?$/,
     );
     const file = (await response.json()) as ExportContainer;
     expect(file).toMatchObject({ format: 'mcrs-export', version: 1 });

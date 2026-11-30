@@ -4,6 +4,18 @@
   "version": "1.0.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
-  "requires": ["auth@1"],
-  "optional": ["export.section@1"]
+  "requires": ["storage@1", "auth@1"],
+  "optional": ["export.section@1", "live@1"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "maxFileMb": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 500,
+        "default": 20
+      }
+    },
+    "additionalProperties": false
+  }
 }
