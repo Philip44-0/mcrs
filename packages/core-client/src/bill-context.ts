@@ -1,4 +1,4 @@
-import { InjectionToken, type Signal } from '@angular/core';
+import { InjectionToken, Injector, type Signal } from '@angular/core';
 
 /**
  * The bill on screen, as the components in the slot `bill.footer.actions` (and `bill.line.actions`)
@@ -23,3 +23,24 @@ export interface BillContext {
 }
 
 export const BILL_CONTEXT = new InjectionToken<BillContext>('mcrs bill context');
+
+/**
+ * One sent line of the bill on screen, as the components in the slot `bill.line.actions` see it (spec
+ * 11.2, 13.7). A row can stand for several stored lines (the same item from several orders, see
+ * `mergeLines`): `lineIds` names all of them, `qty` is their sum.
+ */
+export interface BillLineContext {
+  readonly lineIds: readonly string[];
+  readonly itemId: string;
+  readonly name: string;
+  readonly qty: number;
+  readonly priceCents: number;
+  readonly note: string | null;
+}
+
+export const BILL_LINE = new InjectionToken<BillLineContext>('mcrs bill line');
+
+/** An injector for one row's `bill.line.actions` slot: `<mcrs-slot [injector]="...">`. */
+export function billLineInjector(line: BillLineContext, parent: Injector): Injector {
+  return Injector.create({ providers: [{ provide: BILL_LINE, useValue: line }], parent });
+}

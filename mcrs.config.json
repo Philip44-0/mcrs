@@ -71,6 +71,10 @@
     {
       "id": "reports",
       "path": "modules/reports"
+    },
+    {
+      "id": "cancellations",
+      "path": "modules/cancellations"
     }
   ]
 }

@@ -1,0 +1,20 @@
+{
+  "cancellations.cancel": "Cancel",
+  "cancellations.cancelLabel": "Cancel {name}",
+  "cancellations.title": "Cancel {qty} × {name}",
+  "cancellations.howMany": "How many?",
+  "cancellations.less": "One less",
+  "cancellations.more": "One more",
+  "cancellations.why": "Reason",
+  "cancellations.reason.wrongItem": "Wrong item",
+  "cancellations.reason.wrongTable": "Wrong table",
+  "cancellations.reason.changedMind": "Guest changed their mind",
+  "cancellations.reason.complaint": "Complaint",
+  "cancellations.confirm": "Cancel {count}",
+  "cancellations.error.paid": "The bill was paid meanwhile.",
+  "cancellations.error.changed": "The bill changed meanwhile. Please check it again.",
+  "cancellations.error.failed": "Could not cancel. Please try again.",
+  "cancellations.logTitle": "Cancellations",
+  "cancellations.logEmpty": "Nothing was cancelled yet.",
+  "cancellations.logFailed": "The cancellations could not be loaded."
+}

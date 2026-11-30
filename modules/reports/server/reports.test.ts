@@ -160,7 +160,7 @@ async function start() {
     findUser: async (id) => Object.values(users).find((user) => user.id === id) ?? null,
   };
   const asked: Array<{ from: string; to: string }> = [];
-  const orders: OrdersProvider = {
+  const orders: Pick<OrdersProvider, 'listPaidBills'> = {
     listPaidBills: async (range) => {
       asked.push(range);
       return BILLS;
