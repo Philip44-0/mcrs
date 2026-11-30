@@ -75,6 +75,10 @@
     {
       "id": "cancellations",
       "path": "modules/cancellations"
+    },
+    {
+      "id": "pwa",
+      "path": "modules/pwa"
     }
   ]
 }

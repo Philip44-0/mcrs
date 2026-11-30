@@ -1,0 +1,14 @@
+{
+  "pwa.title": "App",
+  "pwa.status.active": "Bereit: Die App-Dateien liegen auf diesem Gerät, sie startet schnell und auch bei schwacher Verbindung.",
+  "pwa.status.starting": "Wird vorbereitet: Die App-Dateien werden auf diesem Gerät gespeichert. Das kann eine halbe Minute dauern; bleibt es so, erlaubt der Browser es nicht.",
+  "pwa.status.inactive": "In diesem Build nicht aktiv (ein Entwicklungs-Build hat keinen Service Worker).",
+  "pwa.status.insecure": "Nicht verfügbar: Die App ist über einfaches HTTP geöffnet. Installieren und Speichern der App-Dateien brauchen HTTPS (oder localhost).",
+  "pwa.status.unsupported": "Nicht verfügbar: Dieser Browser kann keine App-Dateien speichern.",
+  "pwa.installed": "Sie läuft als installierte App.",
+  "pwa.install": "Als App installieren",
+  "pwa.check": "Nach Updates suchen",
+  "pwa.reload": "Neue Version bereit: neu laden",
+  "pwa.upToDate": "Die App ist aktuell.",
+  "pwa.checkFailed": "Die Suche nach Updates ist fehlgeschlagen."
+}

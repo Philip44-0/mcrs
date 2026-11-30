@@ -1,0 +1,37 @@
+# pwa
+
+Makes MCRS an installable app whose files stay on the device (spec 13.8). Client only.
+
+## What it does
+
+- **Install:** adds the web manifest (`/pwa/manifest.webmanifest`), icons and the theme colour to the
+  page. Phones offer "Add to home screen"; where the browser allows it, the settings section has an
+  **Install as app** button.
+- **App files:** registers the Angular service worker (`ngsw-worker.js`). It keeps the app's scripts,
+  styles and page on the device, so the app starts fast and also when the connection is weak. Requests
+  to `/api` always go to the server; nothing of the data is cached.
+- **Settings section "App"** (every user, this device): the status, **Check for updates**, and
+  **reload** when a new version is ready.
+
+| Status        | Meaning                                                              |
+| ------------- | -------------------------------------------------------------------- |
+| Ready         | A service worker is active for this page.                            |
+| Getting ready | Registered a moment ago, or the browser refused it.                  |
+| Not active    | A development build (`ng serve`): no service worker.                 |
+| Not available | Plain HTTP (only HTTPS and `localhost` allow it), or an old browser. |
+
+## Needs HTTPS
+
+Browsers allow service workers and installing only on HTTPS or `localhost`. On a phone in the local
+network, `http://192.168.…` shows "Not available". The HTTPS options are a guide of their own (#77).
+
+## Files
+
+- `public/manifest.webmanifest` and `public/icons/` (192, 512 and a maskable 512): copied by
+  `tools/gen-client-modules.mjs` and served at `/pwa/`.
+- The service worker's configuration is `apps/client/ngsw-config.json` (it belongs to the build):
+  production builds always contain `ngsw-worker.js` and `ngsw.json`. Without this module nothing
+  registers them and the page has no manifest.
+
+Still to come in M10: the offline queue for sending orders (#75) and the kill switch that removes the
+service worker from phones once the module is uninstalled (#76).

@@ -66,7 +66,8 @@ mcrs/
                  import-export (the whole setup as one file), output (tickets and receipts to
                  printers and displays), kitchen-display (the kitchen's screen),
                  escpos-printer (a receipt and ticket printer), reports (what was sold), cancellations
-                 (cancelling sent lines, with a log)
+                 (cancelling sent lines, with a log), pwa (install as an
+                 app, app files kept on the device)
   tools/         gen-client-modules.mjs: the client's module list from mcrs.config.json
   docs/          Specification and guides
 ```
