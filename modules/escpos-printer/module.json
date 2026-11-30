@@ -4,11 +4,27 @@
   "version": "1.0.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
-  "provides": [{ "name": "output.target@1", "multi": true }],
+  "provides": [{ "name": "output.targets@1", "multi": true }],
   "requires": ["auth@1", "settings@1"],
   "configSchema": {
     "type": "object",
     "properties": {
+      "printers": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,32}$" },
+            "host": { "type": "string", "maxLength": 253, "pattern": "^[A-Za-z0-9.-]*$" },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "paperWidth": { "enum": [58, 80] },
+            "language": { "enum": ["en", "de"] }
+          },
+          "required": ["name"],
+          "additionalProperties": false
+        }
+      },
       "host": { "type": "string", "maxLength": 253, "pattern": "^[A-Za-z0-9.-]*$", "default": "" },
       "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 9100 },
       "paperWidth": { "enum": [58, 80], "default": 80 },

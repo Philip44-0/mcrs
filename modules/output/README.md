@@ -1,7 +1,8 @@
 # output
 
 Turns sent orders and paid bills into jobs for printers and displays (spec 13.5). The printers and
-displays themselves are modules of their own: they provide `output.target@1`.
+displays themselves are modules of their own: they provide `output.target@1` (one target) or
+`output.targets@1` (a list of targets, such as several printers).
 
 ## Jobs
 
@@ -52,8 +53,19 @@ context.capabilities.provide<OutputTarget>('output.target@1', {
 ```
 
 with `{ "name": "output.target@1", "multi": true }` in `provides` of its `module.json`.
-A module provides a capability once, so one driver module is one target; two printers of the same
-kind would need a driver that is configured for several, or two modules.
+
+A module provides a capability once. A driver for several devices (like `escpos-printer`, one
+target per printer in its settings) provides a list instead, with
+`{ "name": "output.targets@1", "multi": true }`:
+
+```ts
+context.capabilities.provide<OutputTargetSource>('output.targets@1', {
+  targets: async () => (await printers()).map(targetOf),
+});
+```
+
+`output` asks for the list with every job, so devices added while MCRS runs get jobs at once. A list
+that fails is logged and skipped.
 
 ## Removing it
 

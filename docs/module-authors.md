@@ -44,7 +44,9 @@ them where it goes into detail.
 - `requires` lists **capabilities, never module ids**. Anything that provides `settings@1` will do.
   What you only use if it is there goes into `optional` (for example `live@1`).
 - `provides` lists what you offer others (`"orders@1"`; for several providers of one capability
-  `{ "name": "output.target@1", "multi": true }`).
+  `{ "name": "output.target@1", "multi": true }`). A module provides each capability once; to offer
+  a changing number of things (one output target per printer), provide a list such as
+  `output.targets@1`.
 - `configSchema` (JSON Schema) checks your settings: the block in `mcrs.config.json` at start, and
   what admins save on the settings page. Defaults come from it.
 - `schemaVersion` and `exportable` take part in import and export (spec 15).

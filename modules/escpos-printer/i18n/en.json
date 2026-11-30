@@ -1,10 +1,10 @@
 {
-  "escpos-printer.title": "Receipt printer",
+  "escpos-printer.title": "Receipt printers",
   "escpos-printer.host": "Printer address (IP or host name)",
   "escpos-printer.port": "Port",
   "escpos-printer.paperWidth": "Paper width",
   "escpos-printer.language": "Language of the printout",
-  "escpos-printer.hint": "An ESC/POS network printer on its raw port (usually 9100). Which tickets it prints is set on the Output page; failed print jobs are listed there too.",
+  "escpos-printer.hint": "ESC/POS network printers on their raw port (usually 9100). Which tickets each printer gets is set on the Output page, by its name; failed print jobs are listed there too.",
   "escpos-printer.save": "Save",
   "escpos-printer.test": "Test print",
   "escpos-printer.saved": "Saved.",
@@ -12,5 +12,11 @@
   "escpos-printer.invalid": "Could not save. Check the address and the port (1 to 65535).",
   "escpos-printer.loadFailed": "The printer settings could not be loaded.",
   "escpos-printer.noAddress": "Enter the printer address first.",
-  "escpos-printer.failed": "The test print failed: {reason}"
+  "escpos-printer.failed": "The test print failed: {reason}",
+  "escpos-printer.name": "Name (used in the rules on the Output page)",
+  "escpos-printer.unnamed": "New printer",
+  "escpos-printer.add": "Add a printer",
+  "escpos-printer.remove": "Remove",
+  "escpos-printer.removeNamed": "Remove the printer {name}",
+  "escpos-printer.badNames": "Every printer needs its own name: letters, digits and \"-\", up to 32."
 }
