@@ -1,0 +1,244 @@
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
+import type {
+  AuthProvider,
+  AuthUser,
+  OrdersProvider,
+  PaidBillLine,
+  PaidBillSummary,
+} from '@mcrs/shared';
+import reports from './index';
+import { buildReport, toCsv } from './report';
+
+const silent = { debug() {}, info() {}, warn() {}, error() {} };
+const servers: Server[] = [];
+afterEach(async () => {
+  await Promise.all(
+    servers
+      .splice(0)
+      .map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
+  );
+});
+
+const line = (itemId: string, name: string, qty: number, priceCents: number, sentBy: string) =>
+  ({
+    id: `${itemId}-${qty}-${sentBy}`,
+    orderId: 'o',
+    itemId,
+    name,
+    priceCents,
+    qty,
+    note: null,
+    sentBy,
+    sentAt: '2026-11-29T20:00:00.000Z',
+  }) satisfies PaidBillLine;
+
+const bill = (
+  id: string,
+  tableId: string,
+  tableLabel: string | null,
+  paidAt: string,
+  lines: PaidBillLine[],
+): PaidBillSummary => ({
+  id,
+  tableId,
+  tableLabel,
+  paidAt,
+  paidBy: 'u1',
+  totalCents: lines.reduce((sum, l) => sum + l.qty * l.priceCents, 0),
+  lines,
+});
+
+const BILLS = [
+  // 23:30 in Berlin on the 29th (UTC 22:30)
+  bill('b1', 't1', 'B1', '2026-11-29T22:30:00.000Z', [
+    line('cola', 'Cola', 2, 350, 'u1'),
+    line('soup', 'Soup', 1, 550, 'u2'),
+  ]),
+  // 00:30 in Berlin on the 30th (UTC 23:30 on the 29th)
+  bill('b2', 't2', null, '2026-11-29T23:30:00.000Z', [
+    line('cola', 'Cola', 1, 350, 'u2'),
+    line('gone', 'Old special', 1, 900, 'u9'),
+  ]),
+];
+const categories: Record<string, string> = { cola: 'Drinks', soup: 'Food' };
+const names: Record<string, string> = { u1: 'Anna', u2: 'Bert' };
+const options = {
+  from: '2026-11-28T23:00:00.000Z',
+  to: '2026-11-30T23:00:00.000Z',
+  timeZone: 'Europe/Berlin',
+  categoryOf: (id: string) => categories[id] ?? null,
+  userName: (id: string) => names[id] ?? null,
+};
+const brief = (
+  rows: Array<{
+    key: string;
+    name: string | null;
+    pieces: number;
+    bills: number;
+    revenueCents: number;
+  }>,
+) => rows.map((r) => [r.name, r.pieces, r.bills, r.revenueCents]);
+
+describe('a report', () => {
+  it('adds up revenue per day (in the time zone), item, category, waiter and table', () => {
+    const report = buildReport(BILLS, options);
+
+    expect(report).toMatchObject({ bills: 2, pieces: 5, revenueCents: 2500 });
+    expect(brief(report.days)).toEqual([
+      ['2026-11-29', 3, 1, 1250],
+      ['2026-11-30', 2, 1, 1250],
+    ]);
+    expect(brief(report.items)).toEqual([
+      ['Cola', 3, 2, 1050],
+      ['Old special', 1, 1, 900],
+      ['Soup', 1, 1, 550],
+    ]);
+    expect(brief(report.categories)).toEqual([
+      ['Drinks', 3, 2, 1050],
+      [null, 1, 1, 900],
+      ['Food', 1, 1, 550],
+    ]);
+    expect(brief(report.waiters)).toEqual([
+      ['Bert', 2, 2, 900],
+      [null, 1, 1, 900],
+      ['Anna', 2, 1, 700],
+    ]);
+    expect(report.waiters.map((w) => w.key)).toEqual(['u2', 'u9', 'u1']);
+    expect(brief(report.tables)).toEqual([
+      ['B1', 3, 1, 1250],
+      [null, 2, 1, 1250],
+    ]);
+  });
+
+  it('is empty without bills', () => {
+    const report = buildReport([], options);
+    expect(report).toMatchObject({ bills: 0, pieces: 0, revenueCents: 0, days: [], items: [] });
+  });
+
+  it('exports as CSV with a total row, quoting where needed', () => {
+    const csv = toCsv(
+      buildReport(
+        [
+          bill('b1', 't1', 'Terrace, left', '2026-11-29T12:00:00.000Z', [
+            line('x', 'Wine "Red"', 1, 1250, 'u1'),
+          ]),
+        ],
+        options,
+      ),
+    );
+    const rows = csv.replace('﻿', '').trimEnd().split('\r\n');
+
+    expect(csv.startsWith('﻿')).toBe(true);
+    expect(rows[0]).toBe('group,key,name,pieces,bills,revenue');
+    expect(rows[1]).toBe('total,,,1,1,12.50');
+    expect(rows).toContain('items,x,"Wine ""Red""",1,1,12.50');
+    expect(rows).toContain('tables,t1,"Terrace, left",1,1,12.50');
+    expect(rows).toContain('days,2026-11-29,2026-11-29,1,1,12.50');
+    const formula = toCsv(
+      buildReport(
+        [bill('b1', 't1', '=1+2', '2026-11-29T12:00:00.000Z', [line('x', 'X', 1, 100, 'u1')])],
+        options,
+      ),
+    );
+    expect(formula).toContain("tables,t1,'=1+2,1,1,1.00");
+  });
+});
+
+const users: Record<string, AuthUser> = {
+  admin: { id: 'u1', username: 'anna', displayName: 'Anna', roles: ['admin'] },
+  waiter: { id: 'u2', username: 'bert', displayName: 'Bert', roles: ['waiter'] },
+};
+const TOKEN = 't'.repeat(43);
+
+async function start() {
+  const auth: AuthProvider = {
+    user: (request) =>
+      users[(request as { header(n: string): string }).header('x-test-user')] ?? null,
+    findUser: async (id) => Object.values(users).find((user) => user.id === id) ?? null,
+  };
+  const asked: Array<{ from: string; to: string }> = [];
+  const orders: OrdersProvider = {
+    listPaidBills: async (range) => {
+      asked.push(range);
+      return BILLS;
+    },
+  };
+  const capabilities: Record<string, unknown> = {
+    'auth@1': auth,
+    'orders@1': orders,
+    'catalog@1': {
+      getOrderable: async (id: string) =>
+        categories[id] ? { id, path: [categories[id], 'Sub'] } : null,
+    },
+  };
+  const log = createLogger('test', silent);
+  const http = createHttpApp({ log, auth: () => auth });
+  const context = {
+    id: 'reports',
+    config: {},
+    dataDir: '/data',
+    log: silent,
+    routes: http.routes.scoped('reports'),
+    modules: [],
+    capabilities: { get: (name: string) => capabilities[name], tryGet: () => undefined },
+  } as unknown as ModuleContext;
+  await reports.register(context);
+  http.finish();
+  const server = http.app.listen(0);
+  servers.push(server);
+  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/reports`;
+  const get = (path: string, as = 'admin') =>
+    fetch(`${base}${path}`, {
+      headers: { 'x-test-user': as, cookie: `mcrs_csrf=${TOKEN}`, 'x-csrf-token': TOKEN },
+    });
+  return { get, asked };
+}
+
+const range = `from=${options.from}&to=${options.to}&tz=Europe/Berlin`;
+
+describe('the reports routes', () => {
+  it('answer admins with the report of the range', async () => {
+    const { get, asked } = await start();
+    const response = await get(`/summary?${range}`);
+
+    expect(response.status).toBe(200);
+    const { report } = await response.json();
+    expect(asked).toEqual([{ from: options.from, to: options.to }]);
+    expect(report.timeZone).toBe('Europe/Berlin');
+    expect(report.revenueCents).toBe(2500);
+    expect(report.waiters[0]).toMatchObject({ key: 'u2', name: 'Bert' });
+    expect(report.categories[0]).toMatchObject({ name: 'Drinks' });
+  });
+
+  it('export the report as a JSON or CSV file', async () => {
+    const { get } = await start();
+
+    const json = await get(`/export?${range}&format=json`);
+    expect(json.headers.get('content-disposition')).toMatch(/mcrs-report-2026-11-29\.json/);
+    expect((await json.json()).bills).toBe(2);
+
+    const csv = await get(`/export?${range}&format=csv`);
+    expect(csv.headers.get('content-type')).toMatch(/^text\/csv/);
+    expect(csv.headers.get('content-disposition')).toMatch(/mcrs-report-2026-11-29\.csv/);
+    expect(await csv.text()).toContain('total,,,5,2,25.00');
+  });
+
+  it('are for admins, and check the range', async () => {
+    const { get } = await start();
+    expect((await get(`/summary?${range}`, 'waiter')).status).toBe(403);
+
+    const bad = async (query: string) => {
+      const response = await get(`/summary?${query}`);
+      return [response.status, (await response.json()).error.code];
+    };
+    const invalid = [400, 'reports.invalidRange'];
+    expect(await bad('from=x&to=y')).toEqual(invalid);
+    expect(await bad(`from=${options.to}&to=${options.from}`)).toEqual(invalid);
+    expect(await bad('from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z')).toEqual(invalid);
+    expect(await bad(`${range}x`)).toEqual(invalid); // tz Europe/Berlinx
+  });
+});

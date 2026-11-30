@@ -177,6 +177,8 @@ Collection `auth_users`: `username`, `displayName`, `passwordHash`, `roles` (a l
 
 - `auth@1` also has `checkPassword(userId, password)`: other modules (import-export) ask for the
   admin's password again with it. Inactive or unknown users: false.
+- `findUser(userId)` gives a user by id, also a deactivated or deleted one (reports show waiter names
+  with it); null when there never was one.
 - The users are an export section (`export.section@1`) marked **sensitive**: they are only exported
   and imported when the admin ticks the box for it. An import that would leave no active admin is
   refused (409 `auth.lastAdmin`) and undone.

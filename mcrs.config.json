@@ -67,6 +67,10 @@
     {
       "id": "escpos-printer",
       "path": "modules/escpos-printer"
+    },
+    {
+      "id": "reports",
+      "path": "modules/reports"
     }
   ]
 }

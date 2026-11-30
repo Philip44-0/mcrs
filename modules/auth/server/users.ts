@@ -86,7 +86,10 @@ export class Users {
     return (await this.collection.list({}, options)).length;
   }
 
-  async get(id: string, options?: Options): Promise<UserRecord | null> {
+  async get(
+    id: string,
+    options?: Options & { includeDeleted?: boolean },
+  ): Promise<UserRecord | null> {
     return this.collection.get(id, options);
   }
 

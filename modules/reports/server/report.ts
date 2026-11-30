@@ -1,0 +1,116 @@
+import type { PaidBillSummary, Report, ReportGroup, ReportRow } from '@mcrs/shared';
+import { REPORT_GROUPS } from '@mcrs/shared';
+
+export interface ReportOptions {
+  from: string;
+  to: string;
+  timeZone: string;
+  /** The category (top level) of an item, or null when the item is gone. */
+  categoryOf(itemId: string): string | null;
+  /** The name of a user, or null when unknown. */
+  userName(userId: string): string | null;
+}
+
+class Rows {
+  private readonly rows = new Map<string, ReportRow & { billIds: Set<string> }>();
+
+  add(key: string, name: string | null, billId: string, pieces: number, cents: number): void {
+    let row = this.rows.get(key);
+    if (!row) {
+      row = { key, name, pieces: 0, bills: 0, revenueCents: 0, billIds: new Set() };
+      this.rows.set(key, row);
+    }
+    if (name !== null) row.name = name; // the newest name wins
+    row.pieces += pieces;
+    row.revenueCents += cents;
+    row.billIds.add(billId);
+  }
+
+  list(order: 'key' | 'revenue'): ReportRow[] {
+    const rows = [...this.rows.values()].map(({ billIds, ...row }) => ({
+      ...row,
+      bills: billIds.size,
+    }));
+    return order === 'key'
+      ? rows.sort((a, b) => a.key.localeCompare(b.key))
+      : rows.sort(
+          (a, b) =>
+            b.revenueCents - a.revenueCents ||
+            b.pieces - a.pieces ||
+            (a.name ?? '').localeCompare(b.name ?? ''),
+        );
+  }
+}
+
+/**
+ * A report of paid bills (spec 13.6): revenue and pieces per day (in the given time zone, by when
+ * the bill was paid), item, category, waiter (who sent the line) and table.
+ */
+export function buildReport(bills: readonly PaidBillSummary[], options: ReportOptions): Report {
+  const dayOf = new Intl.DateTimeFormat('en-CA', {
+    timeZone: options.timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const groups: Record<ReportGroup, Rows> = {
+    days: new Rows(),
+    items: new Rows(),
+    categories: new Rows(),
+    waiters: new Rows(),
+    tables: new Rows(),
+  };
+  let pieces = 0;
+  let revenueCents = 0;
+
+  for (const bill of bills) {
+    const day = dayOf.format(new Date(bill.paidAt));
+    for (const line of bill.lines) {
+      const cents = line.qty * line.priceCents;
+      pieces += line.qty;
+      revenueCents += cents;
+      groups.days.add(day, day, bill.id, line.qty, cents);
+      groups.items.add(line.itemId, line.name, bill.id, line.qty, cents);
+      const category = options.categoryOf(line.itemId);
+      groups.categories.add(category ?? '', category, bill.id, line.qty, cents);
+      groups.waiters.add(line.sentBy, options.userName(line.sentBy), bill.id, line.qty, cents);
+      groups.tables.add(bill.tableId, bill.tableLabel, bill.id, line.qty, cents);
+    }
+  }
+
+  const report = {
+    from: options.from,
+    to: options.to,
+    timeZone: options.timeZone,
+    bills: bills.length,
+    pieces,
+    revenueCents,
+  } as Report;
+  for (const group of REPORT_GROUPS)
+    report[group] = groups[group].list(group === 'days' ? 'key' : 'revenue');
+  return report;
+}
+
+const money = (cents: number) => (cents / 100).toFixed(2);
+
+function cell(value: string | number): string {
+  // A text that starts like a formula would run in a spreadsheet: a leading ' keeps it text.
+  const text =
+    typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/**
+ * The report as CSV (RFC 4180, comma, UTF-8 with BOM so spreadsheets read umlauts): one row per
+ * group entry, with a first row for the total. Amounts with a decimal point and two places.
+ */
+export function toCsv(report: Report): string {
+  const rows: Array<Array<string | number>> = [
+    ['group', 'key', 'name', 'pieces', 'bills', 'revenue'],
+    ['total', '', '', report.pieces, report.bills, money(report.revenueCents)],
+  ];
+  for (const group of REPORT_GROUPS)
+    for (const row of report[group])
+      rows.push([group, row.key, row.name ?? '', row.pieces, row.bills, money(row.revenueCents)]);
+  return '﻿' + rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}

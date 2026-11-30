@@ -63,6 +63,36 @@ export interface PaidBill {
   lines: BillLine[];
 }
 
+/** A line of a paid bill for reports: with who sent it and when. */
+export interface PaidBillLine extends BillLine {
+  /** The id of the user who sent the order of this line. */
+  sentBy: string;
+  /** When its order was sent (`Date.toISOString()`). */
+  sentAt: string;
+}
+
+/** A paid bill as `orders@1` lists it for reports (spec 7.3, 13.6). */
+export interface PaidBillSummary {
+  id: string;
+  tableId: string;
+  /** The table's label now; null when the table no longer exists. */
+  tableLabel: string | null;
+  totalCents: number;
+  paidAt: string;
+  paidBy: string;
+  /** Its lines in the order they were sent. */
+  lines: PaidBillLine[];
+}
+
+/**
+ * The contract of the capability `orders@1` (spec 7.3): what other modules may read of the bills.
+ * Reports use it; they never read the orders collections themselves.
+ */
+export interface OrdersProvider {
+  /** The bills paid from `from` (inclusive) to `to` (exclusive), ISO 8601, oldest first. */
+  listPaidBills(range: { from: string; to: string }): Promise<PaidBillSummary[]>;
+}
+
 /** What `mergeLines` compares: lines with the same item, price and note are one line. */
 export interface MergeableLine {
   itemId: string;

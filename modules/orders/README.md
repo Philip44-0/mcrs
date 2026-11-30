@@ -61,6 +61,13 @@ new pieces are named in the confirmation and discarded. The bill becomes read-on
 the commit, with the bill's lines (for receipts). The waiter returns to the table selection, where the table is free; its next order opens
 a fresh bill.
 
+## For other modules: `orders@1`
+
+The module provides `orders@1` (`OrdersProvider` in `@mcrs/shared`). `listPaidBills({ from, to })`
+gives the bills paid in that time (from inclusive, to exclusive), oldest first, with the table's label
+(null for a removed table), the total, and every line with who sent it (`sentBy`) and when (`sentAt`).
+Reports use it instead of reading the orders collections.
+
 ## Tests
 
 `server/*.test.ts` test the API with the in-memory storage. `server/hammer.test.ts` sends many

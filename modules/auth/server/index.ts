@@ -63,6 +63,10 @@ const auth: ServerModule = {
         const user = await users!.get(userId);
         return user !== null && user.active && (await users!.checkPassword(user, password));
       },
+      findUser: async (userId) => {
+        const user = await users!.get(userId, { includeDeleted: true });
+        return user === null ? null : users!.toAuthUser(user);
+      },
     });
 
     addSetupRoutes(context.routes, users, storage);

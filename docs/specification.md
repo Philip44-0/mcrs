@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.66 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.67 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -460,9 +460,12 @@ export interface CatalogProvider {
 }
 
 export interface OrdersProvider {
+  // from inclusive, to exclusive (ISO 8601); oldest first
   listPaidBills(range: { from: string; to: string }): Promise<PaidBillSummary[]>;
-  getLine(lineId: string, tx?: Tx): Promise<OrderLine | null>;
+  getLine(lineId: string, tx?: Tx): Promise<OrderLine | null>; // planned with cancellations (13.7)
 }
+// PaidBillSummary: { id, tableId, tableLabel (null: table removed), totalCents, paidAt, paidBy,
+//   lines: BillLine & { sentBy, sentAt } }
 ```
 
 Orders store a **snapshot** of item name and price on every line, taken through `getOrderable`. Replacing the catalog module therefore never corrupts order history.
@@ -992,7 +995,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 | `output`          | both   | –               | `auth`, `settings`, `tables`, `catalog` (`output.target`, `live`) | Routes jobs to printers/displays      |
 | `kitchen-display` | both   | `output.target` | `storage`, `auth` (`live`)                                        | Kitchen screen for the role `display` |
 | `escpos-printer`  | both   | `output.target` | `auth`, `settings`                                                | ESC/POS network printer               |
-| `reports`         | both   | –               | `orders`, `catalog`, `settings`                                   | Daily summaries                       |
+| `reports`         | both   | –               | `orders`, `catalog`, `auth`                                       | Revenue reports, CSV/JSON export      |
 | `cancellations`   | both   | –               | `orders`, `auth`                                                  | Audit log, cancelling sent lines      |
 | `import-export`   | both   | –               | `storage`, `auth` (`export.section`, `live`)                      | JSON container (section 15)           |
 | `pwa`             | client | –               | –                                                                 | Service worker, offline queue         |
@@ -1133,7 +1136,12 @@ export interface OutputJob {
 
 ### 13.6 `reports`
 
-Uses only the `orders@1` contract (`listPaidBills`). Revenue per item, category, waiter, table and day; JSON and CSV export. Admin menu entry. Removing it affects nothing else.
+Uses only the `orders@1` contract (`listPaidBills`) for the bills; it never reads the orders collections. Categories (the top level of an item's path) come from `catalog@1`, waiter names from `AuthProvider.findUser` (optional in `auth@1`; it also finds deactivated and deleted users).
+
+- `GET /api/reports/summary?from&to&tz` (admins) → `{ report: Report }` (`packages/shared/src/reports.ts`): bills, pieces and revenue in total, and rows (`key`, `name`, `pieces`, `bills`, `revenueCents`) per **day** (by when the bill was paid, counted in the time zone `tz`, oldest first), **item**, **category**, **waiter** (who sent the line) and **table** (highest revenue first). `name` is null for what is no longer known (removed table, item no longer in the catalog, unknown user). `from`/`to` are ISO 8601 (to exclusive), at most 366 days; otherwise 400 `reports.invalidRange`.
+- `GET /api/reports/export?…&format=csv|json` → the same report as a file `mcrs-report-<first day>.csv|json`. CSV: RFC 4180 with comma, UTF-8 with BOM, columns `group,key,name,pieces,bills,revenue`, a `total` row first, amounts with a decimal point; texts that start like a formula get a leading `'`.
+- `/admin/reports` (menu entry): from and to (local days, quick choices Today, Yesterday, This month), totals, one grouping at a time, export links.
+- Removing the module affects nothing else.
 
 ### 13.7 `cancellations`
 
@@ -1254,6 +1262,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.67    | `orders` provides `orders@1` (`listPaidBills`, `PaidBillSummary`); optional `AuthProvider.findUser`; module `reports` (13.6): summary per day, item, category, waiter, table; CSV and JSON export.                                                                                                                |
 | 0.66    | Bill view (13.3) and printed receipts (13.5) show the same item from several orders as one line (`mergeLines()`); stored lines stay one per order.                                                                                                                                                                |
 | 0.65    | Module `escpos-printer` (13.5): ESC/POS network printer as output target, settings for address, port, paper width and language, test print.                                                                                                                                                                       |
 | 0.64    | User page (12.1): `/admin/users` with create, edit (role checkboxes `waiter`, `admin`, `display`), activate, deactivate, reset password and delete; the admin's password in a dialog; auth needs `dialog@1`.                                                                                                      |
