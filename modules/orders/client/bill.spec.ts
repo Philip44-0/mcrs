@@ -159,6 +159,49 @@ describe('the bill bar', () => {
 describe('the bill view', () => {
   afterEach(() => localStorage.clear());
 
+  it('shows the same item sent in several orders as one line', async () => {
+    const { go, page } = await start();
+    const beer = sent.bill!.lines[0]!;
+
+    await go('/waiter/t/t1/bill', {
+      ...sent,
+      bill: {
+        ...sent.bill!,
+        lines: [
+          {
+            ...beer,
+            id: 'l1',
+            orderId: 'o1',
+            itemId: 'i1',
+            name: 'Cola',
+            priceCents: 350,
+            qty: 1,
+            note: null,
+          },
+          beer,
+          {
+            ...beer,
+            id: 'l3',
+            orderId: 'o2',
+            itemId: 'i1',
+            name: 'Cola',
+            priceCents: 350,
+            qty: 1,
+            note: null,
+          },
+        ],
+      },
+    });
+
+    const sentLines = [...page().querySelectorAll('.mcrs-orders-sent-line')];
+    expect(
+      sentLines.map((l) =>
+        [...l.querySelectorAll('span')].map((span) => span.textContent!.trim()).join(' '),
+      ),
+    ).toEqual(['2 × Cola 7.00', '2 × Beer no foam 8.00']);
+    expect(page().querySelector('.mcrs-orders-total-sum')!.textContent).toBe('15.00');
+  });
+
   it('shows the new lines and, separately, the sent ones with the total', async () => {
     const { draft, go, page } = await start();
     draft.add('t1', cola);

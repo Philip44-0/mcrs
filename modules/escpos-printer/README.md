@@ -20,7 +20,7 @@ decide what it prints.
 - **Order ticket:** the table in large type, the time, then every item with its quantity in large
   type and its note below.
 - **Receipt:** the table, date and time, every item with quantity and price, and the total of the
-  bill. Amounts use a comma in German.
+  bill. The same item from several orders is one line. Amounts use a comma in German.
 - Code page WPC1252 (umlauts, ß, €); other characters print as `?`. A partial cut follows each job.
 
 ## When printing fails

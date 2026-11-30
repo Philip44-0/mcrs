@@ -19,6 +19,7 @@ import {
   type BillContext,
 } from '@mcrs/core-client';
 import { firstValueFrom } from 'rxjs';
+import { mergeLines } from '@mcrs/shared';
 import { BillStore, formatCents } from './bill.store';
 import { DraftService, lineKey, type DraftLine } from './draft.service';
 import { NoteDialog, type NoteDialogData, type NoteDialogResult } from './note-dialog';
@@ -315,7 +316,8 @@ export class BillPage implements BillContext {
   readonly pending = computed(() => this.draft.pending(this.id()) !== null);
   protected readonly sent = computed(() => {
     const state = this.state();
-    return state.status === 'loaded' ? (state.value.bill?.lines ?? []) : [];
+    // The same item from several orders is one line (spec 13.3); the server keeps them apart.
+    return state.status === 'loaded' ? mergeLines(state.value.bill?.lines ?? []) : [];
   });
   protected readonly failed = computed(() => this.state().status === 'failed');
   protected readonly heading = computed(() => {
