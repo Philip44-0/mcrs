@@ -1,0 +1,64 @@
+name: Release
+
+# Pushing a tag vX.Y.Z on main publishes a release (docs/releasing.md): all checks, the release package
+# with the built app, a smoke test of that package, then the GitHub release with the notes from
+# docs/release-notes/vX.Y.Z.md. The restaurant PCs update from it with update-mcrs.cmd.
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: The tag matches package.json and has release notes
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+          if [ ! -f "docs/release-notes/$GITHUB_REF_NAME.md" ]; then
+            echo "::error::docs/release-notes/$GITHUB_REF_NAME.md is missing"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:removal
+
+      - name: Package
+        run: node tools/package.mjs
+
+      - name: Smoke test of the package (production dependencies only)
+        run: node tools/smoke-release.mjs "release/mcrs-$GITHUB_REF_NAME.tar.gz"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Links in the notes point at the files of this tag.
+          sed -E "s#\]\(\.\./([^)]+)\)#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/\1)#g" \
+            "docs/release-notes/$GITHUB_REF_NAME.md" > notes.md
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --title "MCRS ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

@@ -23,6 +23,7 @@ apps/client/src/public.generated/
 # MCRS runtime data (database, secrets such as the JWT signing key)
 /data/
 /backups/
+/release/
 
 # Environment files
 .env

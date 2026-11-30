@@ -139,8 +139,10 @@ open `http://<address of the machine>:3000`. It runs the TypeScript sources thro
 production, so the modules' server parts need no build step of their own.
 
 Setting it up in a restaurant (address, firewall, wifi client isolation, autostart, backups,
-updates): [docs/deployment.md](docs/deployment.md). HTTPS, which the installable app needs:
-[docs/https.md](docs/https.md). What is in a release: [docs/release-notes](docs/release-notes).
+updates with `update-mcrs.cmd`): [docs/deployment.md](docs/deployment.md). HTTPS, which the
+installable app needs: [docs/https.md](docs/https.md). What is in a release:
+[docs/release-notes](docs/release-notes); how one is made (a tag `vX.Y.Z` publishes it):
+[docs/releasing.md](docs/releasing.md).
 
 ### Checks
 
