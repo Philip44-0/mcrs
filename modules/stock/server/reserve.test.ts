@@ -12,6 +12,7 @@ import orders from '@mcrs/module-orders/server/index';
 import {
   createId,
   type AuthProvider,
+  type OrdersProvider,
   type Orderable,
   type StorageProvider,
   type TableInfo,
@@ -49,7 +50,11 @@ const items: Orderable[] = [
 ];
 const tables: TableInfo[] = [{ id: 't1', label: 'B1', active: true, sortOrder: 0, rev: 1 }];
 
-async function start(storage: StorageProvider = createMemoryStorage()) {
+/** `settings`: what `settings@1` gives for the stock module (none: no settings module). */
+async function start(
+  storage: StorageProvider = createMemoryStorage(),
+  settings?: Record<string, unknown>,
+) {
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
   const events = new EventBus(log);
@@ -63,6 +68,9 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
       listTables: async () => tables,
       getTable: async (id: string) => tables.find((t) => t.id === id) ?? null,
     },
+    ...(settings === undefined
+      ? {}
+      : { 'settings@1': { get: async (id: string) => (id === 'stock' ? settings : null) } }),
   };
   const context = (id: string) =>
     ({
@@ -117,7 +125,16 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
   const changes: unknown[] = [];
   events.on('stock.changed', (change) => void changes.push(change));
   const lineCount = async () => (await storage.collection('orders_lines').list({})).length;
-  return { call, setLevel, send, level, events, hooks, changes, lineCount };
+  const cancel = async (lineIds: string[], qty: number) => {
+    await (capabilities['orders@1'] as OrdersProvider).cancelLines({
+      lineIds,
+      qty,
+      reason: 'wrong item',
+      userId: '2',
+    });
+    await events.idle();
+  };
+  return { call, setLevel, send, level, events, hooks, changes, lineCount, cancel };
 }
 
 describe('reserving stock when an order is sent', () => {
@@ -233,5 +250,67 @@ describe('reserving stock when an order is sent', () => {
     await events.idle();
 
     expect(shown()).toMatchObject({ available: false, unavailableReason: 'sold-out' });
+  });
+});
+
+describe('restocking after a cancellation (spec 13.4, 13.7)', () => {
+  const lineIds = (answer: { body: { order: { lines: Array<{ id: string }> } } }) =>
+    answer.body.order.lines.map((line) => line.id);
+
+  it('puts cancelled pieces of limited items back and announces it', async () => {
+    const { setLevel, send, level, cancel, events, changes } = await start();
+    await setLevel('cola', 3);
+    const sent = await send([
+      { itemId: 'cola', qty: 3 },
+      { itemId: 'beer', qty: 1 },
+    ]);
+    expect(await level('cola')).toBe(0);
+    await events.idle();
+    changes.length = 0;
+
+    await cancel(lineIds(sent), 4); // all 3 Cola and the (unlimited) Beer
+
+    expect(await level('cola')).toBe(3);
+    expect(await level('beer')).toBeNull();
+    expect(changes).toEqual([{ itemId: 'cola', quantity: 3 }]);
+  });
+
+  it('makes a sold-out item available to waiters again', async () => {
+    const { setLevel, send, cancel, call } = await start();
+    await setLevel('cola', 1);
+    const sent = await send([{ itemId: 'cola', qty: 1 }]);
+    expect(await send([{ itemId: 'cola', qty: 1 }])).toMatchObject({ status: 409 });
+
+    await cancel(lineIds(sent), 1);
+
+    expect((await send([{ itemId: 'cola', qty: 1 }])).status).toBe(201);
+    expect((await call('GET', '/stock/levels/cola')).body.level.quantity).toBe(0);
+  });
+
+  it('leaves the stock alone with restockOnCancel false', async () => {
+    const { setLevel, send, level, cancel, changes, events } = await start(createMemoryStorage(), {
+      restockOnCancel: false,
+    });
+    await setLevel('cola', 2);
+    const sent = await send([{ itemId: 'cola', qty: 2 }]);
+    await events.idle();
+    changes.length = 0;
+
+    await cancel(lineIds(sent), 1);
+
+    expect(await level('cola')).toBe(0);
+    expect(changes).toEqual([]);
+  });
+
+  it('restocks with restockOnCancel true from the settings', async () => {
+    const { setLevel, send, level, cancel } = await start(createMemoryStorage(), {
+      restockOnCancel: true,
+    });
+    await setLevel('wine', 5);
+    const sent = await send([{ itemId: 'wine', qty: 2 }]);
+
+    await cancel(lineIds(sent), 1);
+
+    expect(await level('wine')).toBe(4);
   });
 });

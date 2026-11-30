@@ -2,5 +2,9 @@
   "stock.quantity": "Remaining quantity",
   "stock.unlimited": "Unlimited",
   "stock.quantityHint": "Leave empty for unlimited. 0 means sold out.",
-  "stock.quantityInvalid": "The quantity has to be a whole number of 0 or more, or empty."
+  "stock.quantityInvalid": "The quantity has to be a whole number of 0 or more, or empty.",
+  "stock.title": "Stock",
+  "stock.restockOnCancel": "Put cancelled pieces back into stock",
+  "stock.restockHint": "When a sent line is cancelled, its pieces count as available again. Turn this off if cancelled food is usually already prepared.",
+  "stock.settingsFailed": "The stock setting could not be saved or loaded."
 }

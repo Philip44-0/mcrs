@@ -7,6 +7,7 @@ import {
   type CatalogProvider,
   type CollectionDef,
   type LiveProvider,
+  type SettingsProvider,
   type StockLevel,
   type StockProvider,
   type StorageProvider,
@@ -101,6 +102,7 @@ const stock: ServerModule = {
     };
     /** A committed change: remember it for the filter and announce it. */
     const live = context.capabilities.tryGet<LiveProvider>('live@1');
+    const settings = context.capabilities.tryGet<SettingsProvider>('settings@1');
     const changed = (level: StockLevel) => {
       if (level.quantity === null) known.delete(level.itemId);
       else known.set(level.itemId, level.quantity);
@@ -164,6 +166,26 @@ const stock: ServerModule = {
       for (const itemId of itemIds) {
         const level = await getLevel(itemId);
         if (level.quantity !== null) changed(level);
+      }
+    });
+
+    // Restock after a cancellation (spec 13.4, 13.7): the cancelled pieces of limited items go back,
+    // unless the setting restockOnCancel is false (for example when food is already prepared). Runs
+    // after the cancellation's commit; unlimited items are left alone.
+    context.events.on('orders.order.cancelled', async (cancelled) => {
+      const values = (await settings?.get(context.id).catch(() => null)) ?? context.config;
+      if (values['restockOnCancel'] === false) return;
+      const back = new Map<string, number>();
+      for (const line of cancelled.lines)
+        back.set(line.itemId, (back.get(line.itemId) ?? 0) + line.qty);
+      for (const [itemId, qty] of back) {
+        const level = await storage.transaction(async (tx) => {
+          const record = await levels().get(itemId, { tx });
+          if (record === null || record.quantity === null) return null;
+          const added = await levels().adjust(itemId, 'quantity', qty, { tx });
+          return { itemId, quantity: added.value };
+        });
+        if (level !== null) changed(level);
       }
     });
 

@@ -26,6 +26,20 @@ A filter on `catalog.items.list` marks items with nothing left as `available: fa
 be tapped. Filters are synchronous, so the module keeps the limited levels in memory (loaded in
 `start()`, updated after every committed change). Admins keep seeing the real numbers.
 
+## Cancellations
+
+When sent lines are cancelled (`cancellations` module, event `orders.order.cancelled`), their pieces
+go back into the stock after the cancellation was saved, and `stock.changed` follows. A sold-out item
+is available again. Unlimited items are left alone.
+
+Admins switch this off on the settings page, section **Stock** ("Put cancelled pieces back into
+stock"), for example when cancelled food is usually already prepared. The setting is
+`restockOnCancel` (default `true`); it can also be preset in `mcrs.config.json`:
+
+```json
+{ "id": "stock", "path": "modules/stock", "config": { "restockOnCancel": false } }
+```
+
 ## The quantity field
 
 The client part adds "Remaining quantity" to the catalog's item form through the slot

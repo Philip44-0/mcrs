@@ -2,5 +2,9 @@
   "stock.quantity": "Restmenge",
   "stock.unlimited": "Unbegrenzt",
   "stock.quantityHint": "Für eine unbegrenzte Menge das Feld leer lassen. 0 bedeutet ausverkauft.",
-  "stock.quantityInvalid": "Die Menge muss eine ganze Zahl ab 0 oder mehr sein oder leer bleiben."
+  "stock.quantityInvalid": "Die Menge muss eine ganze Zahl ab 0 oder mehr sein oder leer bleiben.",
+  "stock.title": "Bestand",
+  "stock.restockOnCancel": "Stornierte Stück zurück in den Bestand",
+  "stock.restockHint": "Wird eine gesendete Position storniert, zählen ihre Stück wieder als verfügbar. Schalten Sie das aus, wenn stornierte Speisen meist schon zubereitet sind.",
+  "stock.settingsFailed": "Die Bestandseinstellung konnte nicht gespeichert oder geladen werden."
 }
