@@ -1,0 +1,80 @@
+/**
+ * Output (spec 13.5): the `output` module turns sent orders and paid bills into jobs and hands them
+ * to targets (printers, displays). Targets are modules that provide the multi capability
+ * `output.target@1`.
+ */
+
+/** What a job is: a ticket for the kitchen or bar, or the receipt of a paid bill. */
+export type OutputJobType = 'order-ticket' | 'receipt';
+
+export const OUTPUT_JOB_TYPES: readonly OutputJobType[] = ['order-ticket', 'receipt'];
+
+/** One line of a job: what was ordered, with the names of its category and sub-category. */
+export interface OutputLine {
+  itemId: string;
+  name: string;
+  qty: number;
+  priceCents: number;
+  note: string | null;
+  /** For example ["Drinks", "Soft drinks"]; empty when the item is no longer in the catalog. */
+  path: string[];
+}
+
+/** What a target gets. A target gets only the lines that its routing rules send to it. */
+export interface OutputJob {
+  /** Unique per job and target. */
+  id: string;
+  type: OutputJobType;
+  /** When the job was made (ISO 8601, UTC). */
+  createdAt: string;
+  table: { id: string; label: string };
+  billId: string;
+  /** The order (round) of an `order-ticket`. */
+  orderId?: string;
+  lines: OutputLine[];
+  /** The total of the whole bill, for a `receipt`. */
+  totalCents?: number;
+  /** When the bill was paid, for a `receipt`. */
+  paidAt?: string;
+}
+
+/** The contract `output.target@1` (multi): a printer, a display, … */
+export interface OutputTarget {
+  /** Unique among the targets, for example "bar-printer". Routing rules name it. */
+  id: string;
+  kind: 'printer' | 'display' | string;
+  /** The job types this target can handle. */
+  accepts: OutputJobType[];
+  /** Delivers a job. A rejection counts as a failure: it is logged and shown to admins. */
+  send(job: OutputJob): Promise<void>;
+}
+
+/**
+ * A routing rule (global setting of `output`): jobs of `job` go to `target`. With `category`, only
+ * lines whose category or sub-category has this name (any case) go there; a receipt always goes whole.
+ */
+export interface OutputRule {
+  target: string;
+  job: OutputJobType;
+  category?: string;
+}
+
+/** A target as `GET /api/output/targets` lists it. */
+export interface OutputTargetInfo {
+  id: string;
+  kind: string;
+  accepts: OutputJobType[];
+}
+
+/** How the delivery of one job to one target went. */
+export interface OutputDelivery {
+  jobId: string;
+  type: OutputJobType;
+  target: string;
+  tableLabel: string;
+  lineCount: number;
+  createdAt: string;
+  status: 'sent' | 'failed';
+  /** The error message of a failure. */
+  error?: string;
+}

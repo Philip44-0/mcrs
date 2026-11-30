@@ -80,7 +80,7 @@ export interface LineRecord extends BaseRecord {
   position: number;
 }
 
-const lineView = (line: LineRecord): BillLine => ({
+export const lineView = (line: LineRecord): BillLine => ({
   id: line.id,
   orderId: line.orderId,
   itemId: line.itemId,

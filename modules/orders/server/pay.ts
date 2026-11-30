@@ -1,6 +1,6 @@
 import type { EventOutbox, ModuleHooks } from '@mcrs/core-server';
 import { ApiError, type PaidBill, type StorageProvider } from '@mcrs/shared';
-import type { BillRecord, LineRecord } from './index';
+import { lineView, type BillRecord, type LineRecord } from './index';
 
 interface Deps {
   storage: StorageProvider;
@@ -27,7 +27,7 @@ export async function payBill(deps: Deps, billId: string, paidBy: string): Promi
         throw new ApiError(409, 'orders.billPaid', 'This bill was paid already.', { billId });
       const lines = await storage
         .collection<LineRecord>('orders_lines')
-        .list({ where: { billId } }, { tx });
+        .list({ where: { billId }, orderBy: [['position', 'asc']] }, { tx });
       const totalCents = lines.reduce((sum, line) => sum + line.qty * line.priceCents, 0);
 
       await hooks.runGuards(
@@ -38,7 +38,14 @@ export async function payBill(deps: Deps, billId: string, paidBy: string): Promi
 
       const paidAt = new Date().toISOString();
       await bills.update(billId, { status: 'paid', paidAt, paidBy }, { tx, ifRev: bill.rev });
-      const result: PaidBill = { id: billId, tableId: bill.tableId, totalCents, paidAt, paidBy };
+      const result: PaidBill = {
+        id: billId,
+        tableId: bill.tableId,
+        totalCents,
+        paidAt,
+        paidBy,
+        lines: lines.map(lineView),
+      };
       outbox.emit('orders.bill.paid', result);
       return result;
     });

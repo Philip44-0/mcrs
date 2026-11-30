@@ -57,7 +57,7 @@ confirmation takes the sent lines off the draft; lines added meanwhile stay.
 "Pay" (slot `bill.footer.actions`) asks for a confirmation with the total and closes the bill. Unsent
 new pieces are named in the confirmation and discarded. The bill becomes read-only (`status: 'paid'`,
 `paidAt`, `paidBy`), the guards `orders.bill.paying` may refuse first, and `orders.bill.paid` follows
-the commit. The waiter returns to the table selection, where the table is free; its next order opens
+the commit, with the bill's lines (for receipts). The waiter returns to the table selection, where the table is free; its next order opens
 a fresh bill.
 
 ## Tests

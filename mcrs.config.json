@@ -55,6 +55,10 @@
     {
       "id": "import-export",
       "path": "modules/import-export"
+    },
+    {
+      "id": "output",
+      "path": "modules/output"
     }
   ]
 }

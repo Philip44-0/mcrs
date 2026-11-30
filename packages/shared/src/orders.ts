@@ -59,4 +59,6 @@ export interface PaidBill {
   paidAt: string;
   /** The id of the user who closed it. */
   paidBy: string;
+  /** Its sent lines in the order they were sent (for receipts, spec 13.5). */
+  lines: BillLine[];
 }
