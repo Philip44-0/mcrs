@@ -20,7 +20,7 @@ afterEach(async () => {
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
-async function start() {
+async function start(clientRateLimit?: number) {
   const dir = await mkdtemp(path.join(tmpdir(), 'mcrs-client-'));
   folders.push(dir);
   await writeFile(path.join(dir, 'index.html'), '<!doctype html><title>MCRS</title>');
@@ -30,6 +30,7 @@ async function start() {
     log: createLogger('http', silent),
     auth: () => undefined,
     clientDir: dir,
+    ...(clientRateLimit === undefined ? {} : { clientRateLimit }),
   });
   http.finish();
   const server = http.app.listen(0);
@@ -69,5 +70,20 @@ describe('serving the built client', () => {
 
     const image = await fetch(`${url}/missing.png`, { headers: { accept: 'image/png' } });
     expect(image.status).toBe(404);
+  });
+
+  it('limits how often one address may ask for files, and leaves the API out of it', async () => {
+    const url = await start(3);
+    const page = () => fetch(`${url}/`, { headers: { accept: 'text/html' } });
+
+    expect((await page()).status).toBe(200);
+    expect((await fetch(`${url}/main-AB12CD34.js`)).status).toBe(200);
+    expect((await page()).status).toBe(200);
+    const fourth = await page();
+    expect(fourth.status).toBe(429);
+    expect(fourth.headers.get('retry-after')).not.toBeNull();
+
+    // The API has its own rules: the file limit does not count or block it.
+    expect((await fetch(`${url}/api/nothing`)).status).toBe(404);
   });
 });

@@ -24,6 +24,8 @@ export interface HttpAppOptions {
   live?: LiveHub;
   /** The built client: served (with index.html for app pages) next to the API. */
   clientDir?: string;
+  /** Requests for client files per address and minute (default `CLIENT_RATE_LIMIT`). */
+  clientRateLimit?: number;
 }
 
 export interface HttpApp {
@@ -119,7 +121,8 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
     routes,
     finish() {
       routes.freeze();
-      if (options.clientDir !== undefined) app.use(clientFiles(options.clientDir));
+      if (options.clientDir !== undefined)
+        app.use(clientFiles(options.clientDir, options.clientRateLimit));
       app.use(notFound);
       app.use(errorHandler(options.log));
     },

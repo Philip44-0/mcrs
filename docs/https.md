@@ -148,7 +148,8 @@ everything to MCRS.
    package, `%AppData%\Caddy\pki\authorities\local\root.crt` on Windows.
 6. Close port 3000 to the network in the firewall, so phones cannot go around Caddy.
 
-Live updates (Server-Sent Events) pass through Caddy unchanged.
+Live updates (Server-Sent Events) pass through Caddy unchanged. MCRS sees every phone with Caddy's
+address; its limit for app files (1000 a minute per address) is set high enough for that.
 
 ## D: a real domain
 
