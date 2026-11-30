@@ -1,4 +1,9 @@
-import type { ApiRequest, ModuleRoutes, ServerModule } from '@mcrs/core-server';
+import {
+  collectionSection,
+  type ApiRequest,
+  type ModuleRoutes,
+  type ServerModule,
+} from '@mcrs/core-server';
 import {
   ApiError,
   type CatalogProvider,
@@ -28,6 +33,11 @@ const catalog: ServerModule = {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     await storage.defineCollection(CATEGORIES);
     await storage.defineCollection(ITEMS);
+    // Its part of the export file (spec 15).
+    context.capabilities.provide(
+      'export.section@1',
+      collectionSection(context.id, storage, [CATEGORIES, ITEMS]),
+    );
     const store = new Catalog(storage, context.events, context.hooks);
     // Every change that succeeded is pushed as `catalog.changed` (spec 10): the open waiter screens
     // load what they show again. Without live@1 nothing is pushed; screens load on navigation.

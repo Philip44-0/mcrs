@@ -64,7 +64,9 @@ export async function startCatalog(storage: StorageProvider = createMemoryStorag
     capabilities: {
       get: () => storage,
       tryGet: (name: string) => (name === 'live@1' ? live : undefined),
-      provide: (_name: string, implementation: CatalogProvider) => void (provider = implementation),
+      provide: (name: string, implementation: CatalogProvider) => {
+        if (name !== 'export.section@1') provider = implementation; // not the export section
+      },
     },
   } as unknown as ModuleContext;
   await catalog.register(context);

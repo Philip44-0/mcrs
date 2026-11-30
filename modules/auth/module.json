@@ -4,8 +4,16 @@
   "version": "1.0.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
-  "provides": ["auth@1"],
+  "provides": [
+    "auth@1",
+    {
+      "name": "export.section@1",
+      "multi": true
+    }
+  ],
   "requires": ["storage@1"],
+  "schemaVersion": 1,
+  "exportable": true,
   "configSchema": {
     "type": "object",
     "properties": {

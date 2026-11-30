@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.58 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.59 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -320,18 +320,19 @@ during the shutdown ends the process immediately.
 
 Contracts live in `packages/shared/contracts`. A module provides a contract by calling `ctx.capabilities.provide(name, impl)`.
 
-| Capability                | Provided by (default) | Purpose                                             |
-| ------------------------- | --------------------- | --------------------------------------------------- |
-| `storage@1`               | `storage-sqlite`      | Persistence for all modules (required, exactly one) |
-| `auth@1`                  | `auth`                | Current user, role checks (required)                |
-| `settings@1`              | `settings`            | Global settings on the server (required, see 12.2)  |
-| `catalog@1`               | `catalog`             | Categories, items, orderable lookup                 |
-| `tables@1`                | `tables`              | Which tables exist                                  |
-| `orders@1`                | `orders`              | Bills, orders, payment                              |
-| `stock@1`                 | `stock`               | Remaining quantities                                |
-| `live@1`                  | core                  | Server-Sent Events publishing                       |
-| `dialog@1`                | `dialogs`             | Dialog service on the client                        |
-| `output.target@1` (multi) | output drivers        | Printers, displays, …                               |
+| Capability                 | Provided by (default) | Purpose                                             |
+| -------------------------- | --------------------- | --------------------------------------------------- |
+| `storage@1`                | `storage-sqlite`      | Persistence for all modules (required, exactly one) |
+| `auth@1`                   | `auth`                | Current user, role checks (required)                |
+| `settings@1`               | `settings`            | Global settings on the server (required, see 12.2)  |
+| `catalog@1`                | `catalog`             | Categories, items, orderable lookup                 |
+| `tables@1`                 | `tables`              | Which tables exist                                  |
+| `orders@1`                 | `orders`              | Bills, orders, payment                              |
+| `stock@1`                  | `stock`               | Remaining quantities                                |
+| `live@1`                   | core                  | Server-Sent Events publishing                       |
+| `dialog@1`                 | `dialogs`             | Dialog service on the client                        |
+| `output.target@1` (multi)  | output drivers        | Printers, displays, …                               |
+| `export.section@1` (multi) | exportable modules    | A module's part of the export file (section 15)     |
 
 ### 7.1 Storage contract
 
@@ -988,7 +989,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 | `output`        | both   | –           | `orders`, `settings` (`output.target`)                    | Routes jobs to printers/displays    |
 | `reports`       | both   | –           | `orders`, `catalog`, `settings`                           | Daily summaries                     |
 | `cancellations` | both   | –           | `orders`, `auth`                                          | Audit log, cancelling sent lines    |
-| `import-export` | both   | –           | `storage`, `settings`                                     | JSON container (section 15)         |
+| `import-export` | both   | –           | `auth` (`export.section`)                                 | JSON container (section 15)         |
 | `pwa`           | client | –           | –                                                         | Service worker, offline queue       |
 
 ### 13.1 `catalog`
@@ -1158,8 +1159,11 @@ Container format:
 }
 ```
 
-- Each module with `exportable: true` implements `exportData()`, `importData(data, schema, mode)` and `migrate(data, fromSchema)`.
-- `checksum` is SHA-256 over the canonical JSON (sorted keys) of `data`. It detects accidental damage, not deliberate edits. An HMAC signature can be added later as an optional feature.
+- `fingerprint` is the first 12 characters of the installation's fingerprint (section 9). `schema` is the module's `schemaVersion` (1 without one).
+- Each module with `exportable: true` provides the multi capability `export.section@1` (`packages/shared/src/export.ts`): `moduleId`, `exportData()`, `importData(data, mode, tx)` and `migrate(data, fromSchema)`. The import calls `migrate` first when the file's `schema` is older, then `importData` inside the import's transaction. A section of a module that is not `exportable`, or an `exportable` module without a section, is left out of the file and logged.
+- Modules that keep their data in collections use `collectionSection()` from `@mcrs/core-server`: the section is `{ <collection>: [records] }` with the active records (the id and the declared fields; `createdAt`, `updatedAt` and `rev` start fresh on import). `replace` deletes every record of the collections first; `merge` inserts new ids and overwrites known ones. Exportable today: `auth` (users, with their password hashes), `settings`, `catalog`, `tables` and `stock`. Bills (`orders`) are not exported.
+- `checksum` is `sha256:` and the hex SHA-256 over the canonical JSON (keys sorted, no spaces) of `data` (`checksumOf()`). It detects accidental damage, not deliberate edits. An HMAC signature can be added later as an optional feature.
+- **Export:** `GET /api/import-export/export` (admin) answers with the file as a download (`mcrs-export-<date>.json`); the page `/admin/import-export` links to it.
 - **Import runs in two steps:**
   1. **Dry run** produces a compatibility report per module: _compatible_, _needs migration_, _module not installed (skipped)_, _module missing in file (left unchanged)_, _checksum failed_.
   2. The admin confirms; the import then runs in one transaction. Mode: `replace` or `merge`.
@@ -1231,6 +1235,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.59    | Import and export (15): container with fingerprint and per-module schema, `export.section@1` (multi), `collectionSection()`, canonical-JSON checksum, admin download; exportable: auth, settings, catalog, tables, stock.                  |
 | 0.58    | Reorder by dragging (11.2): grip on fine pointers, CDK drag and drop on the tiles, one request per drop.                                                                                                                                   |
 | 0.57    | Reorder module (11.2): move buttons in `list.row.controls`, the slot as a row of its own in the tiles; it needs no server part.                                                                                                            |
 | 0.56    | Translation (11.5): German for every module and the core, keys for core screens, auth and dialogs, `check:i18n`, translation guide.                                                                                                        |

@@ -1,4 +1,4 @@
-import type { ApiRequest, ServerModule } from '@mcrs/core-server';
+import { collectionSection, type ApiRequest, type ServerModule } from '@mcrs/core-server';
 import {
   ApiError,
   StorageError,
@@ -81,6 +81,11 @@ const tables: ServerModule = {
   async register(context) {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     await storage.defineCollection(TABLES);
+    // Its part of the export file (spec 15).
+    context.capabilities.provide(
+      'export.section@1',
+      collectionSection(context.id, storage, [TABLES]),
+    );
     const collection = () => storage.collection<TableRecord>(TABLES.name);
     const live = context.capabilities.tryGet<LiveProvider>('live@1');
     /** A change: the event for other modules, and `tables.changed` for the open screens (spec 10). */

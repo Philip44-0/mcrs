@@ -51,6 +51,10 @@
     {
       "id": "reorder",
       "path": "modules/reorder"
+    },
+    {
+      "id": "import-export",
+      "path": "modules/import-export"
     }
   ]
 }

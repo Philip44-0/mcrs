@@ -80,7 +80,9 @@ export async function startStock(
     capabilities: {
       get: (name: string) => capabilities[name],
       tryGet: (name: string) => (name === 'live@1' ? live : capabilities[name]),
-      provide: (_name: string, implementation: StockProvider) => void (provider = implementation),
+      provide: (name: string, implementation: StockProvider) => {
+        if (name !== 'export.section@1') provider = implementation; // not the export section
+      },
     },
   } as unknown as ModuleContext;
   await stock.register(context);

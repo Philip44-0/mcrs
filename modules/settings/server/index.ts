@@ -1,4 +1,9 @@
-import { checkModuleValues, type InstalledModule, type ServerModule } from '@mcrs/core-server';
+import {
+  collectionSection,
+  checkModuleValues,
+  type InstalledModule,
+  type ServerModule,
+} from '@mcrs/core-server';
 import {
   ApiError,
   computeFingerprints,
@@ -41,6 +46,11 @@ const settings: ServerModule = {
   async register(context) {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     await storage.defineCollection(SETTINGS_VALUES);
+    // Its part of the export file (spec 15).
+    context.capabilities.provide(
+      'export.section@1',
+      collectionSection(context.id, storage, [SETTINGS_VALUES]),
+    );
     const values = storage.collection<ValuesRecord>(SETTINGS_VALUES.name);
     const byId = new Map(context.modules.map((module) => [module.id, module]));
 

@@ -63,7 +63,9 @@ export async function startAuth(options: StartOptions = {}) {
     routes: http.routes.scoped('auth'),
     capabilities: {
       get: () => storage,
-      provide: (_name: string, implementation: AuthProvider) => void (provider = implementation),
+      provide: (name: string, implementation: AuthProvider) => {
+        if (name !== 'export.section@1') provider = implementation; // not the export section
+      },
     },
   } as unknown as ModuleContext;
 

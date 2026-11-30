@@ -1,4 +1,4 @@
-import type { ApiRequest, ServerModule } from '@mcrs/core-server';
+import { collectionSection, type ApiRequest, type ServerModule } from '@mcrs/core-server';
 import {
   ApiError,
   MAX_STOCK,
@@ -79,6 +79,11 @@ const stock: ServerModule = {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
     await storage.defineCollection(LEVELS);
+    // Its part of the export file (spec 15).
+    context.capabilities.provide(
+      'export.section@1',
+      collectionSection(context.id, storage, [LEVELS]),
+    );
     const levels = () => storage.collection<LevelRecord>(LEVELS.name);
 
     const getLevel = async (itemId: string, tx?: Tx): Promise<StockLevel> => {

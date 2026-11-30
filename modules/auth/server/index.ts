@@ -1,4 +1,4 @@
-import type { ServerModule } from '@mcrs/core-server';
+import { collectionSection, type ServerModule } from '@mcrs/core-server';
 import type { AuthProvider, StorageProvider } from '@mcrs/shared';
 import { DEFAULT_LOGIN_LIMITS } from './login-limiter';
 import { addSessionRoutes, Sessions } from './session';
@@ -24,6 +24,11 @@ const auth: ServerModule = {
   async register(context) {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     await storage.defineCollection(USERS);
+    // Its part of the export file (spec 15).
+    context.capabilities.provide(
+      'export.section@1',
+      collectionSection(context.id, storage, [USERS]),
+    );
     users = new Users(storage, {
       minPasswordLength: Number(context.config.minPasswordLength ?? 8),
     });
