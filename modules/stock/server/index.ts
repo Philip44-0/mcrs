@@ -6,7 +6,6 @@ import {
   type BaseRecord,
   type CatalogProvider,
   type CollectionDef,
-  type LiveProvider,
   type StockLevel,
   type StockProvider,
   type StorageProvider,
@@ -94,12 +93,10 @@ const stock: ServerModule = {
       known = new Map((await limited()).map((level) => [level.itemId, level.quantity!]));
     };
     /** A committed change: remember it for the filter and announce it. */
-    const live = context.capabilities.tryGet<LiveProvider>('live@1');
     const changed = (level: StockLevel) => {
       if (level.quantity === null) known.delete(level.itemId);
       else known.set(level.itemId, level.quantity);
       context.events.emit('stock.changed', level);
-      live?.publish('stock.changed', level); // the open screens show it at once (spec 10)
     };
 
     context.routes.add({

@@ -1,6 +1,6 @@
 {
   "stock.quantity": "Restmenge",
   "stock.unlimited": "Unbegrenzt",
-  "stock.quantityHint": "Leer lassen für unbegrenzt. 0 bedeutet ausverkauft.",
-  "stock.quantityInvalid": "Die Menge muss eine ganze Zahl ab 0 sein oder leer bleiben."
+  "stock.quantityHint": "Für eine unbegrenzte Menge das Feld leer lassen. 0 bedeutet ausverkauft.",
+  "stock.quantityInvalid": "Die Menge muss eine ganze Zahl ab 0 oder mehr sein oder leer bleiben."
 }
