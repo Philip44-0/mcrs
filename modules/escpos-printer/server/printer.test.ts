@@ -3,8 +3,8 @@ import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
-import type { AuthProvider, AuthUser, OutputJob, OutputTarget } from '@mcrs/shared';
-import escposPrinter, { NO_ADDRESS } from './index';
+import type { AuthProvider, AuthUser, OutputJob, OutputTargetSource } from '@mcrs/shared';
+import escposPrinter, { noAddress, printersOf } from './index';
 import { sendRaw } from './send';
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
@@ -57,10 +57,12 @@ const auth: AuthProvider = {
 };
 const TOKEN = 't'.repeat(43);
 
+/** Starts the module; `values` are its settings and may change while it runs. */
 async function start(values: Record<string, unknown>) {
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
-  let target: OutputTarget | undefined;
+  let source: OutputTargetSource | undefined;
+  const provided: string[] = [];
   const context = {
     id: 'escpos-printer',
     config: {},
@@ -71,7 +73,10 @@ async function start(values: Record<string, unknown>) {
     capabilities: {
       get: () => ({ get: async () => values }),
       tryGet: () => undefined,
-      provide: (_name: string, value: OutputTarget) => void (target = value),
+      provide: (name: string, value: OutputTargetSource) => {
+        provided.push(name);
+        source = value;
+      },
     },
   } as unknown as ModuleContext;
   await escposPrinter.register(context);
@@ -80,6 +85,8 @@ async function start(values: Record<string, unknown>) {
   closing(server);
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/escpos-printer`;
+  const targets = () => source!.targets();
+  const target = async (id: string) => (await targets()).find((t) => t.id === id)!;
   const call = async (method: string, path: string, as = 'admin') => {
     const response = await fetch(`${base}${path}`, {
       method,
@@ -88,7 +95,7 @@ async function start(values: Record<string, unknown>) {
     const text = await response.text();
     return { status: response.status, body: text === '' ? null : JSON.parse(text) };
   };
-  return { target: target!, call };
+  return { targets, target, call, provided };
 }
 
 const job: OutputJob = {
@@ -101,39 +108,73 @@ const job: OutputJob = {
   lines: [{ itemId: 'soup', name: 'Suppe', qty: 2, priceCents: 550, note: null, path: [] }],
 };
 
-describe('the ESC/POS printer', () => {
-  it('is an output target for order tickets and receipts', async () => {
-    const { target } = await start({});
-    expect(target).toMatchObject({
-      id: 'printer',
-      kind: 'printer',
-      accepts: ['order-ticket', 'receipt'],
+describe('the ESC/POS printers', () => {
+  it('are output targets for order tickets and receipts, one per printer, named by its name', async () => {
+    const { targets, provided } = await start({
+      printers: [
+        { name: 'bar', host: '10.0.0.5' },
+        { name: 'kitchen', host: '10.0.0.6', port: 9101 },
+      ],
     });
+    expect(provided).toEqual(['output.targets@1']);
+    expect(await targets()).toEqual([
+      expect.objectContaining({ id: 'bar', kind: 'printer', accepts: ['order-ticket', 'receipt'] }),
+      expect.objectContaining({ id: 'kitchen', kind: 'printer' }),
+    ]);
   });
 
-  it('sends a job to the printer address from the settings', async () => {
-    const printer = await fakePrinter();
-    const { target } = await start({ host: '127.0.0.1', port: printer.port, language: 'de' });
+  it('read the settings of the earlier single printer as one printer named "printer"', () => {
+    expect(printersOf({ host: ' 10.0.0.5 ', port: 9101, paperWidth: 58, language: 'de' })).toEqual([
+      { name: 'printer', host: '10.0.0.5', port: 9101, paperWidth: 58, language: 'de' },
+    ]);
+    expect(printersOf({})).toEqual([]);
+    expect(printersOf(null)).toEqual([]);
+    // The list wins over the old fields; defaults fill the gaps; broken entries and doubles go.
+    expect(
+      printersOf({
+        host: 'old',
+        printers: [{ name: 'bar' }, { name: 'bar', host: 'x' }, { host: 'no-name' }, 'nonsense'],
+      }),
+    ).toEqual([{ name: 'bar', host: '', port: 9100, paperWidth: 80, language: 'en' }]);
+  });
 
-    await target.send(job);
+  it('send each job to the address of its own printer, with the settings as they are now', async () => {
+    const bar = await fakePrinter();
+    const kitchen = await fakePrinter();
+    const values: Record<string, unknown> = {
+      printers: [{ name: 'bar', host: '127.0.0.1', port: bar.port, language: 'de' }],
+    };
+    const { target, targets } = await start(values);
 
-    const [bytes] = await printer.received(1);
+    await (await target('bar')).send(job);
+    expect(await targets()).toHaveLength(1);
+
+    values['printers'] = [
+      { name: 'bar', host: '127.0.0.1', port: bar.port, language: 'de' },
+      { name: 'kitchen', host: '127.0.0.1', port: kitchen.port },
+    ];
+    await (await target('kitchen')).send(job);
+
+    const [bytes] = await bar.received(1);
     const text = bytes!.toString('latin1');
-    expect(text.startsWith('\x1b@')).toBe(true);
+    expect(text.startsWith('@')).toBe(true);
     expect(text).toContain('Tisch B1');
     expect(text).toContain('2x Suppe');
-    expect(text.endsWith('\x1dVB\x03')).toBe(true);
+    expect(text.endsWith('VB')).toBe(true);
+    expect((await kitchen.received(1))[0]!.toString('latin1')).toContain('Table B1');
   });
 
-  it('fails the job with a readable reason, so output can log it and tell the admins', async () => {
-    await expect((await start({})).target.send(job)).rejects.toThrow(NO_ADDRESS);
+  it('fail the job with a readable reason, so output can log it and tell the admins', async () => {
+    const empty = await start({ printers: [{ name: 'bar' }] });
+    await expect((await empty.target('bar')).send(job)).rejects.toThrow(noAddress('bar'));
     const port = await closedPort();
-    await expect((await start({ host: '127.0.0.1', port })).target.send(job)).rejects.toThrow(
+    const down = await start({ printers: [{ name: 'bar', host: '127.0.0.1', port }] });
+    await expect((await down.target('bar')).send(job)).rejects.toThrow(
       `printer 127.0.0.1:${port} is not reachable (ECONNREFUSED)`,
     );
   });
 
-  it('gives up on a printer that does not answer in time', async () => {
+  it('give up on a printer that does not answer in time', async () => {
     // Nothing answers at this address: the connection hangs (or the network says so at once).
     const sent = sendRaw('10.255.255.1', 9100, Buffer.from('x'), 300);
     await expect(sent).rejects.toThrow(
@@ -141,19 +182,29 @@ describe('the ESC/POS printer', () => {
     );
   });
 
-  it('prints a test page for admins, and says what went wrong', async () => {
-    const printer = await fakePrinter();
-    const { call } = await start({ host: '127.0.0.1', port: printer.port, paperWidth: 58 });
-    expect((await call('POST', '/test', 'waiter')).status).toBe(403);
-    expect((await call('POST', '/test')).status).toBe(204);
-    expect((await printer.received(1))[0]!.toString('latin1')).toContain('Test print');
+  it('print a test page on one printer for admins, and say what went wrong', async () => {
+    const bar = await fakePrinter();
+    const port = await closedPort();
+    const { call } = await start({
+      printers: [
+        { name: 'bar', host: '127.0.0.1', port: bar.port, paperWidth: 58 },
+        { name: 'kitchen' },
+        { name: 'cellar', host: '127.0.0.1', port },
+      ],
+    });
+    expect((await call('POST', '/test/bar', 'waiter')).status).toBe(403);
+    expect((await call('POST', '/test/bar')).status).toBe(204);
+    expect((await bar.received(1))[0]!.toString('latin1')).toContain('Test print');
 
-    const empty = await (await start({})).call('POST', '/test');
+    const empty = await call('POST', '/test/kitchen');
     expect(empty.status).toBe(409);
     expect(empty.body.error.code).toBe('escpos-printer.noAddress');
 
-    const port = await closedPort();
-    const down = await (await start({ host: '127.0.0.1', port })).call('POST', '/test');
+    const unknown = await call('POST', '/test/attic');
+    expect(unknown.status).toBe(404);
+    expect(unknown.body.error.code).toBe('escpos-printer.unknown');
+
+    const down = await call('POST', '/test/cellar');
     expect(down.status).toBe(502);
     expect(down.body.error).toMatchObject({
       code: 'escpos-printer.failed',

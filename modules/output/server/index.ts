@@ -10,6 +10,7 @@ import type {
   OutputLine,
   OutputTarget,
   OutputTargetInfo,
+  OutputTargetSource,
   SettingsProvider,
   TablesProvider,
 } from '@mcrs/shared';
@@ -23,7 +24,8 @@ const admin = { roles: ['admin'] };
 /**
  * The output module (spec 13.5). It listens to `orders.order.sent` (an `order-ticket`) and
  * `orders.bill.paid` (a `receipt`), makes a job per target according to the routing rules (global
- * setting `rules`) and hands it to the targets (`output.target@1`, several allowed). Delivery runs
+ * setting `rules`) and hands it to the targets (`output.target@1`, several allowed, and the lists of
+ * `output.targets@1`, read anew for every job). Delivery runs
  * after the order is saved and never holds it up: a target that fails is logged and listed for the
  * admins, the others still get their jobs.
  *
@@ -37,7 +39,19 @@ const output: ServerModule = {
     const tables = context.capabilities.get<TablesProvider>('tables@1');
     const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
     const live = context.capabilities.tryGet<LiveProvider>('live@1');
-    const targets = () => context.capabilities.getAll<OutputTarget>('output.target@1');
+    /** The single targets and those of the sources (several printers), as they are right now. */
+    const targets = async (): Promise<OutputTarget[]> => {
+      const sources = context.capabilities.getAll<OutputTargetSource>('output.targets@1');
+      const listed = await Promise.all(
+        sources.map((source) =>
+          source.targets().catch((error: unknown): OutputTarget[] => {
+            context.log.warn(`a list of targets could not be read: ${String(error)}`);
+            return [];
+          }),
+        ),
+      );
+      return [...context.capabilities.getAll<OutputTarget>('output.target@1'), ...listed.flat()];
+    };
     const deliveries: OutputDelivery[] = [];
 
     /** The lines with the names of their category and sub-category. */
@@ -68,7 +82,7 @@ const output: ServerModule = {
       },
       billLines: readonly BillLine[],
     ): Promise<void> => {
-      const available = targets();
+      const available = await targets();
       if (available.length === 0) return;
       const rules = rulesOf(await settings.get(context.id));
       const lines = await withPaths(billLines);
@@ -139,8 +153,8 @@ const output: ServerModule = {
       method: 'GET',
       path: '/targets',
       access: admin,
-      handler: (_request, response) => {
-        const list: OutputTargetInfo[] = targets().map((target) => ({
+      handler: async (_request, response) => {
+        const list: OutputTargetInfo[] = (await targets()).map((target) => ({
           id: target.id,
           kind: target.kind,
           accepts: [...target.accepts],

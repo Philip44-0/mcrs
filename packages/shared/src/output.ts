@@ -50,6 +50,16 @@ export interface OutputTarget {
 }
 
 /**
+ * Several targets from one module whose number can change while MCRS runs, for example one per
+ * printer on the settings page (`output.targets@1`, several providers allowed). A module provides
+ * a capability only once, so a driver of several devices provides this instead of
+ * `output.target@1`. `output` asks for the list with every job, so changes take effect at once.
+ */
+export interface OutputTargetSource {
+  targets(): Promise<readonly OutputTarget[]>;
+}
+
+/**
  * A routing rule (global setting of `output`): jobs of `job` go to `target`. With `category`, only
  * lines whose category or sub-category has this name (any case) go there; a receipt always goes whole.
  */

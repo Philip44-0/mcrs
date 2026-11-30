@@ -9,6 +9,7 @@ import type {
   OutputJob,
   OutputRule,
   OutputTarget,
+  OutputTargetSource,
   PaidBill,
   SentOrder,
 } from '@mcrs/shared';
@@ -53,7 +54,11 @@ function target(id: string, options: { fail?: string; accepts?: OutputTarget['ac
   return Object.assign(value, { jobs });
 }
 
-async function start(targets: OutputTarget[], rules: OutputRule[] = []) {
+async function start(
+  targets: OutputTarget[],
+  rules: OutputRule[] = [],
+  sources: OutputTargetSource[] = [],
+) {
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
   const events = new EventBus(log);
@@ -78,7 +83,7 @@ async function start(targets: OutputTarget[], rules: OutputRule[] = []) {
       get: (name: string) => capabilities[name],
       tryGet: (name: string) =>
         name === 'live@1' ? { publish: (topic: string) => void published.push(topic) } : undefined,
-      getAll: () => targets,
+      getAll: (name: string) => (name === 'output.targets@1' ? sources : targets),
     },
   } as unknown as ModuleContext;
   await output.register(context);
@@ -216,6 +221,38 @@ describe('the output module', () => {
     await events.idle();
     expect((await get('/deliveries')).body).toEqual({ deliveries: [] });
     expect(published).toEqual([]);
+  });
+
+  it('also takes the targets of a source (several printers), as they are when the job comes', async () => {
+    const display = target('display');
+    const bar = target('bar');
+    const kitchen = target('kitchen');
+    let printers: OutputTarget[] = [bar];
+    const source: OutputTargetSource = { targets: async () => printers };
+    const { orders, events, get } = await start(
+      [display],
+      [
+        { target: 'bar', job: 'order-ticket', category: 'Drinks' },
+        { target: 'kitchen', job: 'order-ticket', category: 'Food' },
+      ],
+      [source],
+    );
+
+    orders.emit('orders.order.sent', sent);
+    await events.idle();
+    expect(bar.jobs.map((job) => job.lines.map((line) => line.name))).toEqual([['Beer']]);
+
+    printers = [bar, kitchen]; // a printer added on the settings page: no restart needed
+    orders.emit('orders.order.sent', sent);
+    await events.idle();
+    expect(bar.jobs).toHaveLength(2);
+    expect(kitchen.jobs.map((job) => job.lines.map((line) => line.name))).toEqual([['Soup']]);
+    expect(display.jobs).toEqual([]); // rules exist, none for it
+    expect((await get('/targets')).body.targets.map((t: { id: string }) => t.id)).toEqual([
+      'display',
+      'bar',
+      'kitchen',
+    ]);
   });
 
   it('lists the targets for admins only', async () => {

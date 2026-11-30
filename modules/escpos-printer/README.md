@@ -1,19 +1,24 @@
 # escpos-printer
 
-A receipt and ticket printer (spec 13.5): the reference driver for ESC/POS network printers. It is an
-output target of the `output` module (id `printer`, order tickets and receipts), so the routing rules
-decide what it prints.
+Receipt and ticket printers (spec 13.5b): the reference driver for ESC/POS network printers, for as
+many printers as you like (for example one in the kitchen and one at the bar). Every printer is an
+output target of the `output` module, named by its name (order tickets and receipts), so the
+routing rules decide what each one prints.
 
 ## Setting it up
 
 1. Connect the printer to the network and note its address. Most ESC/POS printers take print jobs on
    the raw port 9100.
-2. On the settings page, section **Receipt printer** (admins): enter the address (IP or host name),
-   the port, the paper width (58 or 80 mm) and the language of the printout (English or German).
-   **Test print** saves and prints a short page with a ruler across the paper width.
-3. On `/admin/output`, add rules if the printer should not get everything, for example
-   `Order ticket: Drinks to printer` and `Receipt: all to printer`. Without any rule it prints every
-   order ticket and every receipt.
+2. On the settings page, section **Receipt printers** (admins): give the printer a name (for example
+   `bar`; letters, digits and `-`), then enter the address (IP or host name), the port, the paper
+   width (58 or 80 mm) and the language of the printout (English or German). **Add a printer** adds
+   another one, **Remove** takes one away; **Save** keeps the list. **Test print** saves and prints a
+   short page with a ruler across the paper width on that printer.
+3. On `/admin/output`, add rules if a printer should not get everything, for example
+   `Order ticket: Drinks to bar`, `Order ticket: Food to kitchen` and `Receipt: all to bar`. Without
+   any rule every printer prints every order ticket and every receipt.
+
+Renaming a printer changes its target name: change its rules on `/admin/output` too.
 
 ## What it prints
 
@@ -32,15 +37,26 @@ the deliveries on `/admin/output`. Orders and payments go on as usual; nothing i
 
 ## Server
 
-| Request                         | Answer                                                           |
-| ------------------------------- | ---------------------------------------------------------------- |
-| `POST /api/escpos-printer/test` | 204, 409 `escpos-printer.noAddress`, 502 `escpos-printer.failed` |
+| Request                               | Answer                                                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `POST /api/escpos-printer/test/:name` | 204, 404 `escpos-printer.unknown`, 409 `escpos-printer.noAddress`, 502 `escpos-printer.failed` |
 
-Admins only. Settings are the global settings of `escpos-printer` (`host`, `port`, `paperWidth`,
-`language`), checked against the configSchema in `module.json`; they can also be preset in the
-module's config block in `mcrs.config.json`.
+Admins only. The printers are the global setting `printers` of `escpos-printer` (a list of
+`{ name, host, port, paperWidth, language }`, up to 20), checked against the configSchema in
+`module.json`; they can also be preset in the module's config block in `mcrs.config.json`:
 
-## Limits
+```json
+{
+  "printers": [
+    { "name": "bar", "host": "192.168.1.50" },
+    { "name": "kitchen", "host": "192.168.1.51" }
+  ]
+}
+```
 
-One module is one target, so it drives one printer. A second printer (for example kitchen and bar)
-needs a second driver module.
+The settings of earlier versions (one printer: `host`, `port`, `paperWidth`, `language`) still work
+as long as there is no `printers` list: they are one printer named `printer`, which is the target
+name its rules already use. The settings page shows it that way and saves it as a list.
+
+The module provides `output.targets@1` (the list of printers, read anew for every job), so a printer
+added on the settings page prints at once, without a restart.
