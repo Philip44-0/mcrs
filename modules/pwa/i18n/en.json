@@ -1,0 +1,14 @@
+{
+  "pwa.title": "App",
+  "pwa.status.active": "Ready: the app files are kept on this device, so it starts fast and also with a weak connection.",
+  "pwa.status.starting": "Getting ready: the app files are being stored on this device. This can take half a minute; if it stays like this, the browser does not allow it.",
+  "pwa.status.inactive": "Not active in this build (a development build has no service worker).",
+  "pwa.status.insecure": "Not available: the app is opened over plain HTTP. Installing it and keeping its files need HTTPS (or localhost).",
+  "pwa.status.unsupported": "Not available: this browser cannot keep app files.",
+  "pwa.installed": "It runs as an installed app.",
+  "pwa.install": "Install as app",
+  "pwa.check": "Check for updates",
+  "pwa.reload": "New version ready: reload",
+  "pwa.upToDate": "The app is up to date.",
+  "pwa.checkFailed": "Could not check for updates."
+}

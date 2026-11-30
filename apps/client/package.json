@@ -27,6 +27,7 @@
     "@angular/forms": "^22.2.0",
     "@angular/platform-browser": "^22.2.0",
     "@angular/router": "^22.2.0",
+    "@angular/service-worker": "^22.3.0",
     "@mcrs/core-client": "*",
     "@mcrs/shared": "*",
     "rxjs": "~7.8.0",

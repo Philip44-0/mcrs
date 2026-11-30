@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -193,5 +193,26 @@ describe('gen-client-modules', () => {
       'catalog.title': 'Katalog',
     });
     await assert.rejects(readFile(path.join(generated, 'gone/de.json'), 'utf8'));
+  });
+
+  it('copies the public files of the included modules (served at /<id>/) and removes the rest', async () => {
+    const root = await repo({
+      'mcrs.config.json': { modules: [{ id: 'pwa', path: 'modules/pwa' }] },
+      'modules/pwa/module.json': manifest('pwa', ['client']),
+      'modules/pwa/client/index.ts': 'export default { id: "pwa" };',
+      'modules/pwa/public/manifest.webmanifest': '{"name":"MCRS"}',
+      'modules/pwa/public/icons/icon-192.png': 'png',
+      'apps/client/src/public.generated/gone/old.txt': 'old',
+      'apps/client/src/public.generated/pwa/stale.txt': 'stale',
+    });
+
+    const { publicFiles } = await run(root);
+
+    assert.deepEqual(publicFiles, ['pwa/icons/icon-192.png', 'pwa/manifest.webmanifest']);
+    const generated = path.join(root, 'apps/client/src/public.generated');
+    assert.equal(await readFile(path.join(generated, 'pwa/icons/icon-192.png'), 'utf8'), 'png');
+    await assert.rejects(readFile(path.join(generated, 'gone/old.txt'), 'utf8'));
+    await assert.rejects(readdir(path.join(generated, 'gone'))); // no empty folder left behind
+    await assert.rejects(readFile(path.join(generated, 'pwa/stale.txt'), 'utf8'));
   });
 });

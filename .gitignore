@@ -18,6 +18,7 @@ e2e/test-output/
 # Generated from mcrs.config.json by tools/gen-client-modules.mjs
 apps/client/src/app/modules.generated.ts
 apps/client/src/i18n.generated/
+apps/client/src/public.generated/
 
 # MCRS runtime data (database, secrets such as the JWT signing key)
 /data/

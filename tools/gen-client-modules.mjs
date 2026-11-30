@@ -27,15 +27,18 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 
 /**
  * Also copies the language files of every included module (`<module>/i18n/<lang>.json`) to
- * `i18nDir/<id>/<lang>.json`, which the client build serves as `i18n/<id>/<lang>.json` (spec 11.5).
+ * `i18nDir/<id>/<lang>.json`, which the client build serves as `i18n/<id>/<lang>.json` (spec 11.5),
+ * and the public files of every included module (`<module>/public/**`, for example a web manifest
+ * and icons) to `publicDir/<id>/`, which the build serves as `/<id>/...`.
  *
- * @param {{ configFile: string, outFile: string, i18nDir?: string, repoRoot?: string, warn?: (message: string) => void }} options
- * @returns {Promise<{ written: boolean, modules: Array<{ id: string, version: string, specifier: string }>, languageFiles: string[] }>}
+ * @param {{ configFile: string, outFile: string, i18nDir?: string, publicDir?: string, repoRoot?: string, warn?: (message: string) => void }} options
+ * @returns {Promise<{ written: boolean, modules: Array<{ id: string, version: string, specifier: string }>, languageFiles: string[], publicFiles: string[] }>}
  */
 export async function generate({
   configFile,
   outFile,
   i18nDir = path.join(path.dirname(outFile), '..', 'i18n.generated'),
+  publicDir = path.join(path.dirname(outFile), '..', 'public.generated'),
   repoRoot = REPO_ROOT,
   warn = console.warn,
 }) {
@@ -91,12 +94,14 @@ export async function generate({
   const core = path.join(repoRoot, 'packages', 'core-client');
   if (existsSync(path.join(core, 'i18n'))) folders.set('_core', core);
   const languageFiles = await copyLanguages(folders, i18nDir);
+  const modulePublic = new Map([...folders].filter(([id]) => id !== '_core'));
+  const publicFiles = await copyPublic(modulePublic, publicDir);
   const text = render(included, skipped);
   const previous = existsSync(outFile) ? await readFile(outFile, 'utf8') : null;
-  if (previous === text) return { written: false, modules: included, languageFiles };
+  if (previous === text) return { written: false, modules: included, languageFiles, publicFiles };
   await mkdir(path.dirname(outFile), { recursive: true });
   await writeFile(outFile, text);
-  return { written: true, modules: included, languageFiles };
+  return { written: true, modules: included, languageFiles, publicFiles };
 }
 
 /**
@@ -131,6 +136,53 @@ async function copyLanguages(folders, target) {
   return [...wanted.keys()]
     .map((file) => path.relative(target, file).split(path.sep).join('/'))
     .sort();
+}
+
+/**
+ * Copies `<folder>/public/**` of every module to `<target>/<id>/`, and removes every other file
+ * there. Unchanged files are not written again. Files are copied as bytes (icons).
+ */
+async function copyPublic(folders, target) {
+  await mkdir(target, { recursive: true }); // the client build expects the folder, even empty
+  const wanted = new Map();
+  for (const [id, dir] of folders) {
+    const source = path.join(dir, 'public');
+    if (!existsSync(source)) continue;
+    for (const file of await filesIn(source))
+      wanted.set(path.join(target, id, path.relative(source, file)), await readFile(file));
+  }
+  for (const file of await filesIn(target)) if (!wanted.has(file)) await rm(file, { force: true });
+  await removeEmptyFolders(target);
+  for (const [file, bytes] of wanted) {
+    const previous = existsSync(file) ? await readFile(file) : null;
+    if (previous !== null && previous.equals(bytes)) continue;
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, bytes);
+  }
+  return [...wanted.keys()]
+    .map((file) => path.relative(target, file).split(path.sep).join('/'))
+    .sort();
+}
+
+/** Removes the empty folders below `dir` (not `dir` itself). */
+async function removeEmptyFolders(dir) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const full = path.join(dir, entry.name);
+    await removeEmptyFolders(full);
+    if ((await readdir(full)).length === 0) await rm(full, { recursive: true, force: true });
+  }
+}
+
+/** Every file below a folder (recursively). */
+async function filesIn(dir) {
+  const files = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...(await filesIn(full)));
+    else if (entry.isFile()) files.push(full);
+  }
+  return files;
 }
 
 /** The folder of a module, or null when it cannot be found. */
