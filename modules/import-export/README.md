@@ -27,7 +27,9 @@ dry run and a compatibility report follows (#67).
 - `checksum`: `sha256:` and the SHA-256 of the canonical JSON of `data` (keys sorted, no spaces), see
   `checksumOf()` in `@mcrs/shared`. It finds damage, not deliberate edits.
 
-The file holds the users' password hashes (auth section): keep it safe.
+**Sensitive data.** Sections with `sensitive: true` (the users of `auth`, with their password hashes)
+are left out by default. The page has a box **Include sensitive data**; ticking it adds
+`?sensitive=true` to the link and shows a warning. Keep such a file safe.
 
 ## Taking part as a module
 
@@ -43,7 +45,8 @@ context.capabilities.provide('export.section@1', collectionSection(context.id, s
 
 Its data is `{ <collection>: [records] }` with the active records (id and declared fields). On import,
 `replace` deletes the collections' records first; `merge` inserts new ids and overwrites known ones.
-Pass `{ schema, migrate }` once the module's data format changes. Exportable today: `auth`,
+Pass `{ schema, migrate }` once the module's data format changes, and `{ sensitive: true }` when the
+data must not leave the installation unasked. Exportable today: `auth`,
 `settings`, `catalog`, `tables`, `stock`.
 
 ## Removing it

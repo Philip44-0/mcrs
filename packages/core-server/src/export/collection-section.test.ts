@@ -115,6 +115,12 @@ describe('the export section of a collection module', () => {
     });
   });
 
+  it('is marked sensitive only when the module says so', () => {
+    const storage = createMemoryStorage();
+    expect(collectionSection('demo', storage, [THINGS]).sensitive).toBe(false);
+    expect(collectionSection('demo', storage, [THINGS], { sensitive: true }).sensitive).toBe(true);
+  });
+
   it('migrates older data only when the module says how', async () => {
     const storage = createMemoryStorage();
     const plain = collectionSection('demo', storage, [THINGS]);

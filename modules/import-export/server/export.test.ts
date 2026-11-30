@@ -65,8 +65,8 @@ async function start(modules: InstalledModule[], sections: ExportSection[]) {
   servers.push(server);
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));
   const port = (server.address() as AddressInfo).port;
-  return (as?: string) =>
-    fetch(`http://127.0.0.1:${port}/api/import-export/export`, {
+  return (as?: string, query = '') =>
+    fetch(`http://127.0.0.1:${port}/api/import-export/export${query}`, {
       headers: as === undefined ? {} : { 'x-test-user': as },
     });
 }
@@ -113,6 +113,22 @@ describe('the export file', () => {
     // The checksum still fits after the trip through the file.
     expect(section.checksum).toBe(checksumOf(section.data));
     expect(section.checksum).toMatch(/^sha256:[0-9a-f]{64}$/);
+  });
+
+  it('leaves out sensitive sections unless the admin asks for them', async () => {
+    const modules = [
+      installed('auth', { exportable: true }),
+      installed('catalog', { exportable: true }),
+    ];
+    const users = { moduleId: 'auth', sensitive: true, exportData: async () => ({ u: 1 }) };
+    const items = { moduleId: 'catalog', exportData: async () => ({ i: 1 }) };
+    const download = await start(modules, [users, items] as unknown as ExportSection[]);
+    const sectionsOf = async (query?: string) =>
+      Object.keys(((await (await download('admin', query)).json()) as ExportContainer).modules);
+
+    expect(await sectionsOf()).toEqual(['catalog']);
+    expect(await sectionsOf('?sensitive=false')).toEqual(['catalog']);
+    expect(await sectionsOf('?sensitive=true')).toEqual(['auth', 'catalog']);
   });
 
   it('is for admins only', async () => {

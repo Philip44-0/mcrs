@@ -19,6 +19,8 @@ export interface CollectionSectionOptions {
   migrate?(data: unknown, fromSchema: number): unknown;
   /** The current schema of the section, as in the manifest's `schemaVersion`. Default 1. */
   schema?: number;
+  /** The data is sensitive: exported only when the admin asks for it (see `ExportSection.sensitive`). */
+  sensitive?: boolean;
 }
 
 const invalid = (message: string) => new ApiError(400, 'import.invalidData', message);
@@ -72,6 +74,7 @@ export function collectionSection(
 
   return {
     moduleId,
+    sensitive: options.sensitive === true,
 
     async exportData() {
       const data: CollectionRows = {};

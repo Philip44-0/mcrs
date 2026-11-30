@@ -24,10 +24,10 @@ const auth: ServerModule = {
   async register(context) {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     await storage.defineCollection(USERS);
-    // Its part of the export file (spec 15).
+    // Its part of the export file (spec 15). Sensitive (password hashes): only when the admin asks.
     context.capabilities.provide(
       'export.section@1',
-      collectionSection(context.id, storage, [USERS]),
+      collectionSection(context.id, storage, [USERS], { sensitive: true }),
     );
     users = new Users(storage, {
       minPasswordLength: Number(context.config.minPasswordLength ?? 8),

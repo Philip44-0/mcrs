@@ -15,6 +15,11 @@ export type ImportMode = 'replace' | 'merge';
 export interface ExportSection {
   /** The id of the module the section belongs to. */
   readonly moduleId: string;
+  /**
+   * True when the data is sensitive (users with their password hashes, for example). Such a section is
+   * only exported when the admin asks for it.
+   */
+  readonly sensitive?: boolean;
   /** The module's data as plain JSON, in the format of the module's current `schemaVersion`. */
   exportData(): Promise<unknown>;
   /**

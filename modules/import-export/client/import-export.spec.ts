@@ -22,4 +22,25 @@ describe('the import-export page', () => {
     expect(link.hasAttribute('download')).toBe(true);
     expect(link.textContent?.trim()).toBe('Download export');
   });
+
+  it('adds the users only when the box for sensitive data is ticked', async () => {
+    TestBed.configureTestingModule({ providers: [provideClientModules([importExport])] });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/admin/import-export');
+    const page = harness.routeNativeElement as HTMLElement;
+    const link = () => page.querySelector<HTMLAnchorElement>('.mcrs-import-export-download')!;
+    const box = page.querySelector<HTMLInputElement>('.mcrs-import-export-sensitive input')!;
+
+    expect(box.checked).toBe(false);
+    expect(page.querySelector('.mcrs-import-export-warning')).toBeNull();
+
+    box.click();
+    harness.detectChanges();
+    expect(link().getAttribute('href')).toBe('/api/import-export/export?sensitive=true');
+    expect(page.querySelector('.mcrs-import-export-warning')).not.toBeNull();
+
+    box.click();
+    harness.detectChanges();
+    expect(link().getAttribute('href')).toBe('/api/import-export/export');
+  });
 });
