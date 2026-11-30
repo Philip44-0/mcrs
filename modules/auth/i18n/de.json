@@ -14,6 +14,7 @@
   "auth.choose.question": "Wo möchten Sie arbeiten?",
   "auth.choose.waiter": "Kellner",
   "auth.choose.admin": "Administrator",
+  "auth.choose.display": "Anzeige",
   "auth.setup.title": "Willkommen bei MCRS",
   "auth.setup.intro": "Es gibt noch keine Benutzer. Erstellen Sie den ersten Administrator.",
   "auth.setup.submit": "Administrator anlegen",

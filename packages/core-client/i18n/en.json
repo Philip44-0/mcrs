@@ -2,6 +2,7 @@
   "core.start": "MCRS is running.",
   "core.area.admin": "Admin",
   "core.area.waiter": "Waiter",
+  "core.area.display": "Display",
   "core.area.empty": "Nothing here yet: no installed module has a page in this area.",
   "core.mismatch.title": "This app does not match the server",
   "core.mismatch.intro": "The app on this device was built with other modules than the server runs.",

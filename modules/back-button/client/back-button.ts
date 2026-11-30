@@ -45,7 +45,7 @@ export class AppHistory {
 }
 
 /** Pages that are a start: no back button there. */
-const ROOTS = new Set(['/', '/login', '/admin', '/waiter']);
+const ROOTS = new Set(['/', '/login', '/admin', '/waiter', '/display']);
 
 /** The deepest route of a snapshot, with the parameters of every level on the way. */
 function deepest(root: ActivatedRouteSnapshot): {
@@ -75,7 +75,7 @@ export function parentOf(url: string, root: ActivatedRouteSnapshot): string | nu
     return parent.replace(/:([A-Za-z]\w*)/g, (match, name: string) =>
       params[name] === undefined ? match : encodeURIComponent(params[name]),
     );
-  const area = /^\/(admin|waiter)\//.exec(path)?.[1];
+  const area = /^\/(admin|waiter|display)\//.exec(path)?.[1];
   return area === undefined ? null : `/${area}`;
 }
 

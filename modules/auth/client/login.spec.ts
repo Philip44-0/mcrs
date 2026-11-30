@@ -14,6 +14,9 @@ class AdminPage {}
 @Component({ template: '<p>waiter tables</p>' })
 class TablesPage {}
 
+@Component({ template: '<p>kitchen board</p>' })
+class BoardPage {}
+
 const user = (roles: string[], mustChangePassword = false): Session => ({
   user: { id: '1', username: 'anna', displayName: 'Anna', roles },
   mustChangePassword,
@@ -30,6 +33,7 @@ async function start() {
           routes: [
             { area: 'admin', path: 'catalog', loadComponent: () => Promise.resolve(AdminPage) },
             { area: 'waiter', path: 'tables', loadComponent: () => Promise.resolve(TablesPage) },
+            { area: 'display', path: '', loadComponent: () => Promise.resolve(BoardPage) },
           ],
         },
       ]),
@@ -153,6 +157,32 @@ describe('the login (auth client)', () => {
     buttons[1]!.click();
     await app.settle({});
     expect(app.url()).toBe('/admin');
+  });
+
+  it('sends a display screen to /display, and lets an admin who is also one choose', async () => {
+    const screen = await start();
+    const page = await screen.open('/login', {
+      '/api/auth/me': null,
+      '/api/auth/setup-status': { needed: false },
+    });
+    screen.type(page, 'username', 'kitchen');
+    screen.type(page, 'password', 'correct horse');
+    page.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await screen.settle({ '/api/auth/login': user(['display']) });
+    expect(screen.url()).toBe('/display');
+    expect(screen.harness.routeNativeElement?.textContent).toContain('kitchen board');
+    TestBed.resetTestingModule();
+
+    const both = await start();
+    const choose = await both.open('/login', { '/api/auth/me': user(['admin', 'display']) });
+    const buttons = [...choose.querySelectorAll<HTMLButtonElement>('.mcrs-auth-choose button')];
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Admin', 'Display']);
+  });
+
+  it('keeps everybody without the role out of /display', async () => {
+    const waiter = await start();
+    await waiter.open('/display', { '/api/auth/me': user(['waiter']) });
+    expect(waiter.url()).toBe('/waiter/tables');
   });
 
   it('shows the message of a refused login', async () => {

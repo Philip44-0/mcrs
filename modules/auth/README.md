@@ -99,8 +99,9 @@ Guessing passwords is slowed down per username and per address:
 | `/change-password` | Choose a new password (logged-in users; required while `mustChangePassword` is set)    |
 | `/admin/users`     | User management for admins (entry on the admin home page, slot `area.menu.admin`)      |
 
-- After login, admins go to `/admin`, waiters to `/waiter/tables`, users with both roles choose.
-- Guards for `/admin` (role `admin`) and `/waiter` (role `waiter`) through `AREA_ACCESS` of
+- After login, admins go to `/admin`, waiters to `/waiter/tables`, display screens (role `display`) to
+  `/display`; users with several of these roles choose.
+- Guards for `/admin` (role `admin`), `/waiter` (role `waiter`) and `/display` (role `display`) through `AREA_ACCESS` of
   `@mcrs/core-client`. Visitors go to `/login`, users without the role to their own area. The server
   checks every request anyway.
 - The top bar shows the display name and **Log out**.

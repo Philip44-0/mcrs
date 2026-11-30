@@ -12,13 +12,13 @@ import { provideRouter, type CanActivateFn, type Routes } from '@angular/router'
 import type { ModuleVersion } from '@mcrs/shared';
 import coreEn from '../i18n/en.json';
 import { provideTranslations } from './translate';
-import { AreaHome, areaGuard } from './areas';
+import { AreaHome, areaGuard, type GuardedArea } from './areas';
 import { HandshakeService } from './handshake';
 import { slotToken, type SlotContribution, type SlotEntry } from './slots';
 import { StartPage } from './start-page';
 
-/** The three router areas: `/…` for everybody, `/admin/…` and `/waiter/…`. */
-export type RouteArea = 'public' | 'admin' | 'waiter';
+/** The router areas: `/…` for everybody, `/admin/…`, `/waiter/…` and `/display/…` (wall screens). */
+export type RouteArea = 'public' | 'admin' | 'waiter' | 'display';
 
 export interface ClientRoute {
   area: RouteArea;
@@ -44,17 +44,22 @@ export interface ClientModule {
 /** The installed client modules, in the order of `mcrs.config.json`. */
 export const CLIENT_MODULES = new InjectionToken<readonly ClientModule[]>('mcrs client modules');
 
-const AREA_PATH: Record<RouteArea, string> = { public: '', admin: 'admin', waiter: 'waiter' };
+const AREA_PATH: Record<RouteArea, string> = {
+  public: '',
+  admin: 'admin',
+  waiter: 'waiter',
+  display: 'display',
+};
 
 /**
  * The routes of the app: one parent route per area with the modules' routes as children, a start
- * page at `/` when no module provides one, and a fallback to `/` for unknown addresses. `/admin` and
- * `/waiter` are guarded by the `AREA_ACCESS` the modules contribute, have a home page listing their
+ * page at `/` when no module provides one, and a fallback to `/` for unknown addresses. `/admin`,
+ * `/waiter` and `/display` are guarded by the `AREA_ACCESS` the modules contribute, have a home page listing their
  * menu slot, and send unknown addresses to it. Every route gets `data.module`, the id of its module.
  * Two modules with the same route are refused.
  */
 export function buildRoutes(modules: readonly ClientModule[]): Routes {
-  const children: Record<RouteArea, Routes> = { public: [], admin: [], waiter: [] };
+  const children: Record<RouteArea, Routes> = { public: [], admin: [], waiter: [], display: [] };
   const owners = new Map<string, string>();
 
   for (const module of modules) {
@@ -78,6 +83,7 @@ export function buildRoutes(modules: readonly ClientModule[]): Routes {
   return [
     area('admin', children.admin),
     area('waiter', children.waiter),
+    area('display', children.display),
     ...children.public,
     ...(hasStart ? [] : [{ path: '', pathMatch: 'full' as const, component: StartPage }]),
     { path: '**', redirectTo: '' },
@@ -93,7 +99,7 @@ export interface ClientModulesOptions {
 }
 
 /** An area: its guard, its pages, a home page (unless a module has one) and a fallback to it. */
-function area(name: 'admin' | 'waiter', pages: Routes): Routes[number] {
+function area(name: GuardedArea, pages: Routes): Routes[number] {
   const hasHome = pages.some((route) => route.path === '');
   return {
     path: name,

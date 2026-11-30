@@ -1,8 +1,15 @@
-import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+  type OnInit,
+} from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@mcrs/core-client';
-import { AuthService, errorMessage, homeOf } from './auth.service';
+import { AuthService, areasOf, errorMessage, homeOf } from './auth.service';
 import { SetupComponent } from './setup.component';
 import { SetupService } from './setup.service';
 import { AUTH_FORM_STYLES } from './styles';
@@ -62,12 +69,11 @@ type View = 'loading' | 'setup' | 'login' | 'choose';
           <section class="mcrs-auth-choose">
             <h1>{{ 'auth.choose.hello' | t: { name: auth.user()?.displayName ?? '' } }}</h1>
             <p>{{ 'auth.choose.question' | t }}</p>
-            <button type="button" class="mcrs-auth-primary" (click)="go('/waiter/tables')">
-              {{ 'auth.choose.waiter' | t }}
-            </button>
-            <button type="button" class="mcrs-auth-primary" (click)="go('/admin')">
-              {{ 'auth.choose.admin' | t }}
-            </button>
+            @for (area of choices(); track area.role) {
+              <button type="button" class="mcrs-auth-primary" (click)="go(area.home)">
+                {{ area.label | t }}
+              </button>
+            }
           </section>
         }
         @default {
@@ -88,6 +94,11 @@ export class LoginPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);
+  /** The areas offered when the user may work in several. */
+  protected readonly choices = computed(() => {
+    const user = this.auth.user();
+    return user === null ? [] : areasOf(user);
+  });
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     username: ['', Validators.required],

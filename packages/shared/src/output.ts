@@ -78,3 +78,13 @@ export interface OutputDelivery {
   /** The error message of a failure. */
   error?: string;
 }
+
+/** A ticket on the kitchen display (`GET /api/kitchen-display/tickets`). */
+export interface KitchenTicket {
+  id: string;
+  table: { id: string; label: string };
+  orderId: string | null;
+  lines: Array<{ name: string; qty: number; note: string | null }>;
+  /** When the order was sent (ISO 8601, UTC). */
+  createdAt: string;
+}

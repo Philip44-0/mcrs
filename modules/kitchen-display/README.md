@@ -1,0 +1,36 @@
+# kitchen-display
+
+A screen for the kitchen (spec 13.5): the open order tickets as large tiles, for a wall-mounted
+display. It is an output target of the `output` module, so the routing rules decide what it shows
+(for example only "Food").
+
+## Using it
+
+1. Give a user the role `display` (for example a user "kitchen"). After login that user goes straight
+   to `/display`. Admins who also have the role get a choice; everybody else is kept out.
+2. On `/admin/output`, add a rule such as `Order ticket: Food to kitchen-display`. Without any rule the
+   display gets every order ticket.
+
+## The board
+
+- One tile per sent order, oldest first: the table, every item with its quantity, notes in italics,
+  and the minutes since it was sent. From 15 minutes the tile turns red.
+- **Done** takes the tile off (on every screen). New tickets appear by themselves (`live@1`); without
+  live updates the board shows new tickets after a reload.
+- Large type and big buttons, readable from a distance and usable with a touch screen. The page uses the
+  whole width of the screen (the other pages stay narrow).
+
+## Server
+
+| Request                                      | Answer        |
+| -------------------------------------------- | ------------- |
+| `GET /api/kitchen-display/tickets`           | `{ tickets }` |
+| `POST /api/kitchen-display/tickets/:id/done` | 204           |
+
+Roles `display` and `admin`. The tickets are kept in `kitchen-display_tickets` (a done ticket is
+removed), so a restart keeps the open ones. Every change is pushed as `kitchen-display.changed` to
+the roles `display` and `admin`.
+
+## Removing it
+
+Nothing else depends on it. The output module stops sending to it.
