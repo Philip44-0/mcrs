@@ -56,7 +56,36 @@ describe('loadBlueprint', () => {
     expect(result.errors).toEqual([]);
     expect(result.blueprint?.config.port).toBe(3000);
     expect(result.blueprint?.config.mismatchPolicy).toBe('block');
+    expect(result.blueprint?.config.clientDir).toBe('apps/client/dist/client/browser');
+    expect(result.blueprint?.config.https).toBeUndefined();
     expect(result.blueprint?.modules[0]?.config).toEqual({ retries: 3 });
+  });
+
+  it('accepts HTTPS with a certificate and key file, and refuses half of it', async () => {
+    const files = { 'modules/demo/module.json': manifest() };
+    const good = await loadBlueprint(
+      await project({
+        ...files,
+        'mcrs.config.json': {
+          https: { cert: 'certs/mcrs.pem', key: 'certs/mcrs-key.pem' },
+          modules: [demoEntry()],
+        },
+      }),
+    );
+    expect(good.errors).toEqual([]);
+    expect(good.blueprint?.config.https).toEqual({
+      cert: 'certs/mcrs.pem',
+      key: 'certs/mcrs-key.pem',
+    });
+
+    const half = await loadBlueprint(
+      await project({
+        ...files,
+        'mcrs.config.json': { https: { cert: 'certs/mcrs.pem' }, modules: [demoEntry()] },
+      }),
+    );
+    expect(half.blueprint).toBeNull();
+    expect(JSON.stringify(half.errors)).toContain('key');
   });
 
   it('reports a missing config file', async () => {

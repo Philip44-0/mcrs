@@ -7,6 +7,7 @@ import type { Logger } from '../common';
 import { describeError, errorBody } from './errors';
 import { resolveRequestId } from './request-id';
 import type { LiveHub } from '../live';
+import { clientFiles } from './client-files';
 import { addCoreRoutes, type CoreInfo } from './core-routes';
 import { RouteRegistry } from './route-registry';
 
@@ -21,6 +22,10 @@ export interface HttpAppOptions {
   core?: CoreInfo;
   /** The push channel; with it, `GET /api/_core/events` streams its messages. */
   live?: LiveHub;
+  /** The built client: served (with index.html for app pages) next to the API. */
+  clientDir?: string;
+  /** Requests for client files per address and minute (default `CLIENT_RATE_LIMIT`). */
+  clientRateLimit?: number;
 }
 
 export interface HttpApp {
@@ -116,6 +121,8 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
     routes,
     finish() {
       routes.freeze();
+      if (options.clientDir !== undefined)
+        app.use(clientFiles(options.clientDir, options.clientRateLimit));
       app.use(notFound);
       app.use(errorHandler(options.log));
     },

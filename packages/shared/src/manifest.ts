@@ -15,6 +15,10 @@ export interface McrsConfig {
   dataDir: string;
   currency: string;
   mismatchPolicy: 'block' | 'warn';
+  /** The built client (relative to the config file), served when it exists. */
+  clientDir: string;
+  /** HTTPS with these PEM files (relative to the config file); without it plain HTTP. */
+  https?: { cert: string; key: string };
   modules: ModuleEntry[];
 }
 

@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer as createHttpsServer } from 'node:https';
 import path from 'node:path';
 import {
   createHttpApp,
@@ -54,6 +55,31 @@ log.info(
   `fingerprint ${shortFingerprint(registry.fingerprint)}, client ${shortFingerprint(registry.clientFingerprint)}`,
 );
 
+// Paths in mcrs.config.json are relative to the file itself.
+const configDir = path.dirname(blueprint.configFile);
+const fromConfig = (file: string) => path.resolve(configDir, file);
+
+// The built client (`npm run build`), served next to the API. Without it: the API only (development
+// uses `ng serve` with its proxy instead).
+const clientDir = fromConfig(blueprint.config.clientDir);
+const hasClient = existsSync(path.join(clientDir, 'index.html'));
+if (!hasClient) log.info(`no built client in ${clientDir}: serving the API only`);
+
+// HTTPS (docs/https.md): certificate and key as PEM files. Read now, so a wrong path stops the start.
+let tls: { cert: Buffer; key: Buffer } | null = null;
+if (blueprint.config.https) {
+  try {
+    tls = {
+      cert: readFileSync(fromConfig(blueprint.config.https.cert)),
+      key: readFileSync(fromConfig(blueprint.config.https.key)),
+    };
+  } catch (error) {
+    console.error('MCRS cannot start:');
+    console.error(`  x https: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
+
 // The push channel of the core (live@1): Server-Sent Events at /api/_core/events.
 const live = new LiveHub({ log: createLogger('live') });
 
@@ -64,11 +90,12 @@ const http = createHttpApp({
   auth: () => host.findCapability<AuthProvider>('auth@1'),
   core: { registry, mismatchPolicy: blueprint.config.mismatchPolicy },
   live,
+  ...(hasClient ? { clientDir } : {}),
 });
 
 // Load, register and start the modules. The storage migrations will run between register and start.
 const host = new ModuleHost(registry, {
-  dataDir: path.resolve(path.dirname(blueprint.configFile), blueprint.config.dataDir),
+  dataDir: fromConfig(blueprint.config.dataDir),
   routes: http.routes,
   // The storage module (storage@1) creates its collections and runs their migrations here:
   // after every module registered, before the first one starts.
@@ -95,14 +122,17 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   process.exit(1);
 }
 
-const server = http.app.listen(port, (error?: Error) => {
-  if (error) {
-    console.error(`Cannot listen on port ${port}:`, error.message);
-    void host.stop().finally(() => process.exit(1));
-    return;
-  }
-  log.info(`listening on http://localhost:${port}`);
-});
+const server = (tls === null ? http.app : createHttpsServer(tls, http.app)).listen(
+  port,
+  (error?: Error) => {
+    if (error) {
+      console.error(`Cannot listen on port ${port}:`, error.message);
+      void host.stop().finally(() => process.exit(1));
+      return;
+    }
+    log.info(`listening on ${tls === null ? 'http' : 'https'}://localhost:${port}`);
+  },
+);
 
 // Ctrl+C or a stop signal: stop accepting requests, then stop the modules in reverse order.
 // The open event streams are ended first: server.close() waits for every open connection.
