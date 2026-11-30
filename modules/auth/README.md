@@ -169,7 +169,7 @@ Collection `auth_users`: `username`, `displayName`, `passwordHash`, `roles` (a l
   32 characters: `a`-`z`, digits, `.`, `_` and `-`, starting with a letter or digit.
 - Display names have 1 to 100 characters.
 - Roles are an open set: lowercase letters, digits and `-`. A user has at least one, each once. This
-  module defines `admin` and `waiter`; other modules may add their own.
+  module defines `admin`, `waiter` and `display`; other modules may add their own.
 - Passwords have at least `minPasswordLength` and at most 1024 characters (counted as characters, so
   an emoji is one).
 
