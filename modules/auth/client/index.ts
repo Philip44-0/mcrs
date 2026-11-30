@@ -1,8 +1,10 @@
 import { HTTP_INTERCEPTORS } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   AREA_ACCESS,
   CURRENT_USER,
+  TranslatePipe,
   provideTranslations,
   type ClientModule,
 } from '@mcrs/core-client';
@@ -12,10 +14,36 @@ import { areaAccess, requireSession, startRedirect } from './guards';
 import { SessionExpiredInterceptor } from './session-expired.interceptor';
 import { UserMenu } from './user-menu';
 
+/** The users' entry on the admin home page (slot `area.menu.admin`). */
+@Component({
+  selector: 'mcrs-auth-users-menu-entry',
+  imports: [RouterLink, TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<a class="mcrs-auth-entry-link" routerLink="/admin/users">{{
+    'auth.users.title' | t
+  }}</a>`,
+  styles: `
+    .mcrs-auth-entry-link {
+      display: flex;
+      align-items: center;
+      min-height: 4rem;
+      padding: 0 var(--mcrs-space-3);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+      color: var(--mcrs-color-text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+  `,
+})
+export class UsersMenuEntry {}
+
 /**
  * The client part of the auth module: the login screen at /login (with the first-run setup), the
- * password change, the user menu with logout in the top bar, the guards of /admin and /waiter, and
- * the return to /login when the session ends while the app is open.
+ * password change, the user management at /admin/users, the user menu with logout in the top bar,
+ * the guards of /admin and /waiter, and the return to /login when the session ends while the app is
+ * open.
  */
 const auth: ClientModule = {
   id: 'auth',
@@ -37,8 +65,17 @@ const auth: ClientModule = {
       canActivate: [requireSession],
       loadComponent: () => import('./change-password.page').then((m) => m.ChangePasswordPage),
     },
+    {
+      area: 'admin',
+      path: 'users',
+      loadComponent: () => import('./users-admin.page').then((m) => m.UsersAdminPage),
+      data: { parent: '/admin' },
+    },
   ],
-  slots: [{ slot: 'shell.topbar.right', component: UserMenu, order: 90 }],
+  slots: [
+    { slot: 'shell.topbar.right', component: UserMenu, order: 90 },
+    { slot: 'area.menu.admin', component: UsersMenuEntry, order: 60 },
+  ],
   providers: [
     provideTranslations(en),
     // Who is logged in, for modules that show things by role (settings) without knowing auth.
