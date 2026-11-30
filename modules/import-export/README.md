@@ -7,7 +7,8 @@ in another installation after a dry run.
 
 `/admin/import-export` (entry on the admin home page) has a **Download export** link. It points at
 `GET /api/import-export/export` (role `admin`), which answers with the file as an attachment named
-`mcrs-export-<date>.json`:
+`mcrs-export-<date>.mcrs`. It is JSON (media type `application/vnd.mcrs+json`); the extension marks it as
+an MCRS export, and the import's file picker offers `.mcrs` files:
 
 ```json
 {

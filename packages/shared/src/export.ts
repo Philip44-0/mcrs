@@ -121,6 +121,10 @@ export interface ImportResult {
 }
 
 export const EXPORT_FORMAT = 'mcrs-export';
+/** The export file is JSON, but saved with its own extension so it is recognised as an MCRS export. */
+export const EXPORT_FILE_EXTENSION = '.mcrs';
+/** The media type of the download: JSON (`+json`), but not plain `application/json`. */
+export const EXPORT_MEDIA_TYPE = 'application/vnd.mcrs+json';
 export const EXPORT_FORMAT_VERSION = 1;
 
 /**

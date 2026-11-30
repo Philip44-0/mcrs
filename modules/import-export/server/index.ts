@@ -1,8 +1,10 @@
 import type { ApiRequest, InstalledModule, ServerModule } from '@mcrs/core-server';
 import {
   ApiError,
+  EXPORT_FILE_EXTENSION,
   EXPORT_FORMAT,
   EXPORT_FORMAT_VERSION,
+  EXPORT_MEDIA_TYPE,
   checksumOf,
   fingerprintOf,
   shortFingerprint,
@@ -134,8 +136,9 @@ const importExport: ServerModule = {
         });
         const day = container.created.slice(0, 10);
         response
-          .type('application/json')
-          .attachment(`mcrs-export-${day}.json`)
+          // attachment() sets a type from the extension, so the media type comes after it
+          .attachment(`mcrs-export-${day}${EXPORT_FILE_EXTENSION}`)
+          .type(EXPORT_MEDIA_TYPE)
           .send(JSON.stringify(container, null, 2));
       },
     });

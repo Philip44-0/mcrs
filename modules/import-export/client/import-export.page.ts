@@ -1,12 +1,13 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { TranslatePipe } from '@mcrs/core-client';
-import type {
-  ImportMode,
-  ImportReport,
-  ImportRequest,
-  ImportResult,
-  ImportSectionStatus,
+import {
+  EXPORT_FILE_EXTENSION,
+  type ImportMode,
+  type ImportReport,
+  type ImportRequest,
+  type ImportResult,
+  type ImportSectionStatus,
 } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 
@@ -74,7 +75,7 @@ const WRITTEN: readonly ImportSectionStatus[] = ['compatible', 'needsMigration']
           <span>{{ 'import-export.chooseFile' | t }}</span>
           <input
             type="file"
-            accept=".json,application/json"
+            [accept]="extension"
             [disabled]="busy()"
             (change)="choose($any($event.target))"
           />
@@ -312,6 +313,8 @@ const WRITTEN: readonly ImportSectionStatus[] = ['compatible', 'needsMigration']
 })
 export class ImportExportPage {
   private readonly http = inject(HttpClient);
+  /** The file picker offers export files only (JSON inside, `.mcrs` outside). */
+  protected readonly extension = EXPORT_FILE_EXTENSION;
 
   /** Include sensitive sections (users) in the export. Off by default. */
   protected readonly sensitive = signal(false);

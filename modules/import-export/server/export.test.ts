@@ -51,9 +51,9 @@ describe('the export file', () => {
     const response = await download('admin');
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-type')).toMatch(/^application\/json/);
+    expect(response.headers.get('content-type')).toMatch(/^application\/vnd\.mcrs\+json/);
     expect(response.headers.get('content-disposition')).toMatch(
-      /^attachment; filename="?mcrs-export-\d{4}-\d{2}-\d{2}\.json"?$/,
+      /^attachment; filename="?mcrs-export-\d{4}-\d{2}-\d{2}\.mcrs"?$/,
     );
     const file = (await response.json()) as ExportContainer;
     expect(file).toMatchObject({ format: 'mcrs-export', version: 1 });

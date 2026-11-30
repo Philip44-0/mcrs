@@ -36,6 +36,10 @@ describe('the import-export page', () => {
     expect(link.getAttribute('href')).toBe('/api/import-export/export');
     expect(link.hasAttribute('download')).toBe(true);
     expect(link.textContent?.trim()).toBe('Download export');
+    // The import picks export files: JSON inside, .mcrs outside.
+    expect(page.querySelector('.mcrs-import-export-file input')!.getAttribute('accept')).toBe(
+      '.mcrs',
+    );
   });
 
   it('adds the users only when the box for sensitive data is ticked', async () => {
