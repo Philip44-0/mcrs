@@ -68,6 +68,15 @@ gives the bills paid in that time (from inclusive, to exclusive), oldest first, 
 (null for a removed table), the total, and every line with who sent it (`sentBy`) and when (`sentAt`).
 Reports use it instead of reading the orders collections.
 
+`cancelLines({ lineIds, qty, reason, userId }, record?)` cancels pieces of sent lines of an open bill
+(spec 13.7): guards `orders.order.cancelling` first, then the newest pieces go first (a line at 0 is
+removed), `record` writes an audit log in the same transaction, and after the commit
+`orders.order.cancelled` is announced. The orders module has no cancel route itself: without the
+`cancellations` module sent lines stay read-only.
+
+The bill view gives every sent row the slot `bill.line.actions` with a `BillLineContext` (`BILL_LINE`):
+the ids of all stored lines behind the row, the item, name, quantity, price and note.
+
 ## Tests
 
 `server/*.test.ts` test the API with the in-memory storage. `server/hammer.test.ts` sends many

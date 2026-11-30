@@ -1,5 +1,6 @@
 import type { ServerModule } from '@mcrs/core-server';
 import { ApiError } from '@mcrs/shared';
+import { cancelLines } from './cancel';
 import { paidBills } from './paid-bills';
 import { payBill } from './pay';
 import { parseOrder, sendOrder } from './send';
@@ -109,7 +110,6 @@ const orders: ServerModule = {
     await storage.defineCollection(LINES);
     const bills = () => storage.collection<BillRecord>(BILLS.name);
     const lines = () => storage.collection<LineRecord>(LINES.name);
-    context.capabilities.provide<OrdersProvider>('orders@1', paidBills(storage, tables));
 
     context.routes.add({
       method: 'GET',
@@ -171,6 +171,11 @@ const orders: ServerModule = {
       hooks: context.hooks,
       outbox: () => context.events.outbox(),
     };
+    // orders@1 (spec 7.3): paid bills for reports, cancelling for the cancellations module.
+    context.capabilities.provide<OrdersProvider>('orders@1', {
+      ...paidBills(storage, tables),
+      cancelLines: (request, record) => cancelLines(deps, request, record),
+    });
     context.routes.add({
       method: 'POST',
       path: '/bills/:tableId/orders',

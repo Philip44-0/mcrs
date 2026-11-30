@@ -1,3 +1,5 @@
+import type { Tx } from './storage';
+
 /** A bill (spec 13.3): one open bill per table; it is closed by paying. */
 export type BillStatus = 'open' | 'paid';
 
@@ -91,10 +93,77 @@ export interface PaidBillSummary {
 export interface OrdersProvider {
   /** The bills paid from `from` (inclusive) to `to` (exclusive), ISO 8601, oldest first. */
   listPaidBills(range: { from: string; to: string }): Promise<PaidBillSummary[]>;
+  /**
+   * Cancels pieces of sent lines of an open bill (spec 13.7), in one transaction: the guards
+   * `orders.order.cancelling` run, the pieces are taken off the newest of the given lines first (a
+   * line at 0 is removed), `record` runs inside the transaction (an audit log), and after the commit
+   * `orders.order.cancelled` is announced. Errors: 400 `orders.cancelInvalid`, 404
+   * `orders.lineNotFound`, 409 `orders.billPaid`, 409 `orders.cancelTooMany`, or a guard's refusal.
+   */
+  cancelLines(
+    request: CancelRequest,
+    record?: (cancelled: OrderCancelled, tx: Tx) => Promise<void>,
+  ): Promise<OrderCancelled>;
 }
+
+/** What to cancel: `qty` pieces of these lines (one bill; for a merged row, all its lines). */
+export interface CancelRequest {
+  lineIds: string[];
+  qty: number;
+  /** Why, 1 to 200 characters. */
+  reason: string;
+  /** Who cancels. */
+  userId: string;
+}
+
+/** A line that lost pieces: `qty` is how many were cancelled, `left` how many remain. */
+export interface CancelledLine {
+  lineId: string;
+  orderId: string;
+  itemId: string;
+  name: string;
+  priceCents: number;
+  note: string | null;
+  qty: number;
+  left: number;
+}
+
+/** The payload of the event `orders.order.cancelled` and the answer of `cancelLines`. */
+export interface OrderCancelled {
+  billId: string;
+  tableId: string;
+  reason: string;
+  userId: string;
+  cancelledAt: string;
+  lines: CancelledLine[];
+}
+
+/** An entry of the cancellations audit log (`GET /api/cancellations/log`, spec 13.7). */
+export interface CancelLogEntry {
+  id: string;
+  billId: string;
+  tableId: string;
+  lineId: string;
+  orderId: string;
+  itemId: string;
+  name: string;
+  priceCents: number;
+  /** Pieces cancelled. */
+  qty: number;
+  reason: string;
+  userId: string;
+  /** The user's name at the time. */
+  userName: string;
+  cancelledAt: string;
+}
+
+/** The longest reason for a cancellation. */
+export const MAX_CANCEL_REASON = 200;
 
 /** What `mergeLines` compares: lines with the same item, price and note are one line. */
 export interface MergeableLine {
+  /** The ids of the stored lines behind this one; merged lines get all of them. */
+  lineIds?: string[];
   itemId: string;
   priceCents: number;
   qty: number;
@@ -112,8 +181,10 @@ export function mergeLines<T extends MergeableLine>(lines: readonly T[]): T[] {
   for (const line of lines) {
     const key = JSON.stringify([line.itemId, line.priceCents, line.note ?? null]);
     const known = merged.get(key);
-    if (known) known.qty += line.qty;
-    else merged.set(key, { ...line });
+    if (known) {
+      known.qty += line.qty;
+      if (known.lineIds && line.lineIds) known.lineIds = [...known.lineIds, ...line.lineIds];
+    } else merged.set(key, { ...line, ...(line.lineIds ? { lineIds: [...line.lineIds] } : {}) });
   }
   return [...merged.values()];
 }

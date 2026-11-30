@@ -20,7 +20,10 @@ function chunks<T>(items: readonly T[]): T[][] {
  * `orders@1` `listPaidBills` (spec 7.3): the bills paid in a time range with their lines, who sent
  * each line and when, and the table's label. For reports, which never read the orders collections.
  */
-export function paidBills(storage: StorageProvider, tables: TablesProvider): OrdersProvider {
+export function paidBills(
+  storage: StorageProvider,
+  tables: TablesProvider,
+): Pick<OrdersProvider, 'listPaidBills'> {
   return {
     async listPaidBills({ from, to }) {
       const start = Date.parse(from);

@@ -1,0 +1,20 @@
+{
+  "cancellations.cancel": "Stornieren",
+  "cancellations.cancelLabel": "{name} stornieren",
+  "cancellations.title": "{qty} × {name} stornieren",
+  "cancellations.howMany": "Wie viele?",
+  "cancellations.less": "Eins weniger",
+  "cancellations.more": "Eins mehr",
+  "cancellations.why": "Grund",
+  "cancellations.reason.wrongItem": "Falscher Artikel",
+  "cancellations.reason.wrongTable": "Falscher Tisch",
+  "cancellations.reason.changedMind": "Gast hat es sich anders überlegt",
+  "cancellations.reason.complaint": "Reklamation",
+  "cancellations.confirm": "{count} stornieren",
+  "cancellations.error.paid": "Die Rechnung wurde inzwischen bezahlt.",
+  "cancellations.error.changed": "Die Rechnung hat sich inzwischen geändert. Bitte prüfen Sie sie erneut.",
+  "cancellations.error.failed": "Stornieren nicht möglich. Bitte versuchen Sie es erneut.",
+  "cancellations.logTitle": "Stornos",
+  "cancellations.logEmpty": "Es wurde noch nichts storniert.",
+  "cancellations.logFailed": "Die Stornos konnten nicht geladen werden."
+}

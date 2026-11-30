@@ -6,6 +6,7 @@ import {
   computed,
   forwardRef,
   inject,
+  Injector,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -13,6 +14,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import {
   BILL_CONTEXT,
   DIALOG_SERVICE,
+  billLineInjector,
   SlotOutlet,
   TranslatePipe,
   TranslateService,
@@ -106,6 +108,11 @@ function refused(error: unknown): boolean {
                   <span class="mcrs-orders-line-note">{{ line.note }}</span>
                 }
                 <span class="mcrs-orders-line-sum">{{ price(line.qty * line.priceCents) }}</span>
+                <mcrs-slot
+                  class="mcrs-orders-line-actions"
+                  name="bill.line.actions"
+                  [injector]="line.injector"
+                />
               </li>
             }
           </ul>
@@ -199,6 +206,16 @@ function refused(error: unknown): boolean {
       background: transparent;
       color: var(--mcrs-color-accent);
       font: inherit;
+    }
+    .mcrs-orders-line-actions {
+      display: flex;
+      grid-column: 2;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--mcrs-space-2);
+    }
+    .mcrs-orders-line-actions:empty {
+      display: none;
     }
     .mcrs-orders-draft-line .mcrs-orders-line-note {
       font-style: italic;
@@ -308,6 +325,7 @@ export class BillPage implements BillContext {
   /** Whether this page was reached from another page of the app (then back stays in the app). */
   private readonly cameFromApp = this.router.lastSuccessfulNavigation() !== null;
   /** The table of the address. */
+  private readonly injector = inject(Injector);
   private readonly id = signal('');
   private readonly state = computed(() => this.store.bill(this.id())());
 
@@ -316,8 +334,23 @@ export class BillPage implements BillContext {
   readonly pending = computed(() => this.draft.pending(this.id()) !== null);
   protected readonly sent = computed(() => {
     const state = this.state();
-    // The same item from several orders is one line (spec 13.3); the server keeps them apart.
-    return state.status === 'loaded' ? mergeLines(state.value.bill?.lines ?? []) : [];
+    // The same item from several orders is one line (spec 13.3); the server keeps them apart. Each
+    // row gets an injector for its slot bill.line.actions (cancellations), naming all its lines.
+    const lines = state.status === 'loaded' ? (state.value.bill?.lines ?? []) : [];
+    return mergeLines(lines.map((line) => ({ ...line, lineIds: [line.id] }))).map((line) => ({
+      ...line,
+      injector: billLineInjector(
+        {
+          lineIds: line.lineIds,
+          itemId: line.itemId,
+          name: line.name,
+          qty: line.qty,
+          priceCents: line.priceCents,
+          note: line.note,
+        },
+        this.injector,
+      ),
+    }));
   });
   protected readonly failed = computed(() => this.state().status === 'failed');
   protected readonly heading = computed(() => {

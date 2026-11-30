@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.67 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.68 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -462,7 +462,12 @@ export interface CatalogProvider {
 export interface OrdersProvider {
   // from inclusive, to exclusive (ISO 8601); oldest first
   listPaidBills(range: { from: string; to: string }): Promise<PaidBillSummary[]>;
-  getLine(lineId: string, tx?: Tx): Promise<OrderLine | null>; // planned with cancellations (13.7)
+  // 13.7: guards orders.order.cancelling, newest pieces first, record() in the same transaction,
+  // then the event orders.order.cancelled
+  cancelLines(
+    request: CancelRequest,
+    record?: (cancelled: OrderCancelled, tx: Tx) => Promise<void>,
+  ): Promise<OrderCancelled>;
 }
 // PaidBillSummary: { id, tableId, tableLabel (null: table removed), totalCents, paidAt, paidBy,
 //   lines: BillLine & { sentBy, sentAt } }
@@ -1145,7 +1150,12 @@ Uses only the `orders@1` contract (`listPaidBills`) for the bills; it never read
 
 ### 13.7 `cancellations`
 
-Adds a cancel action to sent lines through `bill.line.actions`, with a reason. Runs guard `orders.order.cancelling`, writes an audit record (`cancellations_log`: line, qty, reason, user, time), emits `orders.order.cancelled`. Removing it makes sent lines read-only.
+Adds a **Cancel** action to the sent lines of an open bill (slot `bill.line.actions`) for waiters and admins. A dialog asks how many pieces (for a row of several pieces) and why (free text up to 200 characters, or a quick reason: wrong item, wrong table, guest changed their mind, complaint).
+
+- The bill view gives each sent row a `BillLineContext` (`BILL_LINE`, `billLineInjector` in `@mcrs/core-client`): `lineIds` (all stored lines behind a merged row, see 13.3), `itemId`, `name`, `qty`, `priceCents`, `note`.
+- `POST /api/cancellations` `{ lineIds, qty, reason }` (roles `waiter`, `admin`) → `{ cancelled: OrderCancelled }`. The bill is changed by `orders` (`orders@1` `cancelLines`, 7.3), in one transaction: all lines exist (404 `orders.lineNotFound`) and are on one open bill (409 `orders.billPaid`), they have enough pieces (409 `orders.cancelTooMany`), the request is valid (400 `orders.cancelInvalid`), and the guards `orders.order.cancelling` (`{ billId, tableId, lineIds, qty, reason, userId }`) agree (a `Reject` becomes 409). The pieces are taken from the newest line first; a line at 0 is removed. The audit record is written in the same transaction; after the commit `orders.order.cancelled` (`OrderCancelled`: `billId`, `tableId`, `reason`, `userId`, `cancelledAt`, `lines` with `qty` cancelled and `left`) is announced.
+- Audit log `cancellations_log`: one record per line that lost pieces: bill, table, line, order, item, name, price, qty, reason, user id, user name at the time, time. Never changed. `GET /api/cancellations/log?billId=` (admin): newest first, at most 200. The admin page `/admin/cancellations` lists it.
+- Cancelled pieces leave the bill, its total and the reports. Removing the module makes sent lines read-only again: `orders` has no cancel route of its own.
 
 ### 13.8 `pwa`
 
@@ -1251,7 +1261,7 @@ Container format:
 2. **Mismatch policy default:** `block` (safer) or `warn`.
 3. **Draft location:** the draft bill lives on the client. If two waiters regularly share one table at the same time, a server-side draft would be better.
 4. **Restock on cancel:** default `true`; food that is already prepared may argue for `false`.
-5. **Sent lines without `cancellations`:** currently read-only. Alternative: admin may edit.
+5. **Sent lines without `cancellations`:** read-only. Who may cancel: waiters and admins (decided for 0.68); stricter rules go into the guard `orders.order.cancelling`.
 6. ~~**Password hashing library:** `argon2` needs a native build; bcrypt is the fallback if installation on the target device is a problem.~~ Decided: argon2id from `node:crypto` (Node.js 24.7 and later), no native build and no fallback needed (12.1).
 7. **Capability versioning:** strict major version matching (this draft) versus semver ranges.
 8. **Fiscal rules:** none implemented (see non-goals).
@@ -1262,6 +1272,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.68    | Cancellations (13.7): `orders@1` `cancelLines` with guard `orders.order.cancelling` and event `orders.order.cancelled`, `BillLineContext` for `bill.line.actions`, module `cancellations` with reason dialog, audit log and admin page.                                                                           |
 | 0.67    | `orders` provides `orders@1` (`listPaidBills`, `PaidBillSummary`); optional `AuthProvider.findUser`; module `reports` (13.6): summary per day, item, category, waiter, table; CSV and JSON export.                                                                                                                |
 | 0.66    | Bill view (13.3) and printed receipts (13.5) show the same item from several orders as one line (`mergeLines()`); stored lines stay one per order.                                                                                                                                                                |
 | 0.65    | Module `escpos-printer` (13.5): ESC/POS network printer as output target, settings for address, port, paper width and language, test print.                                                                                                                                                                       |
