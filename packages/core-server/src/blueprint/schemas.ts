@@ -18,6 +18,18 @@ export const configSchema: SchemaObject = {
     dataDir: { type: 'string', minLength: 1, default: './data' },
     currency: { type: 'string', pattern: '^[A-Z]{3}$', default: 'EUR' },
     mismatchPolicy: { enum: ['block', 'warn'], default: 'block' },
+    // The built client, relative to the config file; served when it exists.
+    clientDir: { type: 'string', minLength: 1, default: 'apps/client/dist/client/browser' },
+    // HTTPS: certificate and key files (PEM), relative to the config file. Without it: plain HTTP.
+    https: {
+      type: 'object',
+      properties: {
+        cert: { type: 'string', minLength: 1 },
+        key: { type: 'string', minLength: 1 },
+      },
+      required: ['cert', 'key'],
+      additionalProperties: false,
+    },
     modules: {
       type: 'array',
       items: {

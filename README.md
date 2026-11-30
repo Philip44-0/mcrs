@@ -131,6 +131,10 @@ npm run build                    # builds client and server
 npm start -w @mcrs/server        # runs the built server
 ```
 
+The server serves the built app itself (`clientDir` in `mcrs.config.json`), so phones in the network
+open `http://<address of the machine>:3000`. For HTTPS, which the installable app needs, see
+[docs/https.md](docs/https.md): it compares plain HTTP, mkcert, Caddy and a real domain.
+
 ### Checks
 
 ```

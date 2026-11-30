@@ -30,7 +30,7 @@ and setup included (see the specification, section 12.1).
 - `sessionHours`: how long a session lasts without requests. Default 12, at most 720.
 - `secureCookie`: `"auto"` (default: the cookie is `Secure` when the request came over HTTPS), `true` or
   `false`. Plain HTTP on a local network needs `"auto"` or `false`. Behind a reverse proxy that ends
-  TLS, the server sees plain HTTP, so use `true` there.
+  TLS, the server sees plain HTTP, so use `true` there. Per setup: [docs/https.md](../../docs/https.md).
 - `loginAttemptsPerUser`, `loginAttemptsPerIp`, `loginWindowMinutes`, `loginLockoutMinutes`: the login
   limits (see below). Defaults 5, 20, 15 and 15.
 

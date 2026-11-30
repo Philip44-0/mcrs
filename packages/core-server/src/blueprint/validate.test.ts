@@ -24,6 +24,7 @@ describe('validateConfig', () => {
       dataDir: './data',
       currency: 'EUR',
       mismatchPolicy: 'block',
+      clientDir: 'apps/client/dist/client/browser',
       modules: [],
     });
   });
