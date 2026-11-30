@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.76 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.77 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -1281,6 +1281,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.77    | Continuous delivery: tag `vX.Y.Z` → release workflow (checks, package with built app, smoke test, GitHub release); `update-mcrs.cmd`/`tools/update.mjs` (backup, download, checksum, install keeping config and data, dependencies, rollback with `--version`); core-server declares `ajv` and `semver`.          |
 | 0.76    | Module author's handbook (`docs/module-authors.md`) with the example module `daily-special` (not installed by default); catalogue: the cancel guard and event are run by `orders` (since 0.68); `display` route area in 11.1.                                                                                     |
 | 0.75    | Production: `npm run build` + `npm start` (server through tsx, no bundle), `start-mcrs.cmd`/`.sh`, `npm run backup` (SQLite online backup, `--keep`), `docs/deployment.md`, release notes, version 1.0.0.                                                                                                         |
 | 0.74    | Required modules enforced at start (`REQUIRED_CAPABILITIES`: storage, auth, settings); removal tests for every module (`npm run test:removal`, in CI): clear refusal or start with smoke test (login, menu, order, payment); no module may import another.                                                        |

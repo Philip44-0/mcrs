@@ -6,30 +6,31 @@ reach it over the restaurant's wifi. A Raspberry Pi works too (see the end).
 ## What you need
 
 - A Windows 10 or 11 PC or laptop, on mains power during service, in the same network as the phones.
-- [Node.js](https://nodejs.org) 24 LTS (24.7 or later) and [Git](https://git-scm.com).
+- [Node.js](https://nodejs.org) 24 LTS (24.7 or later).
 - A wifi router where you can give the PC a fixed address (most can).
 
 ## 1. Install
 
-In PowerShell:
+Install Node.js in PowerShell:
 
 ```powershell
 winget install OpenJS.NodeJS.LTS
-winget install Git.Git
 ```
 
-Close and reopen PowerShell, then get MCRS and build it (a few minutes):
+Then get MCRS from the [releases](https://github.com/Philip44-0/mcrs/releases): download
+`mcrs-vX.Y.Z.zip` of the newest release, unpack it, and rename the folder to `C:\mcrs`. The app is
+already built; only the dependencies are missing. Close and reopen PowerShell, then:
 
 ```powershell
-cd C:\
-git clone https://github.com/Philip44-0/mcrs.git
 cd C:\mcrs
-git checkout v1.0.0
-npm ci
-npm run build
+npm ci --omit=dev
 ```
 
-`git checkout v1.0.0` picks the released version; leave it out to follow the latest development.
+No Git and no build step are needed, and later versions come with one click (section 9).
+
+**For development**, or to follow every change, clone the repository instead (`winget install
+Git.Git`, then `git clone https://github.com/Philip44-0/mcrs.git`, `npm ci`, `npm run build`). Such a
+folder is updated with Git, not with `update-mcrs.cmd`.
 
 ## 2. Configure
 
@@ -41,8 +42,9 @@ npm run build
   `escpos-printer` without a printer). The required ones (`storage-sqlite`, `auth`, `settings`,
   `dialogs`) have to stay; MCRS says at the start when something is missing.
 
-After changing the modules, run `npm run build` again: the app on the phones is built from the same
-list.
+After changing the modules, run `npm ci` and `npm run build` once: the app on the phones is built
+from the same list (the release package contains the app for the default list). Updates notice a
+changed list and build the app again by themselves.
 
 ## 3. Start
 
@@ -145,21 +147,37 @@ setup (menu, tables, settings, optionally the users) to another installation, wi
 
 ## 9. Updates
 
-1. Make a backup: `npm run backup`.
-2. Stop MCRS (close its window).
-3. Get the new version and build it:
+Update outside of service hours:
 
-   ```powershell
-   cd C:\mcrs
-   git fetch --tags
-   git checkout v1.1.0
-   npm ci
-   npm run build
-   ```
-
-4. Start MCRS. Database changes happen by themselves at the start.
-5. Phones: reload the page. With the `pwa` module the settings section "App" offers the new version.
+1. Close the MCRS window.
+2. Double-click `update-mcrs.cmd` in the MCRS folder. It
+   - looks for the newest release on GitHub (`update-mcrs.cmd --check` only tells you whether there
+     is one),
+   - backs up the database into `backups`,
+   - downloads the release package and checks it against the published SHA-256 checksum,
+   - installs it over the old files, keeping `mcrs.config.json`, `data`, `backups`, `certs` and
+     `apps\server\.env`, and removes files the new release no longer has,
+   - installs the dependencies (and builds the app again if you changed the list of modules),
+   - and starts MCRS again.
+3. Database changes happen by themselves at the first start of the new version.
+4. Phones: reload the page. With the `pwa` module the settings section "App" offers the new version.
    A phone that still runs the old app sees the mismatch screen until it reloads.
+
+If MCRS is still running, the update stops and says so; nothing is changed.
+
+**Going back** to an older version: `update-mcrs.cmd --version v1.0.0`. This is safe as long as the
+newer version did not change the database. If it did (the release notes say so), also restore the
+backup the update made (section 8, "Restore").
+
+**Without internet** on the PC: download `mcrs-vX.Y.Z.tar.gz` and `SHA256SUMS` of the release on
+another machine, put both into one folder on the PC, and run
+`update-mcrs.cmd --from C:\path\to\mcrs-vX.Y.Z.tar.gz`.
+
+**A folder installed with Git** (MCRS 1.0.0 was installed that way) is not touched by the updater.
+Update it with `git fetch --tags`, `git checkout vX.Y.Z`, `npm ci`, `npm run build`; or move to the
+release package once: install it into a new folder as in section 1, copy `mcrs.config.json`, `data`
+and `apps\server\.env` (if there is one) over from the old folder, start it, then remove the old
+folder.
 
 ## Raspberry Pi (optional)
 
@@ -167,10 +185,14 @@ A Raspberry Pi 4 or 5 with Raspberry Pi OS (64-bit) works the same way:
 
 ```sh
 curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
-sudo apt install -y nodejs git
-git clone https://github.com/Philip44-0/mcrs.git ~/mcrs
-cd ~/mcrs && git checkout v1.0.0 && npm ci && npm run build
+sudo apt install -y nodejs
+mkdir ~/mcrs && cd ~/mcrs
+curl -fsSL https://github.com/Philip44-0/mcrs/releases/download/vX.Y.Z/mcrs-vX.Y.Z.tar.gz | tar -xz --strip-components=1
+npm ci --omit=dev
 ```
+
+(Replace `X.Y.Z` with the newest version.) Updates: `sudo systemctl stop mcrs`, `./update-mcrs.sh`,
+`sudo systemctl start mcrs`.
 
 Run it as a service, `/etc/systemd/system/mcrs.service`:
 
