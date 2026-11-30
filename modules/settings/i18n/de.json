@@ -13,5 +13,5 @@
   "settings.copied": "Kopiert",
   "settings.loading": "Wird geladen…",
   "settings.modulesFailed": "Die Liste der Module konnte nicht geladen werden.",
-  "settings.modulesNote": "Module werden in der Datei `mcrs.config.json` geändert, woraufhin ein Neustart und ein neuer Client-Build erfolgen."
+  "settings.modulesNote": "Module werden in der Datei mcrs.config.json geändert, woraufhin ein Neustart und ein neuer Client-Build erfolgen."
 }

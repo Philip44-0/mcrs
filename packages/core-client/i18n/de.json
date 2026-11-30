@@ -5,8 +5,8 @@
   "core.area.empty": "Hier ist noch nichts: Kein installiertes Modul verfügt über eine Seite in diesem Bereich.",
   "core.mismatch.title": "Diese App stimmt nicht mit dem Server überein",
   "core.mismatch.intro": "Die App auf diesem Gerät wurde mit anderen Modulen erstellt als denen, die auf dem Server laufen.",
-  "core.mismatch.block": "Es kann erst verwendet werden, wenn beide übereinstimmen.",
-  "core.mismatch.warn": "Es funktioniert möglicherweise nicht richtig.",
+  "core.mismatch.block": "Sie kann erst verwendet werden, wenn beide übereinstimmen.",
+  "core.mismatch.warn": "Sie funktioniert möglicherweise nicht richtig.",
   "core.mismatch.serverExpects": "Der Server erwartet",
   "core.mismatch.appHas": "Diese App verfügt über",
   "core.mismatch.api": "Skeleton-API: Server {server}, Client {client}",
@@ -14,7 +14,7 @@
   "core.mismatch.missingOnServer": "Fehlt auf dem Server",
   "core.mismatch.versions": "Unterschiedliche Versionen",
   "core.mismatch.version": "{id}: Server {server}, Client {client}",
-  "core.mismatch.hint": "Lade die Seite neu und leere den Browser-Cache. Wenn das nicht hilft, muss der Client anhand der aktuellen mcrs.config.json neu erstellt werden.",
+  "core.mismatch.hint": "Laden Sie die Seite neu und leeren Sie den Browser-Cache. Wenn das nicht hilft, muss der Client anhand der aktuellen mcrs.config.json neu erstellt werden.",
   "core.mismatch.reload": "Neu laden",
   "core.mismatch.continue": "Trotzdem fortfahren"
 }
