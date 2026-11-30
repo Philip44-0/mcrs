@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.75 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.76 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -572,8 +572,8 @@ shape.
 | `tables.table.changed`                         | event  | tables         | live                           |
 | `orders.order.sending`                         | guard  | orders         | stock (reserve quantity)       |
 | `orders.order.sent`                            | event  | orders         | output, reports, live          |
-| `orders.order.cancelling`                      | guard  | cancellations  | approval rules                 |
-| `orders.order.cancelled`                       | event  | cancellations  | stock (restock), reports, live |
+| `orders.order.cancelling`                      | guard  | orders         | approval rules                 |
+| `orders.order.cancelled`                       | event  | orders         | stock (restock), reports, live |
 | `orders.bill.paying`                           | guard  | orders         | –                              |
 | `orders.bill.paid`                             | event  | orders         | output (receipt), reports      |
 | `stock.changed`                                | event  | stock          | live                           |
@@ -787,7 +787,7 @@ Standalone components, Signals, lazy-loaded routes, mobile first.
 export interface ClientModule {
   id: string;
   routes?: Array<{
-    area: 'public' | 'admin' | 'waiter';
+    area: 'public' | 'admin' | 'waiter' | 'display';
     path: string;
     loadComponent: () => Promise<unknown>;
     data?: Record<string, unknown>;
@@ -1281,6 +1281,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.76    | Module author's handbook (`docs/module-authors.md`) with the example module `daily-special` (not installed by default); catalogue: the cancel guard and event are run by `orders` (since 0.68); `display` route area in 11.1.                                                                                     |
 | 0.75    | Production: `npm run build` + `npm start` (server through tsx, no bundle), `start-mcrs.cmd`/`.sh`, `npm run backup` (SQLite online backup, `--keep`), `docs/deployment.md`, release notes, version 1.0.0.                                                                                                         |
 | 0.74    | Required modules enforced at start (`REQUIRED_CAPABILITIES`: storage, auth, settings); removal tests for every module (`npm run test:removal`, in CI): clear refusal or start with smoke test (login, menu, order, payment); no module may import another.                                                        |
 | 0.73    | Server serves the built client (`clientDir`) and can speak HTTPS (`https`: cert and key); no inline critical CSS in production builds (CSP); `docs/https.md` compares plain HTTP, mkcert, Caddy and a real domain.                                                                                                |

@@ -1,0 +1,10 @@
+{
+  "daily-special.title": "Tagesempfehlung",
+  "daily-special.today": "Heute empfohlen",
+  "daily-special.dish": "Gericht",
+  "daily-special.price": "Preis (leer: keiner)",
+  "daily-special.save": "Speichern",
+  "daily-special.saved": "Gespeichert.",
+  "daily-special.saveFailed": "Speichern nicht möglich.",
+  "daily-special.badPrice": "Der Preis muss eine Zahl sein, zum Beispiel 12,90."
+}
