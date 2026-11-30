@@ -75,8 +75,9 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
     modules,
     capabilities: {
       get: () => storage,
-      provide: (_name: string, implementation: SettingsProvider) =>
-        void (provider = implementation),
+      provide: (name: string, implementation: SettingsProvider) => {
+        if (name !== 'export.section@1') provider = implementation; // not the export section
+      },
     },
   } as unknown as ModuleContext;
   await settings.register(context);

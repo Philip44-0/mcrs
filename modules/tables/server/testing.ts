@@ -64,7 +64,9 @@ export async function startTables(storage: StorageProvider = createMemoryStorage
     capabilities: {
       get: () => storage,
       tryGet: (name: string) => (name === 'live@1' ? live : undefined),
-      provide: (_name: string, implementation: TablesProvider) => void (provider = implementation),
+      provide: (name: string, implementation: TablesProvider) => {
+        if (name !== 'export.section@1') provider = implementation; // not the export section
+      },
     },
   } as unknown as ModuleContext;
   await tables.register(context);

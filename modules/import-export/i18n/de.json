@@ -1,0 +1,6 @@
+{
+  "import-export.title": "Import und Export",
+  "import-export.exportTitle": "Export",
+  "import-export.exportHint": "Eine JSON-Datei mit den Daten aller installierten Module, die daran teilnehmen, etwa Katalog, Tische und Benutzer. Sie enthält die Passwort-Hashes der Benutzer; bewahren Sie sie daher sicher auf.",
+  "import-export.download": "Export herunterladen"
+}

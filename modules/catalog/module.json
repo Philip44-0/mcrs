@@ -4,7 +4,15 @@
   "version": "1.0.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
-  "provides": ["catalog@1"],
+  "provides": [
+    "catalog@1",
+    {
+      "name": "export.section@1",
+      "multi": true
+    }
+  ],
   "requires": ["storage@1", "auth@1", "dialog@1"],
-  "optional": ["live@1"]
+  "optional": ["live@1"],
+  "schemaVersion": 1,
+  "exportable": true
 }
