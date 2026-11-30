@@ -18,6 +18,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:tools": "node --test \"tools/*.test.mjs\"",
+    "test:removal": "node tools/removal-test.mjs",
     "check:i18n": "node tools/check-i18n.mjs"
   },
   "devDependencies": {

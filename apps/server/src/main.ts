@@ -10,6 +10,7 @@ import {
   loadBlueprint,
   ModuleHost,
   ModuleRegistry,
+  REQUIRED_CAPABILITIES,
   shortFingerprint,
   type AuthProvider,
   type StorageProvider,
@@ -31,7 +32,9 @@ function findConfigFile(): string {
 
 const log = createLogger('mcrs');
 
-const { blueprint, errors, warnings } = await loadBlueprint(findConfigFile());
+const { blueprint, errors, warnings } = await loadBlueprint(findConfigFile(), {
+  required: REQUIRED_CAPABILITIES,
+});
 
 for (const warning of warnings) console.warn(`warning: ${formatProblem(warning)}`);
 

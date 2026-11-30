@@ -88,6 +88,22 @@ describe('loadBlueprint', () => {
     expect(JSON.stringify(half.errors)).toContain('key');
   });
 
+  it('refuses to start without a provider of a required capability, naming it', async () => {
+    const config = await project({
+      'mcrs.config.json': { modules: [demoEntry()] },
+      'modules/demo/module.json': manifest({ provides: ['storage@1'] }),
+    });
+
+    const result = await loadBlueprint(config, { required: ['storage@1', 'auth@1', 'settings@1'] });
+
+    expect(result.blueprint).toBeNull();
+    expect(result.errors.map((error) => error.message)).toEqual([
+      'MCRS needs a module that provides "auth@1" (a required module), but none is installed',
+      'MCRS needs a module that provides "settings@1" (a required module), but none is installed',
+    ]);
+    expect((await loadBlueprint(config)).blueprint).not.toBeNull(); // nothing required by default
+  });
+
   it('reports a missing config file', async () => {
     const result = await loadBlueprint(
       path.join(tmpdir(), 'mcrs-does-not-exist', 'mcrs.config.json'),

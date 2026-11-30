@@ -38,13 +38,22 @@ export interface BlueprintResult {
   warnings: Problem[];
 }
 
+/** What a running MCRS cannot do without (spec 2, "Required module"): storage, auth and settings. */
+export const REQUIRED_CAPABILITIES: readonly string[] = ['storage@1', 'auth@1', 'settings@1'];
+
 /**
  * Reads mcrs.config.json and the module.json of every listed module and validates them.
  * Modules can come from a folder (`path`) or from an npm package (`package`).
  * Then it checks that every capability a module needs is provided and works out the start order.
  * All problems are collected, so the caller can report them in one go.
+ *
+ * `required`: capabilities that some installed module has to provide (the server passes
+ * `REQUIRED_CAPABILITIES`: a storage module, auth and settings, spec 2).
  */
-export async function loadBlueprint(configFile: string): Promise<BlueprintResult> {
+export async function loadBlueprint(
+  configFile: string,
+  options: { required?: readonly string[] } = {},
+): Promise<BlueprintResult> {
   const file = path.resolve(configFile);
   const errors: Problem[] = [];
   const warnings: Problem[] = [];
@@ -136,6 +145,13 @@ export async function loadBlueprint(configFile: string): Promise<BlueprintResult
   if (errors.length > 0) return { blueprint: null, errors, warnings };
 
   const plan = planModules(modules);
+  for (const capability of options.required ?? [])
+    if (!plan.capabilities.has(capability))
+      errors.push({
+        file,
+        path: 'modules',
+        message: `MCRS needs a module that provides "${capability}" (a required module), but none is installed`,
+      });
   errors.push(...plan.errors);
   warnings.push(...plan.warnings);
   if (errors.length > 0) return { blueprint: null, errors, warnings };
