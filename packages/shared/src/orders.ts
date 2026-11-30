@@ -62,3 +62,28 @@ export interface PaidBill {
   /** Its sent lines in the order they were sent (for receipts, spec 13.5). */
   lines: BillLine[];
 }
+
+/** What `mergeLines` compares: lines with the same item, price and note are one line. */
+export interface MergeableLine {
+  itemId: string;
+  priceCents: number;
+  qty: number;
+  note: string | null;
+}
+
+/**
+ * The lines as the bill and the receipt show them (spec 13.3): the same item, sent with the same
+ * price and note in several orders, becomes one line with the quantities added up, where it was
+ * first sent. The stored lines stay one per order (kitchen tickets, cancellations need them); this
+ * is only for showing. Returns copies; the lines given are not changed.
+ */
+export function mergeLines<T extends MergeableLine>(lines: readonly T[]): T[] {
+  const merged = new Map<string, T>();
+  for (const line of lines) {
+    const key = JSON.stringify([line.itemId, line.priceCents, line.note ?? null]);
+    const known = merged.get(key);
+    if (known) known.qty += line.qty;
+    else merged.set(key, { ...line });
+  }
+  return [...merged.values()];
+}

@@ -33,7 +33,8 @@ note to one piece only. A tap in the menu always adds to the line without a note
 Below a table, the bill bar (slot `shell.bottom`) sticks to the bottom of the screen. It shows how many
 pieces are new and the total of the bill (sent plus new), and opens `/waiter/t/:tableId/bill`. The bill
 view lists the new lines with `-` and `+` (a line at 0 disappears), then the sent lines, which cannot be
-changed, and the total. "Back to the menu" returns to the sub-category the waiter came from.
+changed, and the total. The same item sent in several orders (same price and note) shows as one
+line, for example "2 × Cola"; the server still keeps one line per order. "Back to the menu" returns to the sub-category the waiter came from.
 
 ## Sending
 

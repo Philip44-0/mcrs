@@ -64,6 +64,19 @@ describe('printing on paper', () => {
     expect(lines.every((line) => line.text.length <= 32)).toBe(true);
   });
 
+  it('prints the same item from several orders as one receipt line', () => {
+    const soup = job().lines[0]!;
+    const lines = layout(
+      job({ type: 'receipt', lines: [soup, job().lines[1]!, { ...soup, qty: 1 }] }),
+      { paperWidth: 58, language: 'en', ...utc },
+    );
+
+    expect(lines.slice(4, -2).map((line) => line.text)).toEqual([
+      '3x Soup' + ' '.repeat(20) + '16.50',
+      '3x Pils' + ' '.repeat(20) + '12.60',
+    ]);
+  });
+
   it('keeps long item names inside the paper with the price on the last line', () => {
     const lines = layout(
       job({

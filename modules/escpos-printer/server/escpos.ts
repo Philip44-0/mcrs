@@ -1,4 +1,4 @@
-import type { OutputJob } from '@mcrs/shared';
+import { mergeLines, type OutputJob } from '@mcrs/shared';
 
 /** The paper widths the module knows (mm), with the characters per line in the normal font. */
 export const COLUMNS = { 58: 32, 80: 48 } as const;
@@ -103,7 +103,7 @@ export function layout(job: OutputJob, options: LayoutOptions): PrintLine[] {
   out.push({ text: `${words.table} ${job.table.label}`, align: 'center' });
   out.push({ text: time, align: 'center' });
   out.push(rule);
-  for (const line of job.lines) {
+  for (const line of mergeLines(job.lines)) {
     const amount = money(line.qty * line.priceCents, options.language);
     const texts = hanging(`${line.qty}x `, line.name, width - amount.length - 1);
     texts.forEach((text, i) =>
