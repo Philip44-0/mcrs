@@ -65,6 +65,7 @@ export async function startOrders(
       getOrderable: async (id: string) => items.find((item) => item.id === id) ?? null,
     },
   };
+  const provided = new Map<string, unknown>();
   const context = {
     id: 'orders',
     config: {},
@@ -77,7 +78,7 @@ export async function startOrders(
     capabilities: {
       get: (name: string) => capabilities[name],
       tryGet: (name: string) => capabilities[name],
-      provide: () => {},
+      provide: (name: string, value: unknown) => void provided.set(name, value),
     },
   } as unknown as ModuleContext;
   await orders.register(context);
@@ -103,5 +104,5 @@ export async function startOrders(
     return { status: response.status, body: text === '' ? null : JSON.parse(text) };
   }
 
-  return { call, storage, events, hooks };
+  return { call, storage, events, hooks, provided };
 }

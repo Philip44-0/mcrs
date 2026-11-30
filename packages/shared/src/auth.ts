@@ -19,6 +19,11 @@ export interface AuthProvider {
    * such actions are refused.
    */
   checkPassword?(userId: string, password: string): Promise<boolean>;
+  /**
+   * The user with this id, also when deactivated or deleted (for names in reports); null when there
+   * never was one. Optional: without it, modules show the id.
+   */
+  findUser?(userId: string): Promise<AuthUser | null>;
 }
 
 /** `GET /api/auth/setup-status`: whether the first-run setup is still needed. */

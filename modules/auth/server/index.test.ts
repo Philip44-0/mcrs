@@ -96,6 +96,19 @@ describe('the auth module', () => {
     expect(await provider.checkPassword!(anna.id, 'correct horse')).toBe(true);
     expect(await provider.checkPassword!(anna.id, 'wrong horse')).toBe(false);
     expect(await provider.checkPassword!('nobody', 'correct horse')).toBe(false);
+    expect(await provider.findUser!(anna.id)).toMatchObject({
+      username: 'anna',
+      displayName: 'Anna',
+    });
+    expect(await provider.findUser!('nobody')).toBeNull();
+    const bert = await currentUsers().create({
+      username: 'bert',
+      displayName: 'Bert',
+      password: 'correct horse',
+      roles: ['waiter'],
+    });
+    await currentUsers().remove(bert);
+    expect((await provider.findUser!(bert.id))!.displayName).toBe('Bert'); // for old reports
 
     const section = provided.get('export.section@1') as ExportSection;
     expect(section.sensitive).toBe(true);

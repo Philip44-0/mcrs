@@ -1,5 +1,6 @@
 import type { ServerModule } from '@mcrs/core-server';
 import { ApiError } from '@mcrs/shared';
+import { paidBills } from './paid-bills';
 import { payBill } from './pay';
 import { parseOrder, sendOrder } from './send';
 import type {
@@ -9,6 +10,7 @@ import type {
   BillLine,
   BillStatus,
   CollectionDef,
+  OrdersProvider,
   StorageProvider,
   TableBill,
   TablesProvider,
@@ -107,6 +109,7 @@ const orders: ServerModule = {
     await storage.defineCollection(LINES);
     const bills = () => storage.collection<BillRecord>(BILLS.name);
     const lines = () => storage.collection<LineRecord>(LINES.name);
+    context.capabilities.provide<OrdersProvider>('orders@1', paidBills(storage, tables));
 
     context.routes.add({
       method: 'GET',

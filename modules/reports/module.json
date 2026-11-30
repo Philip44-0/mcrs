@@ -1,0 +1,8 @@
+{
+  "id": "reports",
+  "name": "Reports",
+  "version": "1.0.0",
+  "mcrs": "^1.0.0",
+  "parts": ["server", "client"],
+  "requires": ["auth@1", "orders@1", "catalog@1"]
+}
