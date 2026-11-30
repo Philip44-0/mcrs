@@ -34,6 +34,7 @@
   "orders.sendAgain": "Erneut senden",
   "orders.noAnswer": "Der Server hat nicht geantwortet. Tippen Sie auf \"Erneut senden\": Die Bestellung wird nicht doppelt gespeichert.",
   "orders.pendingHint": "Die letzte Bestellung ist noch nicht bestätigt. \"Erneut senden\" wiederholt genau diese Bestellung; seitdem hinzugefügte Zeilen bleiben neu.",
+  "orders.pendingQueued": "Keine Verbindung: Die Bestellung wartet auf diesem Gerät und wird von selbst gesendet, sobald die Verbindung wieder da ist.",
   "orders.pay": "Bezahlen",
   "orders.paying": "Bezahlung läuft…",
   "orders.payTitle": "Tisch {label} bezahlen?",

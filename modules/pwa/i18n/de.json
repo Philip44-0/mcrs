@@ -10,5 +10,6 @@
   "pwa.check": "Nach Updates suchen",
   "pwa.reload": "Neue Version bereit: neu laden",
   "pwa.upToDate": "Die App ist aktuell.",
-  "pwa.checkFailed": "Die Suche nach Updates ist fehlgeschlagen."
+  "pwa.checkFailed": "Die Suche nach Updates ist fehlgeschlagen.",
+  "pwa.queue.title": "{count} Bestellung(en) warten auf die Verbindung. Tippen Sie, um sie jetzt zu senden."
 }
