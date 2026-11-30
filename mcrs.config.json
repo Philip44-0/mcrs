@@ -63,6 +63,10 @@
     {
       "id": "kitchen-display",
       "path": "modules/kitchen-display"
+    },
+    {
+      "id": "escpos-printer",
+      "path": "modules/escpos-printer"
     }
   ]
 }

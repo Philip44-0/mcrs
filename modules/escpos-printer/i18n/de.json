@@ -1,0 +1,16 @@
+{
+  "escpos-printer.title": "Bondrucker",
+  "escpos-printer.host": "Druckeradresse (IP oder Hostname)",
+  "escpos-printer.port": "Port",
+  "escpos-printer.paperWidth": "Papierbreite",
+  "escpos-printer.language": "Sprache des Ausdrucks",
+  "escpos-printer.hint": "Ein ESC/POS-Netzwerkdrucker an seinem Raw-Port (meist 9100). Welche Bons er druckt, legen Sie auf der Seite Ausgabe fest; dort sehen Sie auch fehlgeschlagene Druckaufträge.",
+  "escpos-printer.save": "Speichern",
+  "escpos-printer.test": "Testdruck",
+  "escpos-printer.saved": "Gespeichert.",
+  "escpos-printer.printed": "Die Testseite wurde an den Drucker geschickt.",
+  "escpos-printer.invalid": "Speichern nicht möglich. Prüfen Sie Adresse und Port (1 bis 65535).",
+  "escpos-printer.loadFailed": "Die Druckereinstellungen konnten nicht geladen werden.",
+  "escpos-printer.noAddress": "Geben Sie zuerst die Druckeradresse ein.",
+  "escpos-printer.failed": "Der Testdruck ist fehlgeschlagen: {reason}"
+}

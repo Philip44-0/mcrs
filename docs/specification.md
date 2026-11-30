@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.63 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.64 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -990,6 +990,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 | `i18n`            | client | –               | `settings`                                                        | Other languages, language picker      |
 | `output`          | both   | –               | `auth`, `settings`, `tables`, `catalog` (`output.target`, `live`) | Routes jobs to printers/displays      |
 | `kitchen-display` | both   | `output.target` | `storage`, `auth` (`live`)                                        | Kitchen screen for the role `display` |
+| `escpos-printer`  | both   | `output.target` | `auth`, `settings`                                                | ESC/POS network printer               |
 | `reports`         | both   | –               | `orders`, `catalog`, `settings`                                   | Daily summaries                       |
 | `cancellations`   | both   | –               | `orders`, `auth`                                                  | Audit log, cancelling sent lines      |
 | `import-export`   | both   | –               | `storage`, `auth` (`export.section`, `live`)                      | JSON container (section 15)           |
@@ -1127,6 +1128,7 @@ export interface OutputJob {
 - **Delivery** runs after the commit and never holds up an order: every target gets its job at the same time; a rejection is logged and kept. `GET /api/output/targets` and `GET /api/output/deliveries` (the last 100, newest first, with `status` and `error`) are for admins; with `live@1` admins get `output.changed` after each delivery. The admin page shows targets, rules and deliveries.
 - Drivers (ESC/POS printer, kitchen display page with its own `display` role) are separate modules.
 - **`kitchen-display`** (13.5a): an output target (`id: 'kitchen-display'`, `kind: 'display'`, order tickets only) that stores the tickets it gets (collection `kitchen-display_tickets`) and shows them at `/display`, the home of the area for the role `display`. Large tiles, oldest first: table, items with quantities, notes, minutes since sending (red from 15 minutes). "Done" removes a ticket (`POST /api/kitchen-display/tickets/:id/done`); `GET /api/kitchen-display/tickets` lists the open ones (roles `display` and `admin`). Changes are pushed as `kitchen-display.changed` to `display` and `admin`. What it shows is decided by the routing rules of `output`, for example only "Food".
+- **`escpos-printer`** (13.5b): the reference driver for ESC/POS network printers, an output target (`id: 'printer'`, `kind: 'printer'`, order tickets and receipts). Global settings: `host` (IP or host name; empty = not set up), `port` (default 9100, the raw port), `paperWidth` (58 or 80 mm, 32 or 48 characters per line) and `language` (`en` or `de`, for the printed words). Order tickets print the table and the items in large type with notes; receipts the items with prices and the total. Code page WPC1252 (umlauts, €), partial cut at the end. A failure (no address, not reachable, no answer within 5 s) rejects the job with a readable reason, so `output` logs it and shows it to the admins; orders are never held up. `POST /api/escpos-printer/test` (admin) prints a test page; its section on the settings page has a **Test print** button. One module is one target: a second printer needs a second driver module.
 
 ### 13.6 `reports`
 
@@ -1251,6 +1253,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.64    | Module `escpos-printer` (13.5): ESC/POS network printer as output target, settings for address, port, paper width and language, test print.                                                                                                                                                                       |
 | 0.63    | Area `display` (11.1, 12.1) for the role `display`; module `kitchen-display` (13.5): stored tickets, live board, Done.                                                                                                                                                                                            |
 | 0.62    | Output (13.5): `OutputJob`, routing rules as global setting (default: everything to every accepting target), deliveries with failures, admin page; `PaidBill.lines`.                                                                                                                                              |
 | 0.61    | Export file extension `.mcrs` (JSON inside, `application/vnd.mcrs+json`). Import (15): dry run with report and token (file as raw body, `maxFileMb`), confirmation with the password again (`AuthProvider.checkPassword`), one transaction, `checkImport`/`afterImport`, users only when asked for, `live.reset`. |
