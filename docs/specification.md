@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.73 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.74 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -28,17 +28,17 @@ Angular client, Express server, everything except a small skeleton is a replacea
 
 ## 2. Terminology
 
-| Term                | Meaning                                                                                         |
-| ------------------- | ----------------------------------------------------------------------------------------------- |
-| **Skeleton / core** | Module loader, registry, contracts, event bus, API router, SSE hub, client shell. Not a module. |
-| **Module**          | A folder with a `module.json` manifest and a server part, a client part, or both.               |
-| **Capability**      | A named, versioned service a module provides, e.g. `storage@1`, `catalog@1`.                    |
-| **Contract**        | The TypeScript interface behind a capability, defined in `packages/shared`.                     |
-| **Event**           | Fire-and-forget notification: "something happened" (past tense).                                |
-| **Hook**            | A synchronous extension point. _Guard_: may reject an action. _Filter_: may transform a value.  |
-| **Slot**            | A named place in the Angular UI where modules contribute components.                            |
-| **Fingerprint**     | SHA-256 over the sorted list of installed `id@version` entries.                                 |
-| **Required module** | Cannot be removed: `auth`, `settings`, one `storage` provider.                                  |
+| Term                | Meaning                                                                                                                                                                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Skeleton / core** | Module loader, registry, contracts, event bus, API router, SSE hub, client shell. Not a module.                                                                                                                                                                      |
+| **Module**          | A folder with a `module.json` manifest and a server part, a client part, or both.                                                                                                                                                                                    |
+| **Capability**      | A named, versioned service a module provides, e.g. `storage@1`, `catalog@1`.                                                                                                                                                                                         |
+| **Contract**        | The TypeScript interface behind a capability, defined in `packages/shared`.                                                                                                                                                                                          |
+| **Event**           | Fire-and-forget notification: "something happened" (past tense).                                                                                                                                                                                                     |
+| **Hook**            | A synchronous extension point. _Guard_: may reject an action. _Filter_: may transform a value.                                                                                                                                                                       |
+| **Slot**            | A named place in the Angular UI where modules contribute components.                                                                                                                                                                                                 |
+| **Fingerprint**     | SHA-256 over the sorted list of installed `id@version` entries.                                                                                                                                                                                                      |
+| **Required module** | Cannot be removed: `auth`, `settings`, one `storage` provider. The server refuses to start without a provider of `storage@1`, `auth@1` and `settings@1` (`REQUIRED_CAPABILITIES`), naming the missing one. `dialogs` cannot go either while `auth` needs `dialog@1`. |
 
 ---
 
@@ -1242,7 +1242,7 @@ Container format:
 - **API tests** with `supertest`: login, rate limit, CSRF rejection, idempotent order sending, concurrent sends of the last item (exactly one succeeds).
 - **Load tests for orders** (`modules/orders/server/hammer.test.ts`), over HTTP, each against the in-memory storage and against SQLite on a real file: 40 sends of the same order id at once store one order (one 201, the others 200, one event); among 30 parallel orders, the ones a guard rolls back leave no order, line or bill behind; 30 orders to the same table at once end up in one open bill with every line and the places 0, 1, 2, … of the bill without gaps or doubles; 20 orders for the last piece of a stock sell it once; paying while orders arrive loses no line, and the paid total matches the paid bill's lines.
 - **Client tests:** slot rendering with and without contributing modules, URL-based back navigation from the bill to the sub-category.
-- **Removal tests:** the system starts and works with each optional module removed individually.
+- **Removal tests** (`npm run test:removal`, `tools/removal-test.mjs`, also in CI): for every module of `mcrs.config.json` the real server is started once without it (fresh data folder, free port, API only). When another module then lacks a capability that only the removed one provided, or a required capability is gone, the start has to fail with the loader's message (`needs "<capability>", but no installed module provides it` / `MCRS needs a module that provides "<capability>"`); then it is started again without the module and everything that needs it, which has to work, unless that takes a required module with it. Otherwise the server has to start and pass a smoke test: health, first-run setup, login, and where the modules are there, a menu with an item, a table, sending an order, the bill and paying. The script also fails when a module imports another module's code (only the packages are shared).
 
 ---
 
@@ -1281,6 +1281,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.74    | Required modules enforced at start (`REQUIRED_CAPABILITIES`: storage, auth, settings); removal tests for every module (`npm run test:removal`, in CI): clear refusal or start with smoke test (login, menu, order, payment); no module may import another.                                                        |
 | 0.73    | Server serves the built client (`clientDir`) and can speak HTTPS (`https`: cert and key); no inline critical CSS in production builds (CSP); `docs/https.md` compares plain HTTP, mkcert, Caddy and a real domain.                                                                                                |
 | 0.72    | Kill switch (13.8): handshake `serviceWorker`; without `pwa` the core unregisters service workers, deletes `ngsw:` caches and reloads a controlled page once.                                                                                                                                                     |
 | 0.71    | Offline queue (13.8): `REQUEST_QUEUE` contract, IndexedDB queue in `pwa` with retries and top-bar indicator; orders hand unanswered orders to it and show refusals.                                                                                                                                               |
