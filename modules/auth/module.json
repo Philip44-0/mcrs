@@ -11,7 +11,7 @@
       "multi": true
     }
   ],
-  "requires": ["storage@1"],
+  "requires": ["storage@1", "dialog@1"],
   "schemaVersion": 1,
   "exportable": true,
   "configSchema": {
