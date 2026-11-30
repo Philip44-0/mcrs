@@ -1,4 +1,5 @@
 import {
+  SERVICE_WORKER_MODULE,
   fingerprintOf,
   type HandshakeRequest,
   type HandshakeResponse,
@@ -37,5 +38,6 @@ export function performHandshake(
     server: { fingerprint: registry.fingerprint, clientFingerprint: registry.clientFingerprint },
     client: { clientFingerprint },
     diff,
+    serviceWorker: registry.modules.some((module) => module.id === SERVICE_WORKER_MODULE),
   };
 }

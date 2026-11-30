@@ -30,4 +30,12 @@ export interface HandshakeResponse {
   /** The server computes this from the list the client sent. */
   client: { clientFingerprint: string };
   diff: ModuleDiff;
+  /**
+   * Whether the server has the module that registers a service worker (`pwa`). When false, a client
+   * removes any service worker and its caches left on the device by an earlier build (spec 13.8).
+   */
+  serviceWorker: boolean;
 }
+
+/** The module that registers the service worker (spec 13.8). */
+export const SERVICE_WORKER_MODULE = 'pwa';

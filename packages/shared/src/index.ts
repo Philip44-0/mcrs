@@ -2,7 +2,7 @@ export type * from './auth';
 export type * from './catalog';
 export type * from './dialog';
 export type * from './events';
-export type * from './handshake';
+export * from './handshake';
 export type * from './manifest';
 export * from './orders';
 export * from './output';

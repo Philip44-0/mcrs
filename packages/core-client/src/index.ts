@@ -3,6 +3,12 @@ export const CORE_CLIENT_PACKAGE = '@mcrs/core-client';
 export { buildRoutes, CLIENT_MODULES, provideClientModules } from './client-module';
 export type { ClientModule, ClientModulesOptions, ClientRoute, RouteArea } from './client-module';
 export { CLIENT_API, HandshakeService } from './handshake';
+export {
+  CLEANUP_RELOADED_KEY,
+  SERVICE_WORKER_HOST,
+  ServiceWorkerCleanup,
+} from './service-worker-cleanup';
+export type { ServiceWorkerHost } from './service-worker-cleanup';
 export { MismatchScreen } from './mismatch-screen';
 export { ShellComponent } from './shell';
 export {
