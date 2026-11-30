@@ -1,0 +1,161 @@
+import { randomUUID } from 'node:crypto';
+import type { ServerModule } from '@mcrs/core-server';
+import type {
+  BillLine,
+  CatalogProvider,
+  LiveProvider,
+  OutputDelivery,
+  OutputJob,
+  OutputJobType,
+  OutputLine,
+  OutputTarget,
+  OutputTargetInfo,
+  SettingsProvider,
+  TablesProvider,
+} from '@mcrs/shared';
+import { route, rulesOf } from './routing';
+
+/** How many deliveries the admin page can look back on. */
+export const KEEP_DELIVERIES = 100;
+
+const admin = { roles: ['admin'] };
+
+/**
+ * The output module (spec 13.5). It listens to `orders.order.sent` (an `order-ticket`) and
+ * `orders.bill.paid` (a `receipt`), makes a job per target according to the routing rules (global
+ * setting `rules`) and hands it to the targets (`output.target@1`, several allowed). Delivery runs
+ * after the order is saved and never holds it up: a target that fails is logged and listed for the
+ * admins, the others still get their jobs.
+ *
+ * Admin routes: `GET /api/output/targets` (the registered targets) and `GET /api/output/deliveries`
+ * (the latest deliveries, newest first, with failures). With `live@1`, admins get `output.changed`
+ * after each delivery.
+ */
+const output: ServerModule = {
+  register(context) {
+    const settings = context.capabilities.get<SettingsProvider>('settings@1');
+    const tables = context.capabilities.get<TablesProvider>('tables@1');
+    const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
+    const live = context.capabilities.tryGet<LiveProvider>('live@1');
+    const targets = () => context.capabilities.getAll<OutputTarget>('output.target@1');
+    const deliveries: OutputDelivery[] = [];
+
+    /** The lines with the names of their category and sub-category. */
+    const withPaths = async (lines: readonly BillLine[]): Promise<OutputLine[]> => {
+      const paths = new Map<string, string[]>();
+      for (const itemId of new Set(lines.map((line) => line.itemId))) {
+        const item = await catalog.getOrderable(itemId).catch(() => null);
+        paths.set(itemId, item?.path ?? []);
+      }
+      return lines.map((line) => ({
+        itemId: line.itemId,
+        name: line.name,
+        qty: line.qty,
+        priceCents: line.priceCents,
+        note: line.note,
+        path: paths.get(line.itemId) ?? [],
+      }));
+    };
+
+    const dispatch = async (
+      type: OutputJobType,
+      base: {
+        tableId: string;
+        billId: string;
+        orderId?: string;
+        totalCents?: number;
+        paidAt?: string;
+      },
+      billLines: readonly BillLine[],
+    ): Promise<void> => {
+      const available = targets();
+      if (available.length === 0) return;
+      const rules = rulesOf(await settings.get(context.id));
+      const lines = await withPaths(billLines);
+      const routes = route(type, lines, rules, available);
+      if (routes.length === 0) return;
+      const table = await tables.getTable(base.tableId).catch(() => null);
+      const createdAt = new Date().toISOString();
+
+      await Promise.all(
+        routes.map(async ({ target, lines: chosen }) => {
+          const job: OutputJob = {
+            id: randomUUID(),
+            type,
+            createdAt,
+            table: { id: base.tableId, label: table?.label ?? base.tableId },
+            billId: base.billId,
+            ...(base.orderId === undefined ? {} : { orderId: base.orderId }),
+            lines: chosen,
+            ...(base.totalCents === undefined ? {} : { totalCents: base.totalCents }),
+            ...(base.paidAt === undefined ? {} : { paidAt: base.paidAt }),
+          };
+          const delivery: OutputDelivery = {
+            jobId: job.id,
+            type,
+            target: target.id,
+            tableLabel: job.table.label,
+            lineCount: chosen.length,
+            createdAt,
+            status: 'sent',
+          };
+          try {
+            await target.send(job);
+          } catch (error) {
+            delivery.status = 'failed';
+            delivery.error = error instanceof Error ? error.message : String(error);
+            context.log.warn(
+              `${type} for table ${job.table.label} to "${target.id}" failed: ${delivery.error}`,
+            );
+          }
+          deliveries.unshift(delivery);
+          deliveries.splice(KEEP_DELIVERIES);
+        }),
+      );
+      live?.publish('output.changed', null, { roles: ['admin'] });
+    };
+
+    context.events.on('orders.order.sent', (order) =>
+      dispatch(
+        'order-ticket',
+        { tableId: order.tableId, billId: order.billId, orderId: order.id },
+        order.lines,
+      ),
+    );
+    context.events.on('orders.bill.paid', (bill) =>
+      dispatch(
+        'receipt',
+        {
+          tableId: bill.tableId,
+          billId: bill.id,
+          totalCents: bill.totalCents,
+          paidAt: bill.paidAt,
+        },
+        bill.lines,
+      ),
+    );
+
+    context.routes.add({
+      method: 'GET',
+      path: '/targets',
+      access: admin,
+      handler: (_request, response) => {
+        const list: OutputTargetInfo[] = targets().map((target) => ({
+          id: target.id,
+          kind: target.kind,
+          accepts: [...target.accepts],
+        }));
+        response.json({ targets: list });
+      },
+    });
+
+    context.routes.add({
+      method: 'GET',
+      path: '/deliveries',
+      access: admin,
+      handler: (_request, response) => void response.json({ deliveries }),
+    });
+  },
+};
+
+export default output;

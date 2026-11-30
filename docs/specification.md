@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.61 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.62 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -977,22 +977,22 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 ## 13. Optional modules
 
-| Module          | Parts  | Provides    | Requires (optional)                                       | Notes                               |
-| --------------- | ------ | ----------- | --------------------------------------------------------- | ----------------------------------- |
-| `catalog`       | both   | `catalog@1` | `storage`, `auth`, `dialog` (`live`)                      | Admin lists, waiter navigation      |
-| `tables`        | both   | `tables@1`  | `storage`, `auth`, `dialog` (`live`)                      | Admin defines table labels          |
-| `orders`        | both   | `orders@1`  | `storage`, `auth`, `catalog`, `tables`, `dialog` (`live`) | Bills, sending, paying              |
-| `stock`         | both   | `stock@1`   | `storage`, `catalog`, `orders` (`live`)                   | Quantities and sold-out             |
-| `reorder`       | client | –           | –                                                         | Move buttons, desktop drag and drop |
-| `dialogs`       | client | `dialog@1`  | –                                                         | Dialog implementation               |
-| `back-button`   | client | –           | –                                                         | Visible back button                 |
-| `theme`         | client | –           | `settings`                                                | Light/dark/system                   |
-| `i18n`          | client | –           | `settings`                                                | Other languages, language picker    |
-| `output`        | both   | –           | `orders`, `settings` (`output.target`)                    | Routes jobs to printers/displays    |
-| `reports`       | both   | –           | `orders`, `catalog`, `settings`                           | Daily summaries                     |
-| `cancellations` | both   | –           | `orders`, `auth`                                          | Audit log, cancelling sent lines    |
-| `import-export` | both   | –           | `storage`, `auth` (`export.section`, `live`)              | JSON container (section 15)         |
-| `pwa`           | client | –           | –                                                         | Service worker, offline queue       |
+| Module          | Parts  | Provides    | Requires (optional)                                               | Notes                               |
+| --------------- | ------ | ----------- | ----------------------------------------------------------------- | ----------------------------------- |
+| `catalog`       | both   | `catalog@1` | `storage`, `auth`, `dialog` (`live`)                              | Admin lists, waiter navigation      |
+| `tables`        | both   | `tables@1`  | `storage`, `auth`, `dialog` (`live`)                              | Admin defines table labels          |
+| `orders`        | both   | `orders@1`  | `storage`, `auth`, `catalog`, `tables`, `dialog` (`live`)         | Bills, sending, paying              |
+| `stock`         | both   | `stock@1`   | `storage`, `catalog`, `orders` (`live`)                           | Quantities and sold-out             |
+| `reorder`       | client | –           | –                                                                 | Move buttons, desktop drag and drop |
+| `dialogs`       | client | `dialog@1`  | –                                                                 | Dialog implementation               |
+| `back-button`   | client | –           | –                                                                 | Visible back button                 |
+| `theme`         | client | –           | `settings`                                                        | Light/dark/system                   |
+| `i18n`          | client | –           | `settings`                                                        | Other languages, language picker    |
+| `output`        | both   | –           | `auth`, `settings`, `tables`, `catalog` (`output.target`, `live`) | Routes jobs to printers/displays    |
+| `reports`       | both   | –           | `orders`, `catalog`, `settings`                                   | Daily summaries                     |
+| `cancellations` | both   | –           | `orders`, `auth`                                                  | Audit log, cancelling sent lines    |
+| `import-export` | both   | –           | `storage`, `auth` (`export.section`, `live`)                      | JSON container (section 15)         |
+| `pwa`           | client | –           | –                                                                 | Service worker, offline queue       |
 
 ### 13.1 `catalog`
 
@@ -1075,7 +1075,7 @@ Flow:
    - The server looks the id up first, inside the transaction. Identical means the same table and the same lines in the same order (`itemId`, `qty`, `note` after trimming). Then it answers **200** `{ order }` with the stored order: no checks, no guards, no event, nothing stored twice; this holds even when an item was switched off or sold out since. Other content gets 409 `orders.orderConflict` (`{ orderId }`). When two requests with the same id arrive at the same moment, the second one's insert fails with `duplicate-id` and is answered the same way. A new order is answered with **201**.
    - The client keeps the order on its way as **pending** (local storage `mcrs.orders.pending`, per table: `{ id, lines }`) from before the request leaves until the server answers. A confirmation (200 or 201) takes exactly the sent quantities off the draft, so lines added meanwhile stay. A refusal (4xx except 408 and 429) means nothing was stored: the pending order is dropped and the draft stays. No answer, a timeout or a 5xx keep it: the bill view says the server did not answer and the button becomes "Send again", which sends the pending order unchanged, with the same id, also after a page refresh.
 6. **Pay:** `POST /api/orders/bills/:id/pay` closes the bill (guard `orders.bill.paying`, event `orders.bill.paid`). A paid bill is read-only.
-   - `:id` is the bill's id. Roles `waiter` and `admin`. One transaction: the bill exists (404 `orders.billNotFound`) and is open (409 `orders.billPaid`); the guards `orders.bill.paying` (`{ billId, tableId, totalCents }`) may refuse (a `Reject` becomes 409, the bill stays open); then `status: 'paid'`, `paidAt` and `paidBy` are stored (`orders_bills` schema version 2) and, after the commit, `orders.bill.paid` is announced. Answer 200 `{ bill: PaidBill }` (`{ id, tableId, totalCents, paidAt, paidBy }`, also the event payload).
+   - `:id` is the bill's id. Roles `waiter` and `admin`. One transaction: the bill exists (404 `orders.billNotFound`) and is open (409 `orders.billPaid`); the guards `orders.bill.paying` (`{ billId, tableId, totalCents }`) may refuse (a `Reject` becomes 409, the bill stays open); then `status: 'paid'`, `paidAt` and `paidBy` are stored (`orders_bills` schema version 2) and, after the commit, `orders.bill.paid` is announced. Answer 200 `{ bill: PaidBill }` (`{ id, tableId, totalCents, paidAt, paidBy, lines }`, also the event payload; `lines` are the sent lines in their order, for receipts).
    - Read-only: nothing changes a paid bill. Sending looks only for an open bill of the table, so the next order opens a fresh one; the table selection and the bill view show the table as free.
    - Client: "Pay" in `bill.footer.actions`, shown when the table has an open bill and disabled while an order is unconfirmed. It asks for a confirmation ("Pay table B1?", "Total 8.00."); new pieces that were not sent are named there (a warning) and discarded after paying. Then it returns to `/waiter/tables`. A bill that was paid meanwhile is reported and the view reloads.
 7. Sent lines are read-only. Without the `cancellations` module they cannot be changed afterwards.
@@ -1099,7 +1099,7 @@ Flow:
 
 ### 13.5 `output`
 
-- Listens to `orders.order.sent` and `orders.bill.paid`, creates jobs (`order-ticket`, `receipt`).
+- Listens to `orders.order.sent` and `orders.bill.paid`, creates jobs (`order-ticket`, `receipt`). Types in `packages/shared/src/output.ts`.
 - Targets implement the multi-provider capability `output.target@1`:
 
 ```ts
@@ -1109,9 +1109,21 @@ export interface OutputTarget {
   accepts: Array<'order-ticket' | 'receipt'>;
   send(job: OutputJob): Promise<void>;
 }
+export interface OutputJob {
+  id: string;
+  type: 'order-ticket' | 'receipt';
+  createdAt: string;
+  table: { id: string; label: string };
+  billId: string;
+  orderId?: string; // order-ticket
+  lines: Array<{ itemId; name; qty; priceCents; note; path: string[] }>; // path: category names
+  totalCents?: number; // receipt
+  paidAt?: string; // receipt
+}
 ```
 
-- Routing rules (global setting): for example "category Drinks → bar printer", "everything → kitchen display".
+- **Routing rules** (global setting `rules` of `output`, edited on `/admin/output`): `{ target, job, category? }`. Without any rule, every target gets every job it accepts. With rules, a target gets only what its rules for that job type send: without `category` every line, with `category` the lines whose category or sub-category has that name (any case). A receipt always goes whole. A target without lines gets nothing. Example: `{ target: 'bar', job: 'order-ticket', category: 'Drinks' }`.
+- **Delivery** runs after the commit and never holds up an order: every target gets its job at the same time; a rejection is logged and kept. `GET /api/output/targets` and `GET /api/output/deliveries` (the last 100, newest first, with `status` and `error`) are for admins; with `live@1` admins get `output.changed` after each delivery. The admin page shows targets, rules and deliveries.
 - Drivers (ESC/POS printer, kitchen display page with its own `display` role) are separate modules.
 
 ### 13.6 `reports`
@@ -1237,6 +1249,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.62    | Output (13.5): `OutputJob`, routing rules as global setting (default: everything to every accepting target), deliveries with failures, admin page; `PaidBill.lines`.                                                                                                                                              |
 | 0.61    | Export file extension `.mcrs` (JSON inside, `application/vnd.mcrs+json`). Import (15): dry run with report and token (file as raw body, `maxFileMb`), confirmation with the password again (`AuthProvider.checkPassword`), one transaction, `checkImport`/`afterImport`, users only when asked for, `live.reset`. |
 | 0.60    | Export (15): sensitive sections (`ExportSection.sensitive`, `auth`) only with `?sensitive=true`, ticked on the export page.                                                                                                                                                                                       |
 | 0.59    | Import and export (15): container with fingerprint and per-module schema, `export.section@1` (multi), `collectionSection()`, canonical-JSON checksum, admin download; exportable: auth, settings, catalog, tables, stock.                                                                                         |

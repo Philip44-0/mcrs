@@ -63,7 +63,8 @@ mcrs/
                  orders (bills, the waiter's table selection), stock (remaining quantities),
                  back-button (the back button in the top bar), theme (light, dark or like the device),
                  i18n (other languages and the language picker), reorder (move entries in lists),
-                 import-export (the whole setup as one JSON file)
+                 import-export (the whole setup as one file), output (tickets and receipts to
+                 printers and displays)
   tools/         gen-client-modules.mjs: the client's module list from mcrs.config.json
   docs/          Specification and guides
 ```

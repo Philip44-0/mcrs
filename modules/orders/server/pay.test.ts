@@ -54,6 +54,17 @@ describe('POST /api/orders/bills/:billId/pay', () => {
       paidBy: '2',
     });
     expect(answer.body.bill.paidAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+    // The lines go along, in the order they were sent (for receipts).
+    expect(
+      answer.body.bill.lines.map((line: { itemId: string; qty: number }) => [
+        line.itemId,
+        line.qty,
+      ]),
+    ).toEqual([
+      ['cola', 2],
+      ['beer', 1],
+      ['cola', 1],
+    ]);
     const record = await storage.collection<BillRecord>(BILLS.name).get(billId);
     expect(record).toMatchObject({ status: 'paid', paidBy: '2', paidAt: answer.body.bill.paidAt });
     await events.idle();
