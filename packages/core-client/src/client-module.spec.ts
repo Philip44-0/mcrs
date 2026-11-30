@@ -18,6 +18,9 @@ class WaiterTables {}
 @Component({ template: '<p>login</p>' })
 class Login {}
 
+@Component({ template: '<p>kitchen board</p>' })
+class Board {}
+
 const catalog: ClientModule = {
   id: 'catalog',
   routes: [
@@ -39,8 +42,14 @@ const auth: ClientModule = {
 };
 
 describe('client modules', () => {
-  it('put their routes into the three areas', async () => {
-    TestBed.configureTestingModule({ providers: [provideClientModules([catalog, tables, auth])] });
+  it('put their routes into the areas', async () => {
+    const board: ClientModule = {
+      id: 'board',
+      routes: [{ area: 'display', path: '', loadComponent: () => Promise.resolve(Board) }],
+    };
+    TestBed.configureTestingModule({
+      providers: [provideClientModules([catalog, tables, auth, board])],
+    });
     const harness = await RouterTestingHarness.create();
 
     await harness.navigateByUrl('/admin/catalog');
@@ -49,6 +58,8 @@ describe('client modules', () => {
     expect(harness.routeNativeElement?.textContent).toContain('tables');
     await harness.navigateByUrl('/login');
     expect(harness.routeNativeElement?.textContent).toContain('login');
+    await harness.navigateByUrl('/display');
+    expect(harness.routeNativeElement?.textContent).toContain('kitchen board');
   });
 
   it('pass data on and remember which module a route belongs to', () => {

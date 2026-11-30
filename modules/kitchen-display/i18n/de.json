@@ -1,0 +1,11 @@
+{
+  "kitchen-display.title": "Küche",
+  "kitchen-display.empty": "Keine offenen Bestellungen.",
+  "kitchen-display.table": "Tisch {label}",
+  "kitchen-display.minutes": "{minutes} Min.",
+  "kitchen-display.justNow": "gerade eben",
+  "kitchen-display.done": "Fertig",
+  "kitchen-display.doneLabel": "Tisch {label}: fertig",
+  "kitchen-display.loadFailed": "Die Bestellungen konnten nicht geladen werden. Neuer Versuch…",
+  "kitchen-display.open": "{count} offen"
+}

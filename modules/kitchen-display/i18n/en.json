@@ -1,0 +1,11 @@
+{
+  "kitchen-display.title": "Kitchen",
+  "kitchen-display.empty": "No open orders.",
+  "kitchen-display.table": "Table {label}",
+  "kitchen-display.minutes": "{minutes} min",
+  "kitchen-display.justNow": "just now",
+  "kitchen-display.done": "Done",
+  "kitchen-display.doneLabel": "Table {label}: done",
+  "kitchen-display.loadFailed": "The orders could not be loaded. Retrying…",
+  "kitchen-display.open": "{count} open"
+}

@@ -20,8 +20,8 @@ import { firstValueFrom, isObservable } from 'rxjs';
 import { SlotOutlet, slotToken } from './slots';
 import { TranslatePipe } from './translate';
 
-/** The areas that can be guarded: everything under /admin or under /waiter. */
-export type GuardedArea = 'admin' | 'waiter';
+/** The areas that can be guarded: everything under /admin, /waiter or /display (wall screens). */
+export type GuardedArea = 'admin' | 'waiter' | 'display';
 
 /**
  * Who may enter an area, contributed by a module (the auth module) with
@@ -88,9 +88,7 @@ export function areaGuard(area: GuardedArea): CanActivateFn {
 export class AreaHome {
   private readonly data = toSignal(inject(ActivatedRoute).data);
   protected readonly area = computed(() => (this.data()?.['area'] as GuardedArea) ?? 'admin');
-  protected readonly title = computed(() =>
-    this.area() === 'admin' ? 'core.area.admin' : 'core.area.waiter',
-  );
+  protected readonly title = computed(() => `core.area.${this.area()}`);
   private readonly injector = inject(Injector);
   protected readonly empty = computed(
     () =>

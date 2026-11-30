@@ -59,6 +59,10 @@
     {
       "id": "output",
       "path": "modules/output"
+    },
+    {
+      "id": "kitchen-display",
+      "path": "modules/kitchen-display"
     }
   ]
 }
