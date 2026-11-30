@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.68 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.69 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -1105,7 +1105,7 @@ Flow:
   - An item that is unavailable for another reason keeps that reason. Only the waiter list (`listOrderables`) is filtered; the admin lists and `/api/stock/levels` show the real numbers.
   - The waiter screens show such an item greyed out with **"Sold out"** instead of `(No longer available)`, so waiters can tell an empty stock from a switched-off item.
 - **Quantity field** in the catalog's item form (slot `catalog.item.form.field`, 11.2): the catalog knows nothing about stock; the field is there only when the stock module is installed. It shows the item's level (empty = unlimited), stops the save for anything but a whole number from 0 to 1,000,000 or empty (`stock.quantityInvalid`), and after the form saved the item it saves the level with `PUT /api/stock/levels/:itemId`, only when it changed. A new item left empty stays unlimited without a request.
-- Listens to `orders.order.cancelled` and restocks (config `restockOnCancel`, default `true`).
+- Listens to `orders.order.cancelled` and restocks (setting `restockOnCancel`, default `true`): after the cancellation's commit, the cancelled pieces of every item with a limited quantity go back (one transaction per item), followed by `stock.changed`; unlimited items are left alone. The value comes from `settings@1` (optional; admins switch it in the section "Stock" on the settings page) and otherwise from the module's config block. `false` suits kitchens where cancelled food is usually already prepared.
 - Emits `stock.changed`; `live` pushes it so other phones update at once.
 
 ### 13.5 `output`
@@ -1260,7 +1260,7 @@ Container format:
 1. **Dialogs:** this draft makes `dialog@1` a hard requirement of the modules that use popups, with no fallback in the core. The alternative is a small native `<dialog>` fallback in the core.
 2. **Mismatch policy default:** `block` (safer) or `warn`.
 3. **Draft location:** the draft bill lives on the client. If two waiters regularly share one table at the same time, a server-side draft would be better.
-4. **Restock on cancel:** default `true`; food that is already prepared may argue for `false`.
+4. **Restock on cancel:** default `true`; food that is already prepared may argue for `false`. It is one switch for all items (0.69); a per-category choice could follow.
 5. **Sent lines without `cancellations`:** read-only. Who may cancel: waiters and admins (decided for 0.68); stricter rules go into the guard `orders.order.cancelling`.
 6. ~~**Password hashing library:** `argon2` needs a native build; bcrypt is the fallback if installation on the target device is a problem.~~ Decided: argon2id from `node:crypto` (Node.js 24.7 and later), no native build and no fallback needed (12.1).
 7. **Capability versioning:** strict major version matching (this draft) versus semver ranges.
@@ -1272,6 +1272,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.69    | Stock restocks after cancellations (13.4): listener on `orders.order.cancelled`, setting `restockOnCancel` (configSchema, settings section), `stock.changed` afterwards.                                                                                                                                          |
 | 0.68    | Cancellations (13.7): `orders@1` `cancelLines` with guard `orders.order.cancelling` and event `orders.order.cancelled`, `BillLineContext` for `bill.line.actions`, module `cancellations` with reason dialog, audit log and admin page.                                                                           |
 | 0.67    | `orders` provides `orders@1` (`listPaidBills`, `PaidBillSummary`); optional `AuthProvider.findUser`; module `reports` (13.6): summary per day, item, category, waiter, table; CSV and JSON export.                                                                                                                |
 | 0.66    | Bill view (13.3) and printed receipts (13.5) show the same item from several orders as one line (`mergeLines()`); stored lines stay one per order.                                                                                                                                                                |

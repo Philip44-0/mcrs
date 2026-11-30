@@ -12,7 +12,17 @@
     }
   ],
   "requires": ["storage@1", "auth@1", "catalog@1"],
-  "optional": ["live@1"],
+  "optional": ["live@1", "settings@1"],
   "schemaVersion": 1,
-  "exportable": true
+  "exportable": true,
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "restockOnCancel": {
+        "type": "boolean",
+        "default": true
+      }
+    },
+    "additionalProperties": false
+  }
 }
