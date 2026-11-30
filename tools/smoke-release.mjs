@@ -60,6 +60,9 @@ export async function smoke(tarball) {
       cwd: dir,
       env: { ...process.env, PORT: String(port) },
       shell: process.platform === 'win32',
+      // Its own process group outside Windows, so the server that npm starts (tsx, a child of npm)
+      // can be ended with it. Otherwise the server outlives npm and keeps this script running.
+      detached: process.platform !== 'win32',
     });
     child.stdout.on('data', (chunk) => (output += chunk));
     child.stderr.on('data', (chunk) => (output += chunk));
@@ -77,10 +80,10 @@ export async function smoke(tarball) {
     return { folder, port };
   } finally {
     if (child && child.exitCode === null) {
-      // npm start runs tsx in a child process: end the whole tree.
+      // npm start runs tsx in a child process: end the whole tree (Windows) or group (elsewhere).
       if (process.platform === 'win32')
         execFileSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' });
-      else child.kill('SIGTERM');
+      else process.kill(-child.pid, 'SIGTERM');
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
@@ -96,6 +99,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const { folder } = await smoke(tarball);
     console.log(`smoke-release: ${folder} installs, starts and serves the app and the API`);
+    process.exit(0); // nothing left to wait for, even if a stray process still holds a pipe
   } catch (error) {
     console.error(`smoke-release: ${error.message}`);
     process.exit(1);
