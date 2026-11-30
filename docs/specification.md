@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.57 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.58 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -816,6 +816,7 @@ The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch scr
 
 - In the tiles of the catalog and tables lists the slot is a row of its own between the entry and its actions (hidden while empty): a phone tile has no room for more buttons next to the switch, Edit and Delete.
 - The `reorder` module (client only) puts two buttons there: one place earlier (◀) and one place later (▶), because the lists are grids read left to right. Their labels say the position ("Move one place later (now 2 of 3)"). They are disabled at the ends and while a move is being saved. The order is saved by the list's own module (the reorder endpoints of catalog and tables), whose live update shows it to waiters at once.
+- On devices with a mouse or pen (`pointer: fine`) the module adds a grip (⠿) before the buttons, and the whole tile can be dragged to its new place (Angular CDK drag and drop, mixed orientation for the tile grid). The lists belong to other modules, so the module connects them itself: the element around the `list.row.controls` slot is the row, its parent the list (`createDropListRef` / `createDragRef`). A drop calls `move(newIndex)` once, so the whole new order is saved in one request. On touch screens there is no grip; the buttons stay everywhere, also for the keyboard.
 
 `bill.footer.actions` is below the bill view's Send button. The bill view provides `BILL_CONTEXT` (core-client) to it: `tableId`, `tableLabel`, `billId` (null without an open bill), `sentCents`, `newCount`, `pending` (signals) and `reload()`. The orders module puts Pay there (order 10).
 
@@ -1230,6 +1231,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.58    | Reorder by dragging (11.2): grip on fine pointers, CDK drag and drop on the tiles, one request per drop.                                                                                                                                   |
 | 0.57    | Reorder module (11.2): move buttons in `list.row.controls`, the slot as a row of its own in the tiles; it needs no server part.                                                                                                            |
 | 0.56    | Translation (11.5): German for every module and the core, keys for core screens, auth and dialogs, `check:i18n`, translation guide.                                                                                                        |
 | 0.55    | Translation (11.5): English in `i18n/en.json`, `use()` and fallback, language files copied by the generator, the `i18n` module without Transloco.                                                                                          |

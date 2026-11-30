@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import catalog from '@mcrs/modules/catalog';
 import { DIALOG_SERVICE, LIST_ROW, provideClientModules, type ListRow } from '@mcrs/core-client';
 import type { CatalogCategory } from '@mcrs/shared';
+import { CAN_DRAG, DragLists } from './drag-lists';
 import reorder from './index';
 import { MoveButtons } from './move-buttons';
 
@@ -116,5 +117,92 @@ describe('the reorder buttons in the catalog', () => {
     harness.detectChanges();
 
     expect(names()).toEqual(['Food', 'Drinks']);
+  });
+});
+
+describe('dragging in the catalog (mouse)', () => {
+  const category = (id: string, name: string): CatalogCategory => ({
+    id,
+    name,
+    parentId: null,
+    active: true,
+    sortOrder: 0,
+    rev: 1,
+  });
+
+  async function open(canDrag: boolean) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([catalog, reorder]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DIALOG_SERVICE, useValue: {} },
+        { provide: CAN_DRAG, useValue: canDrag },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/admin/catalog');
+    http.expectOne('/api/catalog/categories').flush({
+      categories: [category('c1', 'Drinks'), category('c2', 'Food'), category('c3', 'Wine')],
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    harness.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve)); // afterNextRender
+    return { http, harness, page: harness.routeNativeElement as HTMLElement };
+  }
+
+  it('gives every tile a grip and connects the tiles to one drop list', async () => {
+    const { page } = await open(true);
+    const tiles = [...page.querySelectorAll<HTMLElement>('.mcrs-catalog-entry')];
+    const lists = TestBed.inject(DragLists);
+
+    expect(page.querySelectorAll('.mcrs-reorder-grip')).toHaveLength(3);
+    expect(lists.dropListOf(tiles[0]!.parentElement!)).toBeDefined();
+    for (const tile of tiles) expect(lists.dragOf(tile)).toBeDefined();
+    // The buttons stay, for the keyboard.
+    expect(page.querySelectorAll('.mcrs-reorder-later')).toHaveLength(3);
+  });
+
+  it('saves a drop in one request with the whole new order', async () => {
+    const { page, http } = await open(true);
+    const tiles = [...page.querySelectorAll<HTMLElement>('.mcrs-catalog-entry')];
+    const lists = TestBed.inject(DragLists);
+    const drop = lists.dropListOf(tiles[0]!.parentElement!)!;
+
+    // What the CDK reports when Wine is dropped at the first place.
+    drop.dropped.next({
+      item: lists.dragOf(tiles[2]!)!,
+      previousIndex: 2,
+      currentIndex: 0,
+      container: drop,
+      previousContainer: drop,
+      isPointerOverContainer: true,
+      distance: { x: 0, y: 0 },
+      dropPoint: { x: 0, y: 0 },
+      event: new MouseEvent('mouseup'),
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+
+    const request = http.expectOne('/api/catalog/reorder');
+    expect(request.request.body).toEqual({ parentId: null, orderedIds: ['c3', 'c1', 'c2'] });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('has no grip on touch screens, only the buttons', async () => {
+    const { page } = await open(false);
+
+    expect(page.querySelector('.mcrs-reorder-grip')).toBeNull();
+    expect(page.querySelectorAll('.mcrs-reorder-earlier')).toHaveLength(3);
+  });
+
+  it('lets go of the list when the page closes', async () => {
+    const { page, harness } = await open(true);
+    const container = page.querySelector<HTMLElement>('.mcrs-catalog-entry')!.parentElement!;
+    const lists = TestBed.inject(DragLists);
+
+    await harness.navigateByUrl('/admin');
+
+    expect(lists.dropListOf(container)).toBeUndefined();
   });
 });
