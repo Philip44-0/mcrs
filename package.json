@@ -1,5 +1,6 @@
 {
   "name": "mcrs",
+  "version": "1.0.0",
   "private": true,
   "packageManager": "npm@11.19.0",
   "workspaces": [
@@ -12,6 +13,8 @@
     "dev:server": "npm run dev -w @mcrs/server",
     "dev:client": "npm start -w @mcrs/client",
     "build": "npm run build --workspaces --if-present",
+    "start": "npm start -w @mcrs/server",
+    "backup": "node tools/backup.mjs",
     "test": "npm run test:ci --workspaces --if-present && npm run test:tools && npm run check:i18n",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",

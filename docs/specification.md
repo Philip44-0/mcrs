@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.74 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.75 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -550,8 +550,8 @@ throw new Reject('stock.soldOut', { itemId });
 ```
 
 The code is what the client sees. `instanceof Reject` does not depend on which copy of
-`@mcrs/shared` created the error (modules are loaded from outside the server bundle and may carry
-their own copy), because the check looks for a marker (`Symbol.for('mcrs.reject')`) and not for the
+`@mcrs/shared` created the error (a module installed as an npm package may carry its own copy),
+because the check looks for a marker (`Symbol.for('mcrs.reject')`) and not for the
 class itself.
 
 ### Typed payloads
@@ -1281,6 +1281,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.75    | Production: `npm run build` + `npm start` (server through tsx, no bundle), `start-mcrs.cmd`/`.sh`, `npm run backup` (SQLite online backup, `--keep`), `docs/deployment.md`, release notes, version 1.0.0.                                                                                                         |
 | 0.74    | Required modules enforced at start (`REQUIRED_CAPABILITIES`: storage, auth, settings); removal tests for every module (`npm run test:removal`, in CI): clear refusal or start with smoke test (login, menu, order, payment); no module may import another.                                                        |
 | 0.73    | Server serves the built client (`clientDir`) and can speak HTTPS (`https`: cert and key); no inline critical CSS in production builds (CSP); `docs/https.md` compares plain HTTP, mkcert, Caddy and a real domain.                                                                                                |
 | 0.72    | Kill switch (13.8): handshake `serviceWorker`; without `pwa` the core unregisters service workers, deletes `ngsw:` caches and reloads a controlled page once.                                                                                                                                                     |

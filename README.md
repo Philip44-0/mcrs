@@ -127,13 +127,18 @@ PORT=3100
 ### Build and run
 
 ```
-npm run build                    # builds client and server
-npm start -w @mcrs/server        # runs the built server
+npm run build                    # builds the app and checks the server
+npm start                        # runs MCRS (or double-click start-mcrs.cmd on Windows)
+npm run backup                   # copies the database into backups/, also while MCRS runs
 ```
 
 The server serves the built app itself (`clientDir` in `mcrs.config.json`), so phones in the network
-open `http://<address of the machine>:3000`. For HTTPS, which the installable app needs, see
-[docs/https.md](docs/https.md): it compares plain HTTP, mkcert, Caddy and a real domain.
+open `http://<address of the machine>:3000`. It runs the TypeScript sources through tsx, also in
+production, so the modules' server parts need no build step of their own.
+
+Setting it up in a restaurant (address, firewall, wifi client isolation, autostart, backups,
+updates): [docs/deployment.md](docs/deployment.md). HTTPS, which the installable app needs:
+[docs/https.md](docs/https.md). What is in a release: [docs/release-notes](docs/release-notes).
 
 ### Checks
 
