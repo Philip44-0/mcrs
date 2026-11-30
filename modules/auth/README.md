@@ -97,6 +97,7 @@ Guessing passwords is slowed down per username and per address:
 | `/`                | Sends logged-in users to their area and everybody else to `/login`                     |
 | `/login`           | The first-run setup while no user exists, then the login; users with both roles choose |
 | `/change-password` | Choose a new password (logged-in users; required while `mustChangePassword` is set)    |
+| `/admin/users`     | User management for admins (entry on the admin home page, slot `area.menu.admin`)      |
 
 - After login, admins go to `/admin`, waiters to `/waiter/tables`, display screens (role `display`) to
   `/display`; users with several of these roles choose.
@@ -142,6 +143,23 @@ All under `/api/auth/users`, only for the role `admin`:
   `auth.lastAdmin`). Make another user an admin first.
 - The username cannot be changed.
 
+### The user page `/admin/users`
+
+The client's page for the API above (role `admin`; it needs `dialog@1` for its dialogs):
+
+- The users as cards: display name ("(you)" for the admin who is logged in), username, roles,
+  "Deactivated" or "Has to choose a new password".
+- **New user**: username, display name, a temporary password (shown in plain text, so the admin can
+  pass it on; the user changes it at the first login) and the roles.
+- **Edit**: display name and roles. The roles are checkboxes for `waiter`, `admin` and `display`;
+  other roles a user already has are shown as well and kept.
+- **Deactivate**, **Reset password** (with a new temporary password) and **Delete** ask for the
+  admin's own password in a dialog first. **Activate** does not.
+- Errors stay in the dialog with what was typed: `auth.lastAdmin`, `auth.usernameTaken`,
+  `auth.passwordRequired`, and the rules for usernames, display names and passwords, as translated
+  messages. A wrong admin password empties the password field.
+- Every control is at least 44 px high; the cards are one column on a phone.
+
 ## Users
 
 Collection `auth_users`: `username`, `displayName`, `passwordHash`, `roles` (a list), `active`,
@@ -151,7 +169,7 @@ Collection `auth_users`: `username`, `displayName`, `passwordHash`, `roles` (a l
   32 characters: `a`-`z`, digits, `.`, `_` and `-`, starting with a letter or digit.
 - Display names have 1 to 100 characters.
 - Roles are an open set: lowercase letters, digits and `-`. A user has at least one, each once. This
-  module defines `admin` and `waiter`; other modules may add their own.
+  module defines `admin`, `waiter` and `display`; other modules may add their own.
 - Passwords have at least `minPasswordLength` and at most 1024 characters (counted as characters, so
   an emoji is one).
 
