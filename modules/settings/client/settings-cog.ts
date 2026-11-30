@@ -1,14 +1,26 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@mcrs/core-client';
 
-/** The cog in the top bar (`shell.topbar.right`): opens the settings page. */
+const onSettings = (url: string) => url === '/settings' || /^\/settings[/?#]/.test(url);
+
+/**
+ * The cog in the top bar (`shell.topbar.right`): opens the settings page, and a second press leads
+ * back to the page it was opened from (or to `/` when the settings page was opened directly).
+ */
 @Component({
   selector: 'mcrs-settings-cog',
   imports: [RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <a class="mcrs-settings-cog" routerLink="/settings" [attr.aria-label]="'settings.open' | t">
+    <a
+      class="mcrs-settings-cog"
+      [class.mcrs-settings-cog-open]="open()"
+      [routerLink]="target()"
+      [attr.aria-label]="(open() ? 'settings.close' : 'settings.open') | t"
+      [attr.aria-pressed]="open()"
+    >
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
         <path
           fill="currentColor"
@@ -31,6 +43,28 @@ import { TranslatePipe } from '@mcrs/core-client';
     .mcrs-settings-cog:focus-visible {
       background: var(--mcrs-color-bg);
     }
+    .mcrs-settings-cog-open {
+      color: var(--mcrs-color-accent);
+    }
   `,
 })
-export class SettingsCog {}
+export class SettingsCog {
+  private readonly router = inject(Router);
+  private readonly url = signal(this.router.url);
+  /** The last page outside the settings: where a second press returns to. */
+  protected readonly returnTo = signal('/');
+  protected readonly open = computed(() => onSettings(this.url()));
+  /** As a URL tree, so the query and fragment of the page to return to are kept. */
+  protected readonly target = computed(() =>
+    this.router.parseUrl(this.open() ? this.returnTo() : '/settings'),
+  );
+
+  constructor() {
+    if (!onSettings(this.router.url) && this.router.navigated) this.returnTo.set(this.router.url);
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (!(event instanceof NavigationEnd)) return;
+      this.url.set(event.urlAfterRedirects);
+      if (!onSettings(event.urlAfterRedirects)) this.returnTo.set(event.urlAfterRedirects);
+    });
+  }
+}

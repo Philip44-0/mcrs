@@ -3,13 +3,14 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   AREA_ACCESS,
+  AREA_START,
   CURRENT_USER,
   TranslatePipe,
   provideTranslations,
   type ClientModule,
 } from '@mcrs/core-client';
 import en from '../i18n/en.json';
-import { AuthService } from './auth.service';
+import { AREAS, AuthService } from './auth.service';
 import { areaAccess, requireSession, startRedirect } from './guards';
 import { SessionExpiredInterceptor } from './session-expired.interceptor';
 import { UserMenu } from './user-menu';
@@ -103,6 +104,11 @@ const auth: ClientModule = {
       provide: AREA_ACCESS,
       multi: true,
       useValue: { area: 'display', canActivate: areaAccess('display') },
+    },
+    // Where the "MCRS" title leads in each area: the same start pages as after login.
+    {
+      provide: AREA_START,
+      useValue: Object.fromEntries(AREAS.map((area) => [area.role, area.home])),
     },
   ],
 };

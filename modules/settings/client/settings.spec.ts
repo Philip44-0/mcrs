@@ -90,6 +90,9 @@ async function open(current: AuthUser | null, modules: ClientModule[] = [setting
   return { harness, page, titles, who };
 }
 
+@Component({ template: '<p>a page</p>' })
+class Page {}
+
 describe('the settings cog', () => {
   it('sits in the top bar and leads to /settings', async () => {
     TestBed.configureTestingModule({ providers: [provideClientModules([settings])] });
@@ -107,6 +110,55 @@ describe('the settings cog', () => {
     cog.click();
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/settings');
+  });
+
+  it('leads back to where it was opened from on a second press', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([
+          settings,
+          {
+            id: 'pages',
+            routes: [
+              { area: 'admin', path: 'catalog', loadComponent: () => Promise.resolve(Page) },
+            ],
+          },
+        ]),
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    const shell = TestBed.createComponent(ShellComponent);
+    const router = TestBed.inject(Router);
+    const cog = () => shell.nativeElement.querySelector('a.mcrs-settings-cog') as HTMLAnchorElement;
+    const press = async () => {
+      cog().click();
+      await harness.fixture.whenStable();
+      shell.detectChanges();
+    };
+    await harness.navigateByUrl('/admin/catalog?view=all');
+    shell.detectChanges();
+
+    await press();
+    expect(router.url).toBe('/settings');
+    expect(cog().getAttribute('aria-label')).toBe('Close the settings');
+    expect(cog().getAttribute('aria-pressed')).toBe('true');
+
+    await press();
+    expect(router.url).toBe('/admin/catalog?view=all');
+    expect(cog().getAttribute('aria-label')).toBe('Settings');
+  });
+
+  it('leads to the start when the settings page was opened directly', async () => {
+    TestBed.configureTestingModule({ providers: [provideClientModules([settings])] });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/settings');
+    const shell = TestBed.createComponent(ShellComponent);
+    shell.detectChanges();
+    expect(
+      (shell.nativeElement.querySelector('a.mcrs-settings-cog') as HTMLAnchorElement).getAttribute(
+        'href',
+      ),
+    ).toBe('/');
   });
 });
 

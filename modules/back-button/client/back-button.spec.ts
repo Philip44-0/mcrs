@@ -24,6 +24,12 @@ const pages: ClientModule = {
       loadComponent: page,
       data: { parent: '/waiter/t/:tableId' },
     },
+    {
+      area: 'waiter',
+      path: 't/:tableId/bill',
+      loadComponent: page,
+      data: { parent: '/waiter/t/:tableId', back: 'history' },
+    },
     { area: 'admin', path: 'tables', loadComponent: page }, // no parent: the area's home
     { area: 'public', path: 'settings', loadComponent: page }, // no parent, not in an area
   ],
@@ -74,14 +80,30 @@ describe('the back button', () => {
     expect(url()).toBe('/waiter');
   });
 
-  it('goes back in the history when a page of the app lies behind', async () => {
-    const { harness, tap, url, render } = await start('/waiter/tables');
-    await harness.navigateByUrl('/waiter/t/t1/c/c2'); // a jump: back is not the parent here
+  it('goes to the parent page, not to the page before, also after a jump', async () => {
+    const { harness, tap, url, render } = await start('/waiter/t/t1/c/c2');
+    await harness.navigateByUrl('/waiter/t/t1'); // the "Menu" link of the path bar
     await render();
-
     await tap();
+    expect(url()).toBe('/waiter/tables'); // not back into the category
 
-    expect(url()).toBe('/waiter/tables');
+    await harness.navigateByUrl('/waiter/t/t1/c/c2'); // a jump from the table list
+    await render();
+    await tap();
+    expect(url()).toBe('/waiter/t/t1');
+  });
+
+  it('goes back in the history on pages that ask for it (the bill), else to their parent', async () => {
+    const { harness, tap, url, render } = await start('/waiter/t/t1/c/c2');
+    await harness.navigateByUrl('/waiter/t/t1/bill'); // opened from the category
+    await render();
+    await tap();
+    expect(url()).toBe('/waiter/t/t1/c/c2');
+
+    TestBed.resetTestingModule();
+    const direct = await start('/waiter/t/t1/bill'); // opened directly: no history
+    await direct.tap();
+    expect(direct.url()).toBe('/waiter/t/t1');
   });
 
   it('never leaves the app: after the browser went back to the first page, it uses the parent', async () => {

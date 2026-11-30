@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { AREA_START } from './areas';
 import { provideClientModules } from './client-module';
 import { ShellComponent } from './shell';
 // The Angular build reads the stylesheet as text (esbuild's text loader).
@@ -69,6 +70,54 @@ describe('the shell', () => {
     await harness.navigateByUrl('/waiter/tables');
 
     expect(harness.routeNativeElement?.textContent).toContain('the tables');
+  });
+});
+describe('the MCRS title', () => {
+  async function start(starts?: Record<string, string>) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([
+          {
+            id: 'pages',
+            routes: [
+              { area: 'waiter', path: 'tables', loadComponent: () => Promise.resolve(Tables) },
+              { area: 'admin', path: 'catalog', loadComponent: () => Promise.resolve(Tables) },
+              { area: 'public', path: 'settings', loadComponent: () => Promise.resolve(Tables) },
+            ],
+          },
+        ]),
+        ...(starts ? [{ provide: AREA_START, useValue: starts }] : []),
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    const shell = TestBed.createComponent(ShellComponent);
+    const go = async (url: string) => {
+      await harness.navigateByUrl(url);
+      shell.detectChanges();
+    };
+    const href = () =>
+      (shell.nativeElement.querySelector('a.mcrs-topbar-title') as HTMLAnchorElement).getAttribute(
+        'href',
+      );
+    return { go, href };
+  }
+
+  it('leads to the start page of the area the user is in', async () => {
+    const { go, href } = await start({ waiter: '/waiter/tables', admin: '/admin' });
+    await go('/admin/catalog');
+    expect(href()).toBe('/admin');
+    await go('/waiter/tables');
+    expect(href()).toBe('/waiter/tables');
+    await go('/settings'); // outside the areas: the last area
+    expect(href()).toBe('/waiter/tables');
+  });
+
+  it('uses /<area> without contributed start pages, and / before any area', async () => {
+    const { go, href } = await start();
+    await go('/settings');
+    expect(href()).toBe('/');
+    await go('/waiter/tables');
+    expect(href()).toBe('/waiter');
   });
 });
 
