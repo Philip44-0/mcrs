@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.62 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.63 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -788,7 +788,7 @@ export interface ClientModule {
 - `provideClientModules(modules)` (from `@mcrs/core-client`) turns the list into the app's providers: the router with all routes, the slot contributions, the modules' providers, and their styles as `<style data-mcrs-module="<id>">` elements. A module id listed twice is refused.
 - A route can have `canActivate` (Angular functional guards) of its own.
 - A module can contribute HTTP interceptors with `{ provide: HTTP_INTERCEPTORS, useClass, multi: true }` in `providers`; the app uses `provideHttpClient(withInterceptorsFromDi())`.
-- Routes live in three areas: `public` at `/<path>`, `admin` at `/admin/<path>` and `waiter` at `/waiter/<path>`. Every route gets `data.module` (the module's id). Two modules with the same route are refused at startup. Unknown addresses go to `/`; while no module provides `/`, the core shows a start page there.
+- Routes live in four areas: `public` at `/<path>`, `admin` at `/admin/<path>`, `waiter` at `/waiter/<path>` and `display` at `/display/<path>` (wall screens such as the kitchen display). Every route gets `data.module` (the module's id). Two modules with the same route are refused at startup. Unknown addresses go to `/`; while no module provides `/`, the core shows a start page there.
 
 `tools/gen-client-modules.mjs` reads `mcrs.config.json` and generates `apps/client/src/app/modules.generated.ts`, which imports only the installed modules' client parts. Removed modules are not in the bundle at all.
 
@@ -835,7 +835,7 @@ State is part of the URL, so the browser's own back button always works and a re
 /waiter/t/:tableId/bill
 ```
 
-- `/admin` and `/waiter` each have a home page (unless a module provides one) that shows the entries of `area.menu.admin` or `area.menu.waiter`, or a note while no installed module has a page there. Unknown addresses inside an area go to its home page; other unknown addresses go to `/`.
+- `/admin`, `/waiter` and `/display` each have a home page (unless a module provides one) that shows the entries of `area.menu.admin` or `area.menu.waiter`, or a note while no installed module has a page there. Unknown addresses inside an area go to its home page; other unknown addresses go to `/`.
 - **Area guards** are contributed by modules: `{ provide: AREA_ACCESS, multi: true, useValue: { area, canActivate } }`. The core runs them for the area and every page in it. A single route can also have its own `canActivate`. The guards only keep people away from screens they cannot use; the server checks every request (section 10).
 
 Bill → back returns to the previous history entry, which is the sub-category the waiter came from. The `back-button` module only adds the visible button (`Location.back()`, with a `data.parent` fallback when there is no history).
@@ -843,7 +843,7 @@ Bill → back returns to the previous history entry, which is the sub-category t
 - **Back button** (`back-button`, client only, slot `shell.topbar.left`): "‹ Back", at least 44 px.
   - It counts how many pages of the app lie behind the current one (a new page +1, the browser's back −1, a page opened with `replaceUrl` ±0). Above 0 it calls `Location.back()`; at 0 (the page was opened directly or reloaded) it never leaves the app but goes to the parent page.
   - The parent is the route's `data.parent`, with `:name` filled in from the address (for example `{ parent: '/waiter/t/:tableId' }`); without one, the home page of the area (`/admin`, `/waiter`); outside an area none, and then the button is only shown when history lies behind.
-  - Not shown on `/`, `/login`, `/admin` and `/waiter`.
+  - Not shown on `/`, `/login`, `/admin`, `/waiter` and `/display`.
   - Parents of the installed pages: `/admin/catalog` → `/admin`, its categories and sub-categories → one level up; `/admin/tables` → `/admin`; `/waiter/tables` → `/waiter`; `/waiter/t/:tableId` → `/waiter/tables`, then one level up each; the bill → `/waiter/t/:tableId`.
 
 ### 11.4 Theming
@@ -903,11 +903,11 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 ### 12.1 `auth`
 
-- **Single login screen** at `/login` for waiters and admins. After login: `admin` goes to `/admin`, `waiter` to `/waiter/tables`, a user with both roles gets a choice.
+- **Single login screen** at `/login` for waiters and admins. After login: `admin` goes to `/admin`, `waiter` to `/waiter/tables`, `display` to `/display`; a user with several of these roles gets a choice.
   - While no user exists, `/login` shows the first-run setup instead; afterwards it asks to log in.
   - `/` sends logged-in users to their area (or to the choice) and everybody else to `/login`. An already logged-in user who opens `/login` is treated the same way.
   - A user with `mustChangePassword` is sent to `/change-password` after login and from every area until the password is changed.
-  - The area guards of the auth module: `/admin` needs the role `admin`, `/waiter` the role `waiter`. Others are sent to their own area, visitors to `/login`.
+  - The area guards of the auth module: `/admin` needs the role `admin`, `/waiter` the role `waiter`, `/display` the role `display`. Others are sent to their own area, visitors to `/login`.
   - The top bar (`shell.topbar.right`) shows the user's display name and **Log out**, which ends the session (`POST /api/auth/logout`) and returns to `/login`.
   - The client learns who is logged in from `GET /api/auth/me` once on startup and after login or logout; the session itself stays in the HttpOnly cookie.
   - A session that ends while the app is open (expired, the user deactivated or logged out everywhere): the first request answered with 401 `auth.required` makes the client forget the session and go to `/login`, which says "Your session has ended. Please log in again." Other errors (403, a wrong password, a refused action) are left to the code that made the request.
@@ -977,22 +977,23 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 ## 13. Optional modules
 
-| Module          | Parts  | Provides    | Requires (optional)                                               | Notes                               |
-| --------------- | ------ | ----------- | ----------------------------------------------------------------- | ----------------------------------- |
-| `catalog`       | both   | `catalog@1` | `storage`, `auth`, `dialog` (`live`)                              | Admin lists, waiter navigation      |
-| `tables`        | both   | `tables@1`  | `storage`, `auth`, `dialog` (`live`)                              | Admin defines table labels          |
-| `orders`        | both   | `orders@1`  | `storage`, `auth`, `catalog`, `tables`, `dialog` (`live`)         | Bills, sending, paying              |
-| `stock`         | both   | `stock@1`   | `storage`, `catalog`, `orders` (`live`)                           | Quantities and sold-out             |
-| `reorder`       | client | –           | –                                                                 | Move buttons, desktop drag and drop |
-| `dialogs`       | client | `dialog@1`  | –                                                                 | Dialog implementation               |
-| `back-button`   | client | –           | –                                                                 | Visible back button                 |
-| `theme`         | client | –           | `settings`                                                        | Light/dark/system                   |
-| `i18n`          | client | –           | `settings`                                                        | Other languages, language picker    |
-| `output`        | both   | –           | `auth`, `settings`, `tables`, `catalog` (`output.target`, `live`) | Routes jobs to printers/displays    |
-| `reports`       | both   | –           | `orders`, `catalog`, `settings`                                   | Daily summaries                     |
-| `cancellations` | both   | –           | `orders`, `auth`                                                  | Audit log, cancelling sent lines    |
-| `import-export` | both   | –           | `storage`, `auth` (`export.section`, `live`)                      | JSON container (section 15)         |
-| `pwa`           | client | –           | –                                                                 | Service worker, offline queue       |
+| Module            | Parts  | Provides        | Requires (optional)                                               | Notes                                 |
+| ----------------- | ------ | --------------- | ----------------------------------------------------------------- | ------------------------------------- |
+| `catalog`         | both   | `catalog@1`     | `storage`, `auth`, `dialog` (`live`)                              | Admin lists, waiter navigation        |
+| `tables`          | both   | `tables@1`      | `storage`, `auth`, `dialog` (`live`)                              | Admin defines table labels            |
+| `orders`          | both   | `orders@1`      | `storage`, `auth`, `catalog`, `tables`, `dialog` (`live`)         | Bills, sending, paying                |
+| `stock`           | both   | `stock@1`       | `storage`, `catalog`, `orders` (`live`)                           | Quantities and sold-out               |
+| `reorder`         | client | –               | –                                                                 | Move buttons, desktop drag and drop   |
+| `dialogs`         | client | `dialog@1`      | –                                                                 | Dialog implementation                 |
+| `back-button`     | client | –               | –                                                                 | Visible back button                   |
+| `theme`           | client | –               | `settings`                                                        | Light/dark/system                     |
+| `i18n`            | client | –               | `settings`                                                        | Other languages, language picker      |
+| `output`          | both   | –               | `auth`, `settings`, `tables`, `catalog` (`output.target`, `live`) | Routes jobs to printers/displays      |
+| `kitchen-display` | both   | `output.target` | `storage`, `auth` (`live`)                                        | Kitchen screen for the role `display` |
+| `reports`         | both   | –               | `orders`, `catalog`, `settings`                                   | Daily summaries                       |
+| `cancellations`   | both   | –               | `orders`, `auth`                                                  | Audit log, cancelling sent lines      |
+| `import-export`   | both   | –               | `storage`, `auth` (`export.section`, `live`)                      | JSON container (section 15)           |
+| `pwa`             | client | –               | –                                                                 | Service worker, offline queue         |
 
 ### 13.1 `catalog`
 
@@ -1125,6 +1126,7 @@ export interface OutputJob {
 - **Routing rules** (global setting `rules` of `output`, edited on `/admin/output`): `{ target, job, category? }`. Without any rule, every target gets every job it accepts. With rules, a target gets only what its rules for that job type send: without `category` every line, with `category` the lines whose category or sub-category has that name (any case). A receipt always goes whole. A target without lines gets nothing. Example: `{ target: 'bar', job: 'order-ticket', category: 'Drinks' }`.
 - **Delivery** runs after the commit and never holds up an order: every target gets its job at the same time; a rejection is logged and kept. `GET /api/output/targets` and `GET /api/output/deliveries` (the last 100, newest first, with `status` and `error`) are for admins; with `live@1` admins get `output.changed` after each delivery. The admin page shows targets, rules and deliveries.
 - Drivers (ESC/POS printer, kitchen display page with its own `display` role) are separate modules.
+- **`kitchen-display`** (13.5a): an output target (`id: 'kitchen-display'`, `kind: 'display'`, order tickets only) that stores the tickets it gets (collection `kitchen-display_tickets`) and shows them at `/display`, the home of the area for the role `display`. Large tiles, oldest first: table, items with quantities, notes, minutes since sending (red from 15 minutes). "Done" removes a ticket (`POST /api/kitchen-display/tickets/:id/done`); `GET /api/kitchen-display/tickets` lists the open ones (roles `display` and `admin`). Changes are pushed as `kitchen-display.changed` to `display` and `admin`. What it shows is decided by the routing rules of `output`, for example only "Food".
 
 ### 13.6 `reports`
 
@@ -1249,6 +1251,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.63    | Area `display` (11.1, 12.1) for the role `display`; module `kitchen-display` (13.5): stored tickets, live board, Done.                                                                                                                                                                                            |
 | 0.62    | Output (13.5): `OutputJob`, routing rules as global setting (default: everything to every accepting target), deliveries with failures, admin page; `PaidBill.lines`.                                                                                                                                              |
 | 0.61    | Export file extension `.mcrs` (JSON inside, `application/vnd.mcrs+json`). Import (15): dry run with report and token (file as raw body, `maxFileMb`), confirmation with the password again (`AuthProvider.checkPassword`), one transaction, `checkImport`/`afterImport`, users only when asked for, `live.reset`. |
 | 0.60    | Export (15): sensitive sections (`ExportSection.sensitive`, `auth`) only with `?sensitive=true`, ticked on the export page.                                                                                                                                                                                       |

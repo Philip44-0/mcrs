@@ -2,6 +2,7 @@
   "core.start": "MCRS läuft.",
   "core.area.admin": "Admin",
   "core.area.waiter": "Kellner",
+  "core.area.display": "Anzeige",
   "core.area.empty": "Hier ist noch nichts: Kein installiertes Modul verfügt über eine Seite in diesem Bereich.",
   "core.mismatch.title": "Diese App stimmt nicht mit dem Server überein",
   "core.mismatch.intro": "Die App auf diesem Gerät wurde mit anderen Modulen erstellt als denen, die auf dem Server laufen.",

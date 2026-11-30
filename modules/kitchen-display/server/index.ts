@@ -1,0 +1,106 @@
+import type { ServerModule } from '@mcrs/core-server';
+import {
+  ApiError,
+  type BaseRecord,
+  type CollectionDef,
+  type KitchenTicket,
+  type LiveProvider,
+  type OutputTarget,
+  type StorageProvider,
+} from '@mcrs/shared';
+
+/** The open tickets. A ticket that is done is removed (soft delete). */
+export const TICKETS: CollectionDef = {
+  name: 'kitchen-display_tickets',
+  schemaVersion: 1,
+  fields: {
+    tableId: 'string',
+    tableLabel: 'string',
+    orderId: 'string',
+    lines: 'json',
+    sentAt: 'datetime',
+  },
+};
+
+interface TicketRecord extends BaseRecord {
+  tableId: string;
+  tableLabel: string;
+  orderId: string | null;
+  lines: KitchenTicket['lines'];
+  sentAt: string;
+}
+
+const view = (record: TicketRecord): KitchenTicket => ({
+  id: record.id,
+  table: { id: record.tableId, label: record.tableLabel },
+  orderId: record.orderId ?? null,
+  lines: record.lines,
+  createdAt: record.sentAt,
+});
+
+/** Who may see the display and mark tickets done. */
+const screens = { roles: ['display', 'admin'] };
+
+/**
+ * The kitchen display (spec 13.5): an output target (`output.target@1`, id `kitchen-display`, order
+ * tickets only) that keeps the tickets it gets and shows them on `/display`, a page for the role
+ * `display` (a wall screen). Routing rules of `output` decide which lines it gets, for example only
+ * "Food".
+ *
+ * - `GET /api/kitchen-display/tickets`: the open tickets, oldest first.
+ * - `POST /api/kitchen-display/tickets/:id/done`: the ticket is done and leaves the screen.
+ *
+ * With `live@1` every change is pushed as `kitchen-display.changed` to the roles `display` and
+ * `admin`, so the screen updates by itself.
+ */
+const kitchenDisplay: ServerModule = {
+  async register(context) {
+    const storage = context.capabilities.get<StorageProvider>('storage@1');
+    const live = context.capabilities.tryGet<LiveProvider>('live@1');
+    await storage.defineCollection(TICKETS);
+    const tickets = () => storage.collection<TicketRecord>(TICKETS.name);
+    const changed = () => live?.publish('kitchen-display.changed', null, screens);
+
+    context.capabilities.provide<OutputTarget>('output.target@1', {
+      id: 'kitchen-display',
+      kind: 'display',
+      accepts: ['order-ticket'],
+      send: async (job) => {
+        await tickets().insert({
+          tableId: job.table.id,
+          tableLabel: job.table.label,
+          orderId: job.orderId ?? null,
+          lines: job.lines.map((line) => ({ name: line.name, qty: line.qty, note: line.note })),
+          sentAt: job.createdAt,
+        });
+        changed();
+      },
+    });
+
+    context.routes.add({
+      method: 'GET',
+      path: '/tickets',
+      access: screens,
+      handler: async (_request, response) => {
+        const open = await tickets().list({ orderBy: [['sentAt', 'asc']] });
+        response.json({ tickets: open.map(view) });
+      },
+    });
+
+    context.routes.add({
+      method: 'POST',
+      path: '/tickets/:id/done',
+      access: screens,
+      handler: async (request, response) => {
+        const id = String(request.params.id);
+        if ((await tickets().get(id)) === null)
+          throw new ApiError(404, 'kitchen-display.notFound', 'There is no such open ticket.');
+        await tickets().remove(id);
+        changed();
+        response.status(204).end();
+      },
+    });
+  },
+};
+
+export default kitchenDisplay;

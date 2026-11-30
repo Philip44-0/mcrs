@@ -62,6 +62,11 @@ const auth: ClientModule = {
       multi: true,
       useValue: { area: 'waiter', canActivate: areaAccess('waiter') },
     },
+    {
+      provide: AREA_ACCESS,
+      multi: true,
+      useValue: { area: 'display', canActivate: areaAccess('display') },
+    },
   ],
 };
 

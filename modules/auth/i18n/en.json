@@ -14,6 +14,7 @@
   "auth.choose.question": "Where do you want to work?",
   "auth.choose.waiter": "Waiter",
   "auth.choose.admin": "Admin",
+  "auth.choose.display": "Display",
   "auth.setup.title": "Welcome to MCRS",
   "auth.setup.intro": "There are no users yet. Create the first administrator.",
   "auth.setup.submit": "Create administrator",

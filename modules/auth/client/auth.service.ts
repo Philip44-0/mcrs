@@ -3,14 +3,23 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import type { AuthUser, Session } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 
-/** Where a user goes after login: their area, or null when they have both roles and choose. */
+/** The areas a role leads to, in the order the login offers them. */
+export const AREAS = [
+  { role: 'waiter', home: '/waiter/tables', label: 'auth.choose.waiter' },
+  { role: 'admin', home: '/admin', label: 'auth.choose.admin' },
+  { role: 'display', home: '/display', label: 'auth.choose.display' },
+] as const;
+
+/** The areas this user may work in. */
+export function areasOf(user: AuthUser): Array<(typeof AREAS)[number]> {
+  return AREAS.filter((area) => user.roles.includes(area.role));
+}
+
+/** Where a user goes after login: their area, or null when they have several and choose. */
 export function homeOf(user: AuthUser): string | null {
-  const admin = user.roles.includes('admin');
-  const waiter = user.roles.includes('waiter');
-  if (admin && waiter) return null;
-  if (admin) return '/admin';
-  if (waiter) return '/waiter/tables';
-  return '/login'; // neither role: nothing to do in this app yet
+  const areas = areasOf(user);
+  if (areas.length > 1) return null;
+  return areas[0]?.home ?? '/login'; // no area: nothing to do in this app yet
 }
 
 /**

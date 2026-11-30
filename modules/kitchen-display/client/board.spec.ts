@@ -1,0 +1,107 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { LiveService, provideClientModules } from '@mcrs/core-client';
+import type { KitchenTicket } from '@mcrs/shared';
+import { Subject, filter } from 'rxjs';
+import kitchenDisplay from './index';
+
+class FakeLive {
+  readonly messages = new Subject<string>();
+  changes(...topics: string[]) {
+    return this.messages.pipe(filter((topic) => topic === 'live.reset' || topics.includes(topic)));
+  }
+}
+
+const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+const ticket = (id: string, label: string, createdAt: string, extra: Partial<KitchenTicket> = {}) =>
+  ({
+    id,
+    table: { id: `t-${label}`, label },
+    orderId: `o-${id}`,
+    lines: [{ name: 'Soup', qty: 2, note: null }],
+    createdAt,
+    ...extra,
+  }) satisfies KitchenTicket;
+
+async function open(tickets: KitchenTicket[]) {
+  const live = new FakeLive();
+  TestBed.configureTestingModule({
+    providers: [
+      provideClientModules([kitchenDisplay]),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: LiveService, useValue: live },
+    ],
+  });
+  const http = TestBed.inject(HttpTestingController);
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl('/display');
+  http.expectOne('/api/kitchen-display/tickets').flush({ tickets });
+  await settle();
+  harness.detectChanges();
+  const page = harness.routeNativeElement as HTMLElement;
+  const text = (element: Element) => element.textContent!.replace(/\s+/g, ' ').trim();
+  return { http, harness, page, live, text };
+}
+
+describe('the kitchen display board', () => {
+  it('shows the open tickets with table, items, quantities, notes and age', async () => {
+    const { page, text } = await open([
+      ticket('k1', 'B1', minutesAgo(20), {
+        lines: [
+          { name: 'Soup', qty: 2, note: 'no onions' },
+          { name: 'Schnitzel', qty: 1, note: null },
+        ],
+      }),
+      ticket('k2', '7', minutesAgo(0)),
+    ]);
+
+    const tiles = [...page.querySelectorAll('.mcrs-kitchen-ticket')];
+    expect(tiles).toHaveLength(2);
+    expect(text(tiles[0]!.querySelector('.mcrs-kitchen-table')!)).toBe('Table B1');
+    expect(text(tiles[0]!.querySelector('.mcrs-kitchen-age')!)).toBe('20 min');
+    const parts = (li: Element) => [...li.children].map(text).join(' ');
+    expect([...tiles[0]!.querySelectorAll('.mcrs-kitchen-lines li')].map(parts)).toEqual([
+      '2× Soup no onions',
+      '1× Schnitzel',
+    ]);
+    expect(tiles[0]!.classList).toContain('mcrs-kitchen-late');
+    expect(text(tiles[1]!.querySelector('.mcrs-kitchen-age')!)).toBe('just now');
+    expect(tiles[1]!.classList).not.toContain('mcrs-kitchen-late');
+    expect(text(page.querySelector('.mcrs-kitchen-count')!)).toBe('2 open');
+  });
+
+  it('takes a ticket off with Done', async () => {
+    const { http, harness, page } = await open([ticket('k1', 'B1', minutesAgo(2))]);
+
+    page.querySelector<HTMLButtonElement>('.mcrs-kitchen-done')!.click();
+    const done = http.expectOne('/api/kitchen-display/tickets/k1/done');
+    expect(done.request.method).toBe('POST');
+    done.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    http.expectOne('/api/kitchen-display/tickets').flush({ tickets: [] });
+    await settle();
+    harness.detectChanges();
+
+    expect(page.querySelector('.mcrs-kitchen-ticket')).toBeNull();
+    expect(page.querySelector('.mcrs-kitchen-empty')!.textContent).toContain('No open orders.');
+  });
+
+  it('shows new tickets as soon as the server says so', async () => {
+    const { http, harness, page, live } = await open([]);
+
+    live.messages.next('kitchen-display.changed');
+    await settle(150);
+    http
+      .expectOne('/api/kitchen-display/tickets')
+      .flush({ tickets: [ticket('k9', 'B4', minutesAgo(0))] });
+    await settle();
+    harness.detectChanges();
+
+    expect(page.querySelector('.mcrs-kitchen-table')!.textContent).toContain('Table B4');
+  });
+});
