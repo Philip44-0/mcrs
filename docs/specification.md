@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.60 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.61 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -425,6 +425,8 @@ modules give the same errors.
 export interface AuthProvider {
   /** The user a request belongs to, or null. May look at the database, so it can be async. */
   user(request: unknown): AuthUser | null | Promise<AuthUser | null>;
+  /** Optional: whether this is the (active) user's password, for actions that ask for it again. */
+  checkPassword?(userId: string, password: string): Promise<boolean>;
 }
 export interface AuthUser {
   id: string;
@@ -989,7 +991,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 | `output`        | both   | –           | `orders`, `settings` (`output.target`)                    | Routes jobs to printers/displays    |
 | `reports`       | both   | –           | `orders`, `catalog`, `settings`                           | Daily summaries                     |
 | `cancellations` | both   | –           | `orders`, `auth`                                          | Audit log, cancelling sent lines    |
-| `import-export` | both   | –           | `auth` (`export.section`)                                 | JSON container (section 15)         |
+| `import-export` | both   | –           | `storage`, `auth` (`export.section`, `live`)              | JSON container (section 15)         |
 | `pwa`           | client | –           | –                                                         | Service worker, offline queue       |
 
 ### 13.1 `catalog`
@@ -1165,10 +1167,10 @@ Container format:
 - `checksum` is `sha256:` and the hex SHA-256 over the canonical JSON (keys sorted, no spaces) of `data` (`checksumOf()`). It detects accidental damage, not deliberate edits. An HMAC signature can be added later as an optional feature.
 - **Export:** `GET /api/import-export/export` (admin) answers with the file as a download (`mcrs-export-<date>.json`); the page `/admin/import-export` links to it. Sensitive sections (the users) are left out unless the request has `?sensitive=true`: the page has a box "Include sensitive data", off by default, that adds it and shows a warning.
 - **Import runs in two steps:**
-  1. **Dry run** produces a compatibility report per module: _compatible_, _needs migration_, _module not installed (skipped)_, _module missing in file (left unchanged)_, _checksum failed_.
-  2. The admin confirms; the import then runs in one transaction. Mode: `replace` or `merge`.
-- Sections for modules that are not installed are never imported, only reported.
-- Admin only; the import module asks for the password again.
+  1. **Dry run:** `POST /api/import-export/dry-run` with the file as the body (`application/octet-stream`, so the core's 100 kB JSON limit does not apply; the module's own limit is `maxFileMb`, default 20; larger: 413 `import.tooLarge`). Nothing is written. The answer (`ImportReport`) has a `token`, `sameInstallation` (same fingerprint) and a status per section: _compatible_, _needsMigration_ (older schema; migrated already during the dry run), _incompatible_ (newer schema, or the migration failed), _checksumFailed_, _notInstalled_ (skipped), _missingInFile_ (left unchanged). `importable` is false when any section is incompatible or has a bad checksum; such a file is not imported at all (409 `import.notImportable`). Not an export file: 400 `import.invalidFile`.
+  2. **Confirmation:** `POST /api/import-export/import` with `{ token, mode, includeSensitive?, password }`. The admin's password is checked again through `auth@1`'s `checkPassword` (wrong or missing: 403 `import.passwordRequired`). The token belongs to that admin, is used once and expires after 30 minutes (410 `import.expired`). The import then runs in one transaction: `importData` of every section, then every section's `checkImport` (auth: an active admin must remain, else 409 `auth.lastAdmin`); anything that throws undoes all of it. Afterwards `afterImport` (stock reloads its in-memory levels) and `live.reset`, so every open screen loads its data again. Mode: `replace` or `merge`.
+- Sections for modules that are not installed are never imported, only reported. Sensitive sections (users) are only imported with `includeSensitive`; the page offers a box for it when the file has such a section.
+- Admin only.
 
 ---
 
@@ -1235,6 +1237,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.61    | Import (15): dry run with report and token (file as raw body, `maxFileMb`), confirmation with the password again (`AuthProvider.checkPassword`), one transaction, `checkImport`/`afterImport`, users only when asked for, `live.reset`.    |
 | 0.60    | Export (15): sensitive sections (`ExportSection.sensitive`, `auth`) only with `?sensitive=true`, ticked on the export page.                                                                                                                |
 | 0.59    | Import and export (15): container with fingerprint and per-module schema, `export.section@1` (multi), `collectionSection()`, canonical-JSON checksum, admin download; exportable: auth, settings, catalog, tables, stock.                  |
 | 0.58    | Reorder by dragging (11.2): grip on fine pointers, CDK drag and drop on the tiles, one request per drop.                                                                                                                                   |

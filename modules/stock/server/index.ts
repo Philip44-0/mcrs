@@ -82,7 +82,8 @@ const stock: ServerModule = {
     // Its part of the export file (spec 15).
     context.capabilities.provide(
       'export.section@1',
-      collectionSection(context.id, storage, [LEVELS]),
+      // After an import the filter's copy of the levels is loaded again.
+      collectionSection(context.id, storage, [LEVELS], { afterImport: () => loadKnown() }),
     );
     const levels = () => storage.collection<LevelRecord>(LEVELS.name);
 

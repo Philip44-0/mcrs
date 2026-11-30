@@ -1,5 +1,5 @@
 import type { ModuleContext } from '@mcrs/core-server';
-import type { AuthProvider, StorageProvider } from '@mcrs/shared';
+import type { AuthProvider, ExportSection, StorageProvider } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
 import auth, { currentUsers } from './index';
@@ -78,5 +78,36 @@ describe('the auth module', () => {
         roles: ['admin'],
       }),
     ).rejects.toMatchObject({ code: 'auth.passwordTooShort', details: { minLength: 10 } });
+  });
+
+  it('checks a password for other modules, and keeps an active admin through an import', async () => {
+    const storage = createMemoryStorage();
+    const { context, provided } = contextFor({}, storage, await tempDir());
+    await auth.register(context);
+    await storage.migrate();
+    const anna = await currentUsers().create({
+      username: 'anna',
+      displayName: 'Anna',
+      password: 'correct horse',
+      roles: ['admin'],
+    });
+
+    const provider = provided.get('auth@1') as AuthProvider;
+    expect(await provider.checkPassword!(anna.id, 'correct horse')).toBe(true);
+    expect(await provider.checkPassword!(anna.id, 'wrong horse')).toBe(false);
+    expect(await provider.checkPassword!('nobody', 'correct horse')).toBe(false);
+
+    const section = provided.get('export.section@1') as ExportSection;
+    expect(section.sensitive).toBe(true);
+    const waiters = {
+      auth_users: [{ ...((await section.exportData()) as any).auth_users[0], roles: ['waiter'] }],
+    }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    await expect(
+      storage.transaction(async (tx) => {
+        await section.importData(waiters, 'replace', tx);
+        await section.checkImport!(tx);
+      }),
+    ).rejects.toMatchObject({ code: 'auth.lastAdmin' });
+    expect((await currentUsers().get(anna.id))!.roles).toEqual(['admin']);
   });
 });

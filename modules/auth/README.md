@@ -154,6 +154,14 @@ Collection `auth_users`: `username`, `displayName`, `passwordHash`, `roles` (a l
 - Passwords have at least `minPasswordLength` and at most 1024 characters (counted as characters, so
   an emoji is one).
 
+## Import and export
+
+- `auth@1` also has `checkPassword(userId, password)`: other modules (import-export) ask for the
+  admin's password again with it. Inactive or unknown users: false.
+- The users are an export section (`export.section@1`) marked **sensitive**: they are only exported
+  and imported when the admin ticks the box for it. An import that would leave no active admin is
+  refused (409 `auth.lastAdmin`) and undone.
+
 ## Password hashing
 
 Passwords are hashed with **argon2id from `node:crypto`**, which is built into Node.js since 24.7.
