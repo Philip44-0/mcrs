@@ -1,0 +1,10 @@
+{
+  "daily-special.title": "Daily special",
+  "daily-special.today": "Today's special",
+  "daily-special.dish": "Dish",
+  "daily-special.price": "Price (empty: none)",
+  "daily-special.save": "Save",
+  "daily-special.saved": "Saved.",
+  "daily-special.saveFailed": "Could not save.",
+  "daily-special.badPrice": "The price has to be a number, for example 12.90."
+}

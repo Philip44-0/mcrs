@@ -43,7 +43,8 @@ router and the Angular shell. Everything else is a **module** that can be remove
 catalog, tables, orders, stock, reports, cancellations, printing, translations, themes and more.
 Modules talk to each other through contracts, events and hooks and never touch each other's data.
 
-The full design is in the [specification](docs/specification.md). Module authors find the
+The full design is in the [specification](docs/specification.md). To write a module of your own,
+start with the [module author's handbook](docs/module-authors.md). Module authors also find the
 styling rules and design tokens in the [styling guide](docs/styling.md), and how texts and
 languages work in the [translation guide](docs/translating.md). MCRS speaks English and German.
 
@@ -67,7 +68,8 @@ mcrs/
                  printers and displays), kitchen-display (the kitchen's screen),
                  escpos-printer (a receipt and ticket printer), reports (what was sold), cancellations
                  (cancelling sent lines, with a log), pwa (install as an
-                 app, app files kept on the device)
+                 app, app files kept on the device); daily-special is the handbook's example
+                 (not installed by default)
   tools/         gen-client-modules.mjs: the client's module list from mcrs.config.json
   docs/          Specification and guides
 ```

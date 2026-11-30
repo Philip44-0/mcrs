@@ -1,0 +1,16 @@
+{
+  "id": "daily-special",
+  "name": "Daily special",
+  "version": "1.0.0",
+  "mcrs": "^1.0.0",
+  "parts": ["server", "client"],
+  "requires": ["auth@1", "settings@1"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "dish": { "type": "string", "maxLength": 80, "default": "" },
+      "priceCents": { "type": "integer", "minimum": 0, "maximum": 1000000, "default": 0 }
+    },
+    "additionalProperties": false
+  }
+}
