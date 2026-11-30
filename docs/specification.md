@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.77 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.78 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -814,7 +814,7 @@ export interface ClientModule {
 
 ### 11.2 Shell and slots
 
-The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch screen and the slot outlets. Slots are Angular injection tokens with multi providers (`slotToken(name)`; the same name always gives the same token). `<mcrs-slot name="...">` shows the contributions of a slot sorted by `order` (default 100; equal numbers keep the module order) and nothing when no installed module contributes. The top bar is sticky, at least `--mcrs-tap-target` high and respects the safe-area insets.
+The shell (`<mcrs-shell>`) provides a top bar, a router outlet, the mismatch screen and the slot outlets. The "MCRS" title in the top bar (0.78) is a link to the start page of the current area, or of the last area visited (on `/settings`, for example): the start pages come from `AREA_START` (the auth module provides the same ones as after login: `/admin`, `/waiter/tables`, `/display`), otherwise `/<area>`; before any area, `/`. Slots are Angular injection tokens with multi providers (`slotToken(name)`; the same name always gives the same token). `<mcrs-slot name="...">` shows the contributions of a slot sorted by `order` (default 100; equal numbers keep the module order) and nothing when no installed module contributes. The top bar is sticky, at least `--mcrs-tap-target` high and respects the safe-area insets.
 
 | Slot                                          | Typical contributors                                           |
 | --------------------------------------------- | -------------------------------------------------------------- |
@@ -851,10 +851,11 @@ State is part of the URL, so the browser's own back button always works and a re
 - `/admin`, `/waiter` and `/display` each have a home page (unless a module provides one) that shows the entries of `area.menu.admin` or `area.menu.waiter`, or a note while no installed module has a page there. Unknown addresses inside an area go to its home page; other unknown addresses go to `/`.
 - **Area guards** are contributed by modules: `{ provide: AREA_ACCESS, multi: true, useValue: { area, canActivate } }`. The core runs them for the area and every page in it. A single route can also have its own `canActivate`. The guards only keep people away from screens they cannot use; the server checks every request (section 10).
 
-Bill → back returns to the previous history entry, which is the sub-category the waiter came from. The `back-button` module only adds the visible button (`Location.back()`, with a `data.parent` fallback when there is no history).
+The browser's own back button goes back in the history. The visible back button of the `back-button` module goes **one level up** instead (0.78), so jumping around (for example "Menu" in the path bar of the waiter's menu) never makes it lead back into a page the waiter already left.
 
 - **Back button** (`back-button`, client only, slot `shell.topbar.left`): "‹ Back", at least 44 px.
-  - It counts how many pages of the app lie behind the current one (a new page +1, the browser's back −1, a page opened with `replaceUrl` ±0). Above 0 it calls `Location.back()`; at 0 (the page was opened directly or reloaded) it never leaves the app but goes to the parent page.
+  - It goes to the page's parent, whatever the history holds; the parent replaces the current history entry (`replaceUrl`). Example: a sub-category → its category → the table's menu → the table list.
+  - Exceptions use the history: pages without a parent (outside the areas, such as `/settings`), and pages with `data.back: 'history'` (the bill: it returns to the menu page the waiter came from). Both only while a page of the app lies behind: it counts them (a new page +1, the browser's back −1, a page opened with `replaceUrl` ±0), so it never leaves the app.
   - The parent is the route's `data.parent`, with `:name` filled in from the address (for example `{ parent: '/waiter/t/:tableId' }`); without one, the home page of the area (`/admin`, `/waiter`); outside an area none, and then the button is only shown when history lies behind.
   - Not shown on `/`, `/login`, `/admin`, `/waiter` and `/display`.
   - Parents of the installed pages: `/admin/catalog` → `/admin`, its categories and sub-categories → one level up; `/admin/tables` → `/admin`; `/waiter/tables` → `/waiter`; `/waiter/t/:tableId` → `/waiter/tables`, then one level up each; the bill → `/waiter/t/:tableId`.
@@ -948,7 +949,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 ### 12.2 `settings`
 
-- Provides the cog in `shell.topbar.right` and the settings page at `/settings`.
+- Provides the cog in `shell.topbar.right` and the settings page at `/settings`. A second press on the cog (0.78) leads back to the page it was opened from (with its query), or to `/` when the settings page was opened directly; on the settings page the cog is marked pressed (`aria-pressed`, accent colour) and labelled "Close the settings".
 - Contract: other modules register **sections**:
 
 ```ts
@@ -1281,6 +1282,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.78    | Navigation: the back button goes one level up (parent), the bill keeps returning where it was opened from (`data.back: 'history'`); the "MCRS" title leads to the area's start page (`AREA_START`); a second press on the cog returns to the previous page.                                                       |
 | 0.77    | Continuous delivery: tag `vX.Y.Z` → release workflow (checks, package with built app, smoke test, GitHub release); `update-mcrs.cmd`/`tools/update.mjs` (backup, download, checksum, install keeping config and data, dependencies, rollback with `--version`); core-server declares `ajv` and `semver`.          |
 | 0.76    | Module author's handbook (`docs/module-authors.md`) with the example module `daily-special` (not installed by default); catalogue: the cancel guard and event are run by `orders` (since 0.68); `display` route area in 11.1.                                                                                     |
 | 0.75    | Production: `npm run build` + `npm start` (server through tsx, no bundle), `start-mcrs.cmd`/`.sh`, `npm run backup` (SQLite online backup, `--keep`), `docs/deployment.md`, release notes, version 1.0.0.                                                                                                         |

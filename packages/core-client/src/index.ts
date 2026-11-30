@@ -19,7 +19,7 @@ export {
   slotToken,
 } from './slots';
 export type { SlotContribution, SlotEntry } from './slots';
-export { AREA_ACCESS, AreaHome, areaGuard } from './areas';
+export { AREA_ACCESS, AREA_START, AreaHome, areaGuard, areaOfUrl } from './areas';
 export type { AreaAccess, GuardedArea } from './areas';
 export {
   CURRENT_USER,

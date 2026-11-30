@@ -1,6 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterOutlet, type ActivatedRouteSnapshot } from '@angular/router';
+import {
+  NavigationEnd,
+  Router,
+  RouterLink,
+  RouterOutlet,
+  type ActivatedRouteSnapshot,
+} from '@angular/router';
+import { AREA_START, areaOfUrl, type GuardedArea } from './areas';
 import { HandshakeService } from './handshake';
 import { LiveService } from './live';
 import { MismatchScreen } from './mismatch-screen';
@@ -23,12 +30,12 @@ function moduleOf(root: ActivatedRouteSnapshot): string | null {
  */
 @Component({
   selector: 'mcrs-shell',
-  imports: [MismatchScreen, RouterOutlet, SlotOutlet],
+  imports: [MismatchScreen, RouterLink, RouterOutlet, SlotOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="mcrs-topbar">
       <mcrs-slot class="mcrs-topbar-side" name="shell.topbar.left" />
-      <span class="mcrs-topbar-title">MCRS</span>
+      <a class="mcrs-topbar-title" [routerLink]="home()">MCRS</a>
       <mcrs-slot class="mcrs-topbar-side mcrs-topbar-end" name="shell.topbar.right" />
     </header>
     <main class="mcrs-page" [attr.data-mcrs-module]="pageModule()">
@@ -73,8 +80,13 @@ function moduleOf(root: ActivatedRouteSnapshot): string | null {
     }
     .mcrs-topbar-title {
       flex: 1;
-      text-align: center;
+      align-self: stretch;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: inherit;
       font-weight: 600;
+      text-decoration: none;
     }
     .mcrs-bottombar {
       position: sticky;
@@ -105,12 +117,22 @@ export class ShellComponent {
    * its pages with `[data-mcrs-module="<id>"]`, also to override tokens there.
    */
   protected readonly pageModule = signal<string | null>(null);
+  private readonly starts = inject(AREA_START, { optional: true }) ?? {};
+  /** The area of the current page, or of the last page in an area (on /settings, for example). */
+  private readonly area = signal<GuardedArea | null>(null);
+  /** Where the "MCRS" title leads: the start page of that area, or `/` before any area. */
+  protected readonly home = computed(() => {
+    const area = this.area();
+    return area === null ? '/' : (this.starts[area] ?? `/${area}`);
+  });
 
   constructor() {
     const router = inject(Router);
     router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
-      if (event instanceof NavigationEnd)
-        this.pageModule.set(moduleOf(router.routerState.snapshot.root));
+      if (!(event instanceof NavigationEnd)) return;
+      this.pageModule.set(moduleOf(router.routerState.snapshot.root));
+      const area = areaOfUrl(event.urlAfterRedirects);
+      if (area !== null) this.area.set(area);
     });
   }
 }

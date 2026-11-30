@@ -1,6 +1,7 @@
 {
   "settings.title": "Settings",
   "settings.open": "Settings",
+  "settings.close": "Close the settings",
   "settings.empty": "There is nothing to set here.",
   "settings.modules": "Modules",
   "settings.module": "Module",

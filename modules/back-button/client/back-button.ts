@@ -79,11 +79,18 @@ export function parentOf(url: string, root: ActivatedRouteSnapshot): string | nu
   return area === undefined ? null : `/${area}`;
 }
 
+/** `data.back` of the shown page: 'history' when it wants to return where it was opened from. */
+function backOf(root: ActivatedRouteSnapshot): string | null {
+  const { route } = deepest(root);
+  const back: unknown = route.data['back'];
+  return typeof back === 'string' ? back : null;
+}
+
 /**
- * The visible back button (slot `shell.topbar.left`, spec 11.3). It goes back in the browser's
- * history when a page of this app lies behind (so the bill returns to the sub-category the waiter
- * came from); after a direct open or a reload it goes to the parent page instead. On start pages it
- * is not shown. Without this module the browser's own back button works just the same.
+ * The visible back button (slot `shell.topbar.left`, spec 11.3). It goes one level up, to the page's
+ * parent (`data.parent`), not to the page before. Pages with `data.back: 'history'` (the bill) go back
+ * in the history while a page of this app lies behind. On start pages it is not shown. Without this
+ * module the browser's own back button still goes back in the history.
  */
 @Component({
   selector: 'mcrs-back-button',
@@ -146,11 +153,19 @@ export class BackButton {
       );
   }
 
+  /**
+   * One level up: to the page's parent (sub-category, then its category, then the table's menu, then
+   * the table list), whatever the history holds. The parent replaces the current entry, so tapping
+   * back many times does not pile up history. The history is used only by pages without a parent
+   * (such as /settings) and by pages that ask for it with `data.back: 'history'` (the bill returns
+   * to the menu page the waiter came from) while a page of the app lies behind.
+   */
   back(): void {
-    if (this.history.depth() > 0) this.location.back();
-    else {
-      const parent = this.parent();
-      if (parent !== null) void this.router.navigateByUrl(parent, { replaceUrl: true });
-    }
+    const parent = this.parent();
+    const viaHistory =
+      this.history.depth() > 0 &&
+      (parent === null || backOf(this.router.routerState.snapshot.root) === 'history');
+    if (viaHistory) this.location.back();
+    else if (parent !== null) void this.router.navigateByUrl(parent, { replaceUrl: true });
   }
 }

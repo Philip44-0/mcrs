@@ -56,7 +56,8 @@ const orders: ClientModule = {
       area: 'waiter',
       path: 't/:tableId/bill',
       loadComponent: () => import('./bill.page').then((m) => m.BillPage),
-      data: { parent: '/waiter/t/:tableId' },
+      // The bill returns to the menu page the waiter came from (back-button: data.back).
+      data: { parent: '/waiter/t/:tableId', back: 'history' },
     },
   ],
   slots: [

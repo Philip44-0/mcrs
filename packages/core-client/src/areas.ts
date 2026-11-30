@@ -36,6 +36,21 @@ export interface AreaAccess {
 
 export const AREA_ACCESS = new InjectionToken<AreaAccess[]>('mcrs area access');
 
+/**
+ * The start page of each area, where the "MCRS" title in the top bar leads (for example the waiter's
+ * table list). Contributed by a module (auth) with `{ provide: AREA_START, useValue: { … } }`;
+ * without it, an area starts at `/<area>`.
+ */
+export const AREA_START = new InjectionToken<Partial<Record<GuardedArea, string>>>(
+  'mcrs area start',
+);
+
+/** The area of an address: `/admin/catalog` → `admin`; null outside the areas. */
+export function areaOfUrl(url: string): GuardedArea | null {
+  const match = /^\/(admin|waiter|display)(?:[/?#]|$)/.exec(url);
+  return match ? (match[1] as GuardedArea) : null;
+}
+
 /** Runs the contributed guards of an area, one after another; the first one that says no wins. */
 export function areaGuard(area: GuardedArea): CanActivateFn {
   return async (route: ActivatedRouteSnapshot, state: RouterStateSnapshot) => {

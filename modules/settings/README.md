@@ -3,6 +3,9 @@
 The settings module (spec 12.2): the cog in the top bar and the settings page at `/settings`, where
 other modules show their settings as sections. Required.
 
+A second press on the cog leads back to the page it was opened from (for example
+`/admin/catalog`), or to `/` when the settings page was opened directly.
+
 ## The module overview
 
 The built-in admin section **Modules** shows what is installed: every module with id, name, version,
