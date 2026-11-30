@@ -10,5 +10,6 @@
   "pwa.check": "Check for updates",
   "pwa.reload": "New version ready: reload",
   "pwa.upToDate": "The app is up to date.",
-  "pwa.checkFailed": "Could not check for updates."
+  "pwa.checkFailed": "Could not check for updates.",
+  "pwa.queue.title": "{count} order(s) waiting for the connection. Tap to send now."
 }

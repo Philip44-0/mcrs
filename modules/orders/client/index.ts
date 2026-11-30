@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, provideAppInitializer } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   ORDER_DRAFT,
@@ -10,6 +10,7 @@ import { BillBar } from './bill-bar';
 import { PayButton } from './pay-button';
 import { BillStore } from './bill.store';
 import { DraftService } from './draft.service';
+import { OrderQueue } from './order-queue';
 import en from '../i18n/en.json';
 
 /** The table selection's entry on the waiter home page (slot `area.menu.waiter`). */
@@ -67,6 +68,9 @@ const orders: ClientModule = {
     DraftService,
     BillStore,
     { provide: ORDER_DRAFT, useExisting: DraftService },
+    OrderQueue,
+    // Early, so answers of orders queued on an earlier visit (pwa) reach the drafts.
+    provideAppInitializer(() => void inject(OrderQueue)),
     provideTranslations(en),
   ],
 };

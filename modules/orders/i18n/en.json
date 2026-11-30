@@ -34,6 +34,7 @@
   "orders.sendAgain": "Send again",
   "orders.noAnswer": "The server did not answer. Tap \"Send again\": the order will not be stored twice.",
   "orders.pendingHint": "The last order is not confirmed yet. \"Send again\" repeats exactly it; lines added since then stay new.",
+  "orders.pendingQueued": "No connection: the order waits on this phone and is sent by itself as soon as the connection is back.",
   "orders.pay": "Pay",
   "orders.paying": "Paying…",
   "orders.payTitle": "Pay table {label}?",

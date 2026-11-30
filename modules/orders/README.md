@@ -61,6 +61,13 @@ new pieces are named in the confirmation and discarded. The bill becomes read-on
 the commit, with the bill's lines (for receipts). The waiter returns to the table selection, where the table is free; its next order opens
 a fresh bill.
 
+## Without a connection
+
+An order that gets no answer stays pending and is sent again with the same id, so it is never stored
+twice. With the `pwa` module it waits in the offline queue and goes out by itself once the connection
+is back; the bill says so, and a refusal that comes back later (for example sold out) is shown on the
+bill with the lines kept. Without `pwa` the waiter taps "Send again".
+
 ## For other modules: `orders@1`
 
 The module provides `orders@1` (`OrdersProvider` in `@mcrs/shared`). `listPaidBills({ from, to })`

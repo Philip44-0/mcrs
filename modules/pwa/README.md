@@ -33,5 +33,18 @@ network, `http://192.168.…` shows "Not available". The HTTPS options are a gui
   production builds always contain `ngsw-worker.js` and `ngsw.json`. Without this module nothing
   registers them and the page has no manifest.
 
-Still to come in M10: the offline queue for sending orders (#75) and the kill switch that removes the
-service worker from phones once the module is uninstalled (#76).
+## Offline queue
+
+When an order gets no answer (no connection, server down), it waits on the phone (IndexedDB) and is
+sent again by itself, with the same order id, so it is stored once:
+
+- as soon as the phone is back online, when the app is opened again, and every few seconds (5 s,
+  doubling up to once a minute);
+- the top bar shows **⟳ n** (how many wait); a tap sends now;
+- the bill says the order goes out by itself. When the server accepts it, the lines move to "sent";
+  when it refuses (for example sold out), the lines stay and the bill says why.
+
+This works without HTTPS. Other modules use it through `REQUEST_QUEUE` from `@mcrs/core-client`.
+
+Still to come in M10: the kill switch that removes the service worker from phones once the module is
+uninstalled (#76).

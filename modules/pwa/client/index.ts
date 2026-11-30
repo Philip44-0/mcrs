@@ -1,7 +1,13 @@
 import { inject, provideAppInitializer } from '@angular/core';
 import { provideServiceWorker } from '@angular/service-worker';
-import { provideSettingsSection, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import {
+  REQUEST_QUEUE,
+  provideSettingsSection,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
 import { PwaSection, PwaState, serviceWorkerWanted } from './pwa';
+import { OfflineQueue, QueueIndicator } from './queue';
 import en from '../i18n/en.json';
 
 /**
@@ -10,10 +16,17 @@ import en from '../i18n/en.json';
  * configured in apps/client/ngsw-config.json; `/api` is never cached). The worker is registered only
  * in a production build on HTTPS or localhost. Without this module nothing registers a worker and
  * the page has no manifest.
+ *
+ * It also provides the offline queue (`REQUEST_QUEUE`, IndexedDB): orders that got no answer are sent
+ * again by themselves when the connection is back, and the top bar shows how many wait.
  */
 const pwa: ClientModule = {
   id: 'pwa',
+  slots: [{ slot: 'shell.topbar.right', component: QueueIndicator, order: 5 }],
   providers: [
+    OfflineQueue,
+    { provide: REQUEST_QUEUE, useExisting: OfflineQueue },
+    provideAppInitializer(() => void inject(OfflineQueue).start()),
     provideServiceWorker('ngsw-worker.js', {
       enabled: serviceWorkerWanted(currentEnvironment()),
       // After the app is stable (or 30 s at the latest), so the first load is not slowed down.

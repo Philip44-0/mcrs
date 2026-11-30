@@ -24,6 +24,7 @@ import { firstValueFrom } from 'rxjs';
 import { mergeLines } from '@mcrs/shared';
 import { BillStore, formatCents } from './bill.store';
 import { DraftService, lineKey, type DraftLine } from './draft.service';
+import { OrderQueue, ordersUrl } from './order-queue';
 import { NoteDialog, type NoteDialogData, type NoteDialogResult } from './note-dialog';
 
 /**
@@ -126,7 +127,7 @@ function refused(error: unknown): boolean {
         <span>{{ 'orders.total' | t }}</span>
         <span class="mcrs-orders-total-sum">{{ total() }}</span>
       </p>
-      @if (sendError(); as error) {
+      @if (sendError() ?? refusal(); as error) {
         <p class="mcrs-orders-error mcrs-orders-send-error" role="alert">
           {{ error.key | t: error.params }}
         </p>
@@ -135,7 +136,9 @@ function refused(error: unknown): boolean {
         <p class="mcrs-orders-sent-notice" role="status">{{ 'orders.sentNotice' | t }}</p>
       }
       @if (pending() && !sending() && !sendError()) {
-        <p class="mcrs-orders-pending" role="status">{{ 'orders.pendingHint' | t }}</p>
+        <p class="mcrs-orders-pending" role="status">
+          {{ (queued() ? 'orders.pendingQueued' : 'orders.pendingHint') | t }}
+        </p>
       }
       <button
         type="button"
@@ -311,6 +314,7 @@ function refused(error: unknown): boolean {
 export class BillPage implements BillContext {
   private readonly draft = inject(DraftService);
   private readonly store = inject(BillStore);
+  private readonly orderQueue = inject(OrderQueue);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly dialogs = inject(DIALOG_SERVICE);
@@ -332,6 +336,13 @@ export class BillPage implements BillContext {
   protected readonly lines = computed(() => this.draft.lines(this.id()));
   /** Whether an order of this table is on its way and not confirmed yet. */
   readonly pending = computed(() => this.draft.pending(this.id()) !== null);
+  /** Whether the pending order waits in the offline queue (pwa), which sends it by itself. */
+  protected readonly queued = computed(() => this.orderQueue.queued(this.id()));
+  /** Why the queue's order for this table was refused, for example sold out. */
+  protected readonly refusal = computed(() => {
+    const body = this.orderQueue.refusal(this.id());
+    return body === null ? null : this.reason(body, this.lines());
+  });
   protected readonly sent = computed(() => {
     const state = this.state();
     // The same item from several orders is one line (spec 13.3); the server keeps them apart. Each
@@ -411,17 +422,19 @@ export class BillPage implements BillContext {
     if (order === null) return;
     this.sending.set(true);
     this.sendError.set(null);
+    this.orderQueue.clearRefusal(tableId);
     this.justSent.set(false);
     try {
-      await firstValueFrom(
-        this.http.post(`/api/orders/bills/${encodeURIComponent(tableId)}/orders`, order),
-      );
+      await firstValueFrom(this.http.post(ordersUrl(tableId), order));
       this.draft.confirmSend(tableId);
       this.justSent.set(true);
     } catch (error) {
       if (refused(error)) {
         this.draft.dropPending(tableId);
-        this.sendError.set(this.reason(error, lines));
+        this.sendError.set(this.reason((error as HttpErrorResponse).error, lines));
+      } else if (this.orderQueue.available) {
+        // No answer: the offline queue sends it again by itself (same id) once the connection is back.
+        await this.orderQueue.enqueue(tableId, this.heading() || tableId, order);
       } else {
         this.sendError.set({ key: 'orders.noAnswer', params: {} });
       }
@@ -431,12 +444,12 @@ export class BillPage implements BillContext {
     }
   }
 
-  /** The message for a failed sending, naming the item when the server names one. */
+  /** The message for a refused order (the server's error body), naming the item when it names one. */
   private reason(
-    error: unknown,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    body: any,
     lines: DraftLine[],
   ): { key: string; params: Record<string, string> } {
-    const body = error instanceof HttpErrorResponse ? error.error : null;
     const code: unknown = body?.error?.code;
     const itemId: unknown = body?.error?.details?.itemId;
     const name = lines.find((line) => line.itemId === itemId)?.name ?? '';
