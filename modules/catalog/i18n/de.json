@@ -27,9 +27,9 @@
   "catalog.nothingHere": "Hier ist noch nichts.",
   "catalog.inheritedOff": "{name} ist deaktiviert, daher kann nichts daraus bestellt werden.",
   "catalog.editItem": "Artikel bearbeiten",
-  "catalog.nameRequired": "Bitte gib einen Namen ein.",
+  "catalog.nameRequired": "Bitte geben Sie einen Namen ein.",
   "catalog.nameInvalid": "Ein Name darf höchstens 100 Zeichen lang sein.",
-  "catalog.priceInvalid": "Bitte gib einen Preis ein, z. B. 3,50.",
-  "catalog.saveFailed": "Das Speichern ist fehlgeschlagen. Bitte versuche es erneut.",
+  "catalog.priceInvalid": "Bitte geben Sie einen Preis ein, z. B. 3,50.",
+  "catalog.saveFailed": "Das Speichern ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
   "catalog.fieldsFailed": "Der Eintrag wurde gespeichert, jedoch nicht alle zusätzlichen Felder. Bitte versuchen Sie es erneut."
 }

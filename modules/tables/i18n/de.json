@@ -14,7 +14,7 @@
   "tables.delete": "Löschen",
   "tables.cancel": "Abbrechen",
   "tables.deleteTitle": "Tisch \"{label}\" löschen?",
-  "tables.labelTaken": "Eine anderer Tisch hat bereits diese Bezeichnung.",
+  "tables.labelTaken": "Ein anderer Tisch hat bereits diese Bezeichnung.",
   "tables.conflict": "Jemand anderes hat dies inzwischen geändert. Die Liste wurde neu geladen.",
-  "tables.saveFailed": "Das Speichern ist fehlgeschlagen. Bitte versuche es erneut."
+  "tables.saveFailed": "Das Speichern ist fehlgeschlagen. Bitte versuchen Sie es erneut."
 }

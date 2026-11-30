@@ -30,7 +30,7 @@ describe('the theme module', () => {
 
     expect(html().hasAttribute('data-theme')).toBe(false);
     expect(radios().map((r) => [r.textContent!.trim(), r.getAttribute('aria-checked')])).toEqual([
-      ['Like the device', 'true'],
+      ['System', 'true'],
       ['Light', 'false'],
       ['Dark', 'false'],
     ]);
