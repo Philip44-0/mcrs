@@ -22,6 +22,7 @@ export function exportSections(
   modules: readonly InstalledModule[],
   sections: readonly ExportSection[],
   log: Log,
+  includeSensitive = false,
 ): Array<[InstalledModule, ExportSection]> {
   const byModule = new Map(sections.map((section) => [section.moduleId, section]));
   const chosen: Array<[InstalledModule, ExportSection]> = [];
@@ -37,6 +38,7 @@ export function exportSections(
       log.warn(`"${module.id}" is "exportable" but provides no export.section@1; left out`);
       continue;
     }
+    if (section.sensitive === true && !includeSensitive) continue; // only when the admin asks
     chosen.push([module, section]);
   }
   for (const moduleId of byModule.keys())
@@ -44,12 +46,15 @@ export function exportSections(
   return chosen;
 }
 
-/** The export file (spec 15): every section with the module's version, schema and checksum. */
+/**
+ * The export file (spec 15): every section with the module's version, schema and checksum. Sensitive
+ * sections only with `includeSensitive`.
+ */
 export async function buildExport(
   modules: readonly InstalledModule[],
   sections: readonly ExportSection[],
   log: Log,
-  now: Date = new Date(),
+  { includeSensitive = false, now = new Date() }: { includeSensitive?: boolean; now?: Date } = {},
 ): Promise<ExportContainer> {
   const container: ExportContainer = {
     format: EXPORT_FORMAT,
@@ -60,7 +65,7 @@ export async function buildExport(
     ),
     modules: {},
   };
-  for (const [module, section] of exportSections(modules, sections, log)) {
+  for (const [module, section] of exportSections(modules, sections, log, includeSensitive)) {
     const data = await section.exportData();
     container.modules[module.id] = {
       version: module.manifest.version,
@@ -74,7 +79,7 @@ export async function buildExport(
 
 /**
  * The import-export module (spec 15). This part: `GET /api/import-export/export` (admins only) answers
- * with the export file as a download.
+ * with the export file as a download. Sensitive sections (users) only with `?sensitive=true`.
  */
 const importExport: ServerModule = {
   register(context) {
@@ -82,9 +87,12 @@ const importExport: ServerModule = {
       method: 'GET',
       path: '/export',
       access: { roles: ['admin'] },
-      handler: async (_request, response) => {
+      handler: async (request, response) => {
         const sections = context.capabilities.getAll<ExportSection>('export.section@1');
-        const container = await buildExport(context.modules, sections, context.log);
+        const includeSensitive = request.query.sensitive === 'true';
+        const container = await buildExport(context.modules, sections, context.log, {
+          includeSensitive,
+        });
         const day = container.created.slice(0, 10);
         response
           .type('application/json')

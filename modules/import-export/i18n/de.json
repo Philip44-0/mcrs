@@ -1,6 +1,8 @@
 {
   "import-export.title": "Import und Export",
   "import-export.exportTitle": "Export",
-  "import-export.exportHint": "Eine JSON-Datei mit den Daten aller installierten Module, die daran teilnehmen, etwa Katalog, Tische und Benutzer. Sie enthält die Passwort-Hashes der Benutzer; bewahren Sie sie daher sicher auf.",
-  "import-export.download": "Export herunterladen"
+  "import-export.exportHint": "Eine JSON-Datei mit den Daten aller installierten Module, die daran teilnehmen, etwa Katalog und Tische.",
+  "import-export.download": "Export herunterladen",
+  "import-export.sensitive": "Sensible Daten einschließen (Benutzer und ihre Passwort-Hashes)",
+  "import-export.sensitiveWarning": "Die Datei enthält dann die Passwort-Hashes der Benutzer. Bewahren Sie sie sicher auf und geben Sie sie nicht weiter."
 }

@@ -1,6 +1,8 @@
 {
   "import-export.title": "Import and export",
   "import-export.exportTitle": "Export",
-  "import-export.exportHint": "One JSON file with the data of every installed module that takes part, such as the catalog, the tables and the users. It contains the users' password hashes, so keep it safe.",
-  "import-export.download": "Download export"
+  "import-export.exportHint": "One JSON file with the data of every installed module that takes part, such as the catalog and the tables.",
+  "import-export.download": "Download export",
+  "import-export.sensitive": "Include sensitive data (users and their password hashes)",
+  "import-export.sensitiveWarning": "The file will contain the users' password hashes. Keep it safe and do not pass it on."
 }
