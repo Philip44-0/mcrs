@@ -28,6 +28,7 @@ function answer(overrides: Partial<HandshakeResponse> = {}): HandshakeResponse {
     server: { fingerprint: SERVER_FP, clientFingerprint: SERVER_CLIENT_FP },
     client: { clientFingerprint: SERVER_CLIENT_FP },
     diff: { missingOnClient: [], missingOnServer: [], versionMismatch: [] },
+    serviceWorker: true,
     ...overrides,
   };
 }

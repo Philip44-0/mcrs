@@ -160,4 +160,12 @@ describe('performHandshake', () => {
     expect(JSON.stringify(result)).not.toContain('storage-sqlite');
     expect(result.diff.missingOnClient).toEqual(['auth@1.0.0', 'catalog@1.2.0']);
   });
+
+  it('says whether the module with the service worker (pwa) is installed', () => {
+    expect(performHandshake(registry, 'block', request(clientList)).serviceWorker).toBe(false);
+    const withPwa = registryOf(mod('pwa', '1.0.0', ['client']));
+    expect(
+      performHandshake(withPwa, 'block', request([{ id: 'pwa', version: '1.0.0' }])).serviceWorker,
+    ).toBe(true);
+  });
 });

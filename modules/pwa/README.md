@@ -46,5 +46,10 @@ sent again by itself, with the same order id, so it is stored once:
 
 This works without HTTPS. Other modules use it through `REQUEST_QUEUE` from `@mcrs/core-client`.
 
-Still to come in M10: the kill switch that removes the service worker from phones once the module is
-uninstalled (#76).
+## Removing the module
+
+Take `pwa` out of `mcrs.config.json`, restart and build the client again. Phones that still hold the
+old service worker clean up by themselves on their next start: the handshake says the server has no
+`pwa`, so the core unregisters the worker, deletes its caches (`ngsw:…`) and loads the page once more
+from the network. Orders still waiting in the offline queue stay in IndexedDB but are no longer sent
+(without the module there is no queue); send them before removing it.
