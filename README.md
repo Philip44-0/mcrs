@@ -1,7 +1,11 @@
 # MCRS - Modular Cash Register System
 
 [![CI](https://github.com/Philip44-0/mcrs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Philip44-0/mcrs/actions/workflows/ci.yml)
+[![Release workflow](https://github.com/Philip44-0/mcrs/actions/workflows/release.yml/badge.svg)](https://github.com/Philip44-0/mcrs/actions/workflows/release.yml)
+[![Node.js](https://img.shields.io/badge/node-%E2%89%A524.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Downloads](https://img.shields.io/github/downloads/Philip44-0/mcrs/total)](https://github.com/Philip44-0/mcrs/releases)
 [![Release](https://img.shields.io/github/v/release/Philip44-0/mcrs)](https://github.com/Philip44-0/mcrs/releases/latest)
+[![Commits since release](https://img.shields.io/github/commits-since/Philip44-0/mcrs/latest)](https://github.com/Philip44-0/mcrs/commits/main)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL_v2-blue.svg)](LICENSE)
 
 A modular cash register and order system for clubs, voluntary fire brigades, restaurants and similar
