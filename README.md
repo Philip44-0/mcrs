@@ -8,8 +8,7 @@ A modular cash register and order system for clubs, voluntary fire brigades, res
 events. It runs on a PC or laptop on site; the waiters' phones are the order pads. Everything beyond
 a small skeleton is a replaceable module.
 
-> **Status:** version 1.1, all eleven milestones (M00 to M10) are done. Still open: trying the
-> [HTTPS guide](docs/https.md) on a real phone ([#77](https://github.com/Philip44-0/mcrs/issues/77)).
+> **Status:** version 1.2, all eleven milestones (M00 to M10) are done.
 > MCRS is not a certified fiscal cash register; check your local rules before using it for
 > commercial sales.
 

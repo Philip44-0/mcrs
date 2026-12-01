@@ -1,7 +1,7 @@
 {
   "id": "output",
   "name": "Output",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
   "requires": ["auth@1", "settings@1", "tables@1", "catalog@1"],
