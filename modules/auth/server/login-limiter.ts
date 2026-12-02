@@ -32,7 +32,8 @@ interface Entry {
  * inside the window, it is locked for the lockout time: every login for that username, or from that
  * address, is then refused without checking the password. Unknown usernames are counted like known
  * ones, so a lock does not reveal whether a user exists. A successful login forgets the failures of its
- * username (not of its address). The counts are lost on a restart.
+ * username (not of its address). Without an address (`ip` undefined: a password that a logged-in user
+ * enters again) only the username counts. The counts are lost on a restart.
  */
 export class LoginLimiter {
   private readonly limits: LoginLimits;
@@ -54,46 +55,47 @@ export class LoginLimiter {
    * wait. Attempts that are still running count as failures, so many guesses sent at the same moment
    * cannot all get through before the first one failed.
    */
-  start(ip: string, username: string): { retryAfterSeconds: number } | null {
+  start(ip: string | undefined, username: string): { retryAfterSeconds: number } | null {
     const locked = this.locked(ip, username);
     if (locked !== null) return locked;
     const now = this.now();
     const user = this.entry(userKey(username), now);
-    const address = this.entry(ipKey(ip), now);
+    const address = ip === undefined ? undefined : this.entry(ipKey(ip), now);
     if (
       user.failures.length + user.pending >= this.limits.perUser ||
-      address.failures.length + address.pending >= this.limits.perIp
+      (address !== undefined && address.failures.length + address.pending >= this.limits.perIp)
     )
       return { retryAfterSeconds: 1 }; // the attempts that are running decide
     user.pending++;
-    address.pending++;
+    if (address !== undefined) address.pending++;
     return null;
   }
 
   /** Whether the username or the address is locked, and for how long; changes nothing. */
-  locked(ip: string, username: string): { retryAfterSeconds: number } | null {
+  locked(ip: string | undefined, username: string): { retryAfterSeconds: number } | null {
     const now = this.now();
     const until = Math.max(
       this.entries.get(userKey(username))?.lockedUntil ?? 0,
-      this.entries.get(ipKey(ip))?.lockedUntil ?? 0,
+      ip === undefined ? 0 : (this.entries.get(ipKey(ip))?.lockedUntil ?? 0),
     );
     return until > now ? { retryAfterSeconds: Math.ceil((until - now) / 1000) } : null;
   }
 
   /** Ends an attempt that `start()` let through. A failure counts; a success forgets the username's. */
-  finish(ip: string, username: string, success: boolean): void {
+  finish(ip: string | undefined, username: string, success: boolean): void {
     const now = this.now();
     const user = this.entry(userKey(username), now);
-    const address = this.entry(ipKey(ip), now);
+    const address = ip === undefined ? undefined : this.entry(ipKey(ip), now);
     user.pending = Math.max(0, user.pending - 1);
-    address.pending = Math.max(0, address.pending - 1);
+    if (address !== undefined) address.pending = Math.max(0, address.pending - 1);
     if (success) {
       user.failures = [];
       return;
     }
     this.forgetOld(now);
     this.count(userKey(username), user, this.limits.perUser, now);
-    this.count(ipKey(ip), address, this.limits.perIp, now);
+    if (ip !== undefined && address !== undefined)
+      this.count(ipKey(ip), address, this.limits.perIp, now);
   }
 
   /** The entry of a key with only the failures inside the window (made when missing). */

@@ -1,6 +1,7 @@
 import type { EventOutbox, ModuleHooks } from '@mcrs/core-server';
 import {
   ApiError,
+  RECORD_ID,
   StorageError,
   type BillLine,
   type CatalogProvider,
@@ -24,7 +25,9 @@ export function parseOrder(body: unknown): { id: string; lines: SendOrderLine[] 
   if (typeof body !== 'object' || body === null || Array.isArray(body))
     throw invalid('The body has to be a JSON object.');
   const { id, lines } = body as { id?: unknown; lines?: unknown };
-  if (typeof id !== 'string' || id.length === 0 || id.length > 64)
+  // The rule of the storage for chosen ids (1 to 64 letters, digits, "-" and "_"): an id it would
+  // refuse is a bad request, not a failure of the server.
+  if (typeof id !== 'string' || !RECORD_ID.test(id))
     throw invalid('"id" has to be the order id chosen by the client (a UUID).');
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > MAX_LINES)
     throw invalid(`"lines" has to list 1 to ${MAX_LINES} lines.`);
@@ -169,7 +172,18 @@ export async function sendOrder(
       await storage
         .collection<OrderRecord>('orders_orders')
         .insert({ id: order.id, billId: bill.id, sentBy }, { tx });
-      const earlier = await lines.list({ where: { billId: bill.id } }, { tx });
+      // The next places of the bill: after its last line, also one that a cancellation removed, so
+      // no place is given twice (counting the active lines would). Reads one line, not the bill.
+      const [last] = await lines.list(
+        {
+          where: { billId: bill.id },
+          orderBy: [['position', 'desc']],
+          limit: 1,
+          includeDeleted: true,
+        },
+        { tx },
+      );
+      const next = last === undefined ? 0 : last.position + 1;
       const stored: BillLine[] = [];
       for (const [index, line] of snapshots.entries()) {
         const record = await lines.insert(
@@ -181,7 +195,7 @@ export async function sendOrder(
             priceCents: line.priceCents,
             qty: line.qty,
             note: line.note ?? null,
-            position: earlier.length + index,
+            position: next + index,
           },
           { tx },
         );

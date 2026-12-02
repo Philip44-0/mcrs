@@ -59,9 +59,15 @@ const auth: ServerModule = {
     });
     context.capabilities.provide<AuthProvider>('auth@1', {
       ...sessions.provider,
+      // A wrong password counts toward the user's login limit; while the user is locked, the answer
+      // is false without checking (the contract has no "wait").
       checkPassword: async (userId, password) => {
         const user = await users!.get(userId);
-        return user !== null && user.active && (await users!.checkPassword(user, password));
+        if (user === null || !user.active) return false;
+        return sessions.recheck(user, password).catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === 'auth.tooManyAttempts') return false;
+          throw error;
+        });
       },
       findUser: async (userId) => {
         const user = await users!.get(userId, { includeDeleted: true });

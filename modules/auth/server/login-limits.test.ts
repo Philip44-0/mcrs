@@ -123,3 +123,85 @@ describe('login limits', () => {
     expect(locked.body.error.details).toEqual({ retryAfterSeconds: 60 });
   });
 });
+
+describe('passwords entered again by a logged-in user', () => {
+  /** Anna's session, and bert, a user she could change or delete. */
+  async function loggedIn() {
+    const server = await start();
+    const bert = await currentUsers().create({
+      username: 'bert',
+      displayName: 'Bert',
+      password: 'battery staple',
+      roles: ['waiter'],
+    });
+    const login = await server.login('anna', 'correct horse');
+    const cookie = login.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('mcrs_session='))!
+      .split(';')[0]!;
+    const anna = (method: string, route: string, body?: unknown) =>
+      server.call(method, route, body, { cookie });
+    return { ...server, anna, bert };
+  }
+
+  it('count toward the login limit when changing the own password', async () => {
+    const { anna, login } = await loggedIn();
+    const change = (currentPassword: string) =>
+      anna('POST', '/auth/change-password', { currentPassword, newPassword: 'a new password' });
+
+    for (let i = 0; i < 3; i++) expect((await change('wrong')).status).toBe(403);
+    vi.mocked(password.verifyPassword).mockClear();
+    const locked = await change('correct horse');
+
+    expect(locked.status).toBe(429);
+    expect(locked.body.error).toMatchObject({
+      code: 'auth.tooManyAttempts',
+      details: { retryAfterSeconds: 600 },
+    });
+    expect(locked.headers.get('retry-after')).toBe('600');
+    expect(password.verifyPassword).not.toHaveBeenCalled();
+    expect((await login('anna', 'correct horse')).status).toBe(429); // the same limit
+    expect((await anna('GET', '/auth/me')).status).toBe(200); // the session stays
+  });
+
+  it('count toward the login limit when confirming with the admin password', async () => {
+    const { anna, bert } = await loggedIn();
+    const remove = (adminPassword: string) =>
+      anna('DELETE', `/auth/users/${bert.id}`, { adminPassword });
+
+    for (let i = 0; i < 3; i++)
+      expect((await remove('wrong')).body.error.code).toBe('auth.passwordRequired');
+    const locked = await remove('correct horse');
+
+    expect(locked.status).toBe(429);
+    expect(locked.headers.get('retry-after')).toBe('600');
+    expect(await currentUsers().get(bert.id)).not.toBeNull();
+  });
+
+  it('are forgotten after a right one, as after a login', async () => {
+    const { anna, bert } = await loggedIn();
+    const deactivate = (adminPassword: string) =>
+      anna('PATCH', `/auth/users/${bert.id}`, { active: false, adminPassword });
+
+    await deactivate('wrong');
+    await deactivate('wrong');
+    expect((await deactivate('correct horse')).status).toBe(200);
+    await anna('PATCH', `/auth/users/${bert.id}`, { active: true });
+    await deactivate('wrong');
+    await deactivate('wrong');
+
+    expect((await deactivate('correct horse')).status).toBe(200);
+  });
+
+  it('count through auth@1 checkPassword too, which answers false while locked', async () => {
+    const { provider } = await loggedIn();
+    const anna = (await currentUsers().findByUsername('anna'))!;
+    const check = (secret: string) => provider().checkPassword!(anna.id, secret);
+
+    for (let i = 0; i < 3; i++) expect(await check('wrong')).toBe(false);
+    vi.mocked(password.verifyPassword).mockClear();
+
+    expect(await check('correct horse')).toBe(false);
+    expect(password.verifyPassword).not.toHaveBeenCalled();
+  });
+});

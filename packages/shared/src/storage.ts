@@ -408,23 +408,37 @@ export function validateCollectionDef(
 
 // ---------------------------------------------------------------- ids
 
+/** The time and the counter of the last id, so ids made in the same millisecond keep their order. */
+let last = { time: -1, counter: 0 };
+
 /**
  * A new record id: a UUIDv7, which starts with the time, so ids created later sort later. It works in
  * browsers too (also over plain HTTP, where `crypto.randomUUID` does not), because it only needs
  * `crypto.getRandomValues`. Clients use it to choose the id of an order before they send it.
+ *
+ * Ids made one after another in the same millisecond sort in that order as well: the 12 bits after
+ * the version count them (RFC 9562, 6.2, method 1), from a random start below 2048, while the last
+ * 62 bits stay random. Lists without `orderBy` (by `createdAt`, then `id`) therefore keep the order
+ * in which records were inserted, also within one millisecond.
  */
 export function createId(now: number = Date.now()): string {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
 
-  // 48 bits of time (milliseconds since 1970), then the random bytes
+  let counter = (((bytes[6] as number) & 0x07) << 8) | (bytes[7] as number);
+  // Only after more than 2048 ids in one millisecond does the counter start again at random.
+  if (now === last.time && last.counter < 0xfff) counter = last.counter + 1;
+  last = { time: now, counter };
+
+  // 48 bits of time (milliseconds since 1970), the version, the counter, then the random bytes
   bytes[0] = Math.floor(now / 2 ** 40) & 0xff;
   bytes[1] = Math.floor(now / 2 ** 32) & 0xff;
   bytes[2] = Math.floor(now / 2 ** 24) & 0xff;
   bytes[3] = Math.floor(now / 2 ** 16) & 0xff;
   bytes[4] = Math.floor(now / 2 ** 8) & 0xff;
   bytes[5] = now & 0xff;
-  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x70; // version 7
+  bytes[6] = 0x70 | (counter >> 8); // version 7
+  bytes[7] = counter & 0xff;
   bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80; // variant
 
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');

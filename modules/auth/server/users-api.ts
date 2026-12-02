@@ -7,7 +7,7 @@ import {
   type Session,
   type StorageProvider,
 } from '@mcrs/shared';
-import type { Sessions } from './session';
+import { withRetryAfter, type Sessions } from './session';
 import type { UserRecord, Users } from './users';
 
 /**
@@ -15,7 +15,10 @@ import type { UserRecord, Users } from './users';
  * who is logged in.
  *
  * - Destructive actions (deactivating, resetting a password, deleting) need `adminPassword`: the
- *   password of the admin who asks. Missing or wrong: 403 `auth.passwordRequired`.
+ *   password of the admin who asks. Missing or wrong: 403 `auth.passwordRequired`. Wrong ones count
+ *   toward the admin's login limit (`Sessions.recheck`): once it is reached, 429
+ *   `auth.tooManyAttempts` until the lockout expired.
+ * - Passwords are hashed before a transaction starts, so other changes do not wait for a hash.
  * - Deactivating, resetting a password and deleting raise the user's tokenVersion, which ends every
  *   session of that user.
  * - The last active admin cannot be deleted, deactivated or lose the role `admin` (409
@@ -54,9 +57,11 @@ export function addUserRoutes(
     access: admin,
     handler: async (request, response) => {
       const input = readCreate(request.body);
-      const user = await storage.transaction((tx) =>
-        users.create({ ...input, mustChangePassword: input.mustChangePassword ?? true }, { tx }),
-      );
+      const prepared = await users.prepare({
+        ...input,
+        mustChangePassword: input.mustChangePassword ?? true,
+      });
+      const user = await storage.transaction((tx) => users.insert(prepared, { tx }));
       response.status(201).json({ user: users.toSummary(user) });
     },
   });
@@ -70,7 +75,7 @@ export function addUserRoutes(
       const change = readUpdate(request.body);
       const target = await existing(users, id);
       if (change.active === false && target.active)
-        await confirm(users, response, change.adminPassword);
+        await confirm(sessions, users, response, change.adminPassword);
 
       const user = await storage.transaction(async (tx) => {
         const current = await existing(users, id, { tx });
@@ -106,10 +111,10 @@ export function addUserRoutes(
       if (typeof body.password !== 'string')
         throw invalid('The reset needs the new "password" as text.');
       await existing(users, id);
-      await confirm(users, response, body.adminPassword);
-      const password = body.password;
+      await confirm(sessions, users, response, body.adminPassword);
+      const passwordHash = await users.hashNewPassword(body.password);
       const user = await storage.transaction(async (tx) =>
-        users.setPassword(await existing(users, id, { tx }), password, true, { tx }),
+        users.setPasswordHash(await existing(users, id, { tx }), passwordHash, true, { tx }),
       );
       response.json({ user: users.toSummary(user) });
     },
@@ -122,7 +127,7 @@ export function addUserRoutes(
     handler: async (request, response) => {
       const id = param(request);
       await existing(users, id);
-      await confirm(users, response, object(request.body ?? {}).adminPassword);
+      await confirm(sessions, users, response, object(request.body ?? {}).adminPassword);
       await storage.transaction(async (tx) => {
         const current = await existing(users, id, { tx });
         await keepAnAdmin(users, current, false, { tx });
@@ -141,10 +146,12 @@ export function addUserRoutes(
       if (typeof body.currentPassword !== 'string' || typeof body.newPassword !== 'string')
         throw invalid('Changing the password needs "currentPassword" and "newPassword" as text.');
       const me = await existing(users, (response.locals.user as AuthUser).id);
-      if (!(await users.checkPassword(me, body.currentPassword))) throw passwordRequired();
-      const newPassword = body.newPassword;
+      const current = body.currentPassword;
+      if (!(await withRetryAfter(response, () => sessions.recheck(me, current))))
+        throw passwordRequired();
+      const passwordHash = await users.hashNewPassword(body.newPassword);
       const user = await storage.transaction(async (tx) =>
-        users.setPassword(await existing(users, me.id, { tx }), newPassword, false, { tx }),
+        users.setPasswordHash(await existing(users, me.id, { tx }), passwordHash, false, { tx }),
       );
       // The other devices are logged out (new tokenVersion); this one gets a fresh cookie.
       sessions.issue(request, response, user);
@@ -170,13 +177,18 @@ async function keepAnAdmin(
     );
 }
 
-/** Checks the password of the admin who asks. */
-async function confirm(users: Users, response: ApiResponse, password: unknown): Promise<void> {
+/** Checks the password of the admin who asks; a wrong one counts toward the admin's login limit. */
+async function confirm(
+  sessions: Sessions,
+  users: Users,
+  response: ApiResponse,
+  password: unknown,
+): Promise<void> {
   const admin = await users.get((response.locals.user as AuthUser).id);
   if (
     admin === null ||
     typeof password !== 'string' ||
-    !(await users.checkPassword(admin, password))
+    !(await withRetryAfter(response, () => sessions.recheck(admin, password)))
   )
     throw passwordRequired();
 }

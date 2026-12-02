@@ -1,3 +1,5 @@
+import type { StorageProvider } from '@mcrs/shared';
+import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startCatalog, stopAll } from './testing';
 
@@ -13,6 +15,33 @@ async function menu() {
   const cola = await app.admin.item(soft.id, 'Cola', 350);
   const water = await app.admin.item(soft.id, 'Water', 200);
   return { ...app, drinks, food, soft, mains, cola, water };
+}
+
+/** A memory storage that counts the categories read one by one (`get`). */
+function countingCategoryReads() {
+  const reads = { count: 0 };
+  const memory = createMemoryStorage();
+  const storage = new Proxy(memory, {
+    get(target, key) {
+      const value = Reflect.get(target, key);
+      if (key !== 'collection') return typeof value === 'function' ? value.bind(target) : value;
+      return (name: string) => {
+        const collection = target.collection(name);
+        if (name !== 'catalog_categories') return collection;
+        return new Proxy(collection, {
+          get(inner, method) {
+            const found = Reflect.get(inner, method);
+            if (typeof found !== 'function') return found;
+            return (...args: unknown[]) => {
+              if (method === 'get') reads.count++;
+              return found.apply(inner, args);
+            };
+          },
+        });
+      };
+    },
+  }) as StorageProvider;
+  return { storage, reads };
 }
 
 describe('categories', () => {
@@ -295,6 +324,23 @@ describe('the catalog@1 contract', () => {
 
     await call('PATCH', `/categories/${drinks.id}`, 'admin', { active: false });
     expect((await provider().listOrderables(soft.id)).every((i) => !i.available)).toBe(true);
+  });
+
+  it('reads the categories of a list once, not once per item', async () => {
+    const { storage, reads } = countingCategoryReads();
+    const { admin, provider } = await startCatalog(storage);
+    const drinks = await admin.category('Drinks');
+    const soft = await admin.category('Soft drinks', drinks.id);
+    for (let index = 0; index < 20; index++) await admin.item(soft.id, `Item ${index}`, 100);
+
+    reads.count = 0;
+    const items = await provider().listOrderables(soft.id);
+
+    expect(items).toHaveLength(20);
+    expect(
+      items.every((item) => item.available && item.path.join(' > ') === 'Drinks > Soft drinks'),
+    ).toBe(true);
+    expect(reads.count).toBe(2); // the sub-category and its parent
   });
 
   it('reorders through the contract too', async () => {

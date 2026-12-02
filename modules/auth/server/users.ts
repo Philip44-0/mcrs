@@ -48,6 +48,15 @@ export interface NewUser {
   mustChangePassword?: boolean;
 }
 
+/** A new user, checked and with the password hashed, ready to be stored (see `Users.prepare`). */
+export interface PreparedUser {
+  username: string;
+  displayName: string;
+  passwordHash: string;
+  roles: string[];
+  mustChangePassword: boolean;
+}
+
 export interface UserRules {
   /** Passwords need at least this many characters (config `minPasswordLength`, default 8). */
   minPasswordLength: number;
@@ -86,6 +95,11 @@ export class Users {
     return (await this.collection.list({}, options)).length;
   }
 
+  /** Whether any user exists (also an inactive one). Reads one record at most. */
+  async exists(options?: Options): Promise<boolean> {
+    return (await this.collection.list({ limit: 1 }, options)).length > 0;
+  }
+
   async get(
     id: string,
     options?: Options & { includeDeleted?: boolean },
@@ -103,33 +117,43 @@ export class Users {
   }
 
   /**
-   * Checks the input, hashes the password and stores the user. Throws `ApiError` 400 for input that
-   * breaks the rules and 409 `auth.usernameTaken` when the username exists (in any case).
+   * Checks the input and stores the user (`prepare`, then `insert`). Hashes the password, so it
+   * does not belong inside a transaction.
    */
-  async create(input: NewUser, options?: Options): Promise<UserRecord> {
+  async create(input: NewUser): Promise<UserRecord> {
+    return this.insert(await this.prepare(input));
+  }
+
+  /**
+   * Checks the input and hashes the password. Throws `ApiError` 400 for input that breaks the rules
+   * and 409 `auth.usernameTaken` when the username exists (in any case), before hashing. Call it
+   * outside of transactions: a hash takes a while (argon2id), and transactions run one after
+   * another, so every other change, an order for example, would wait for it.
+   */
+  async prepare(input: NewUser): Promise<PreparedUser> {
     const username = this.checkUsername(input.username);
     const displayName = this.checkDisplayName(input.displayName);
     const roles = this.checkRoles(input.roles);
     this.checkNewPassword(input.password);
+    if ((await this.findByUsername(username)) !== null) throw taken(username);
+    return {
+      username,
+      displayName,
+      passwordHash: await hashPassword(input.password),
+      roles,
+      mustChangePassword: input.mustChangePassword ?? false,
+    };
+  }
 
-    if ((await this.findByUsername(username, options)) !== null) throw taken(username);
-    const passwordHash = await hashPassword(input.password);
+  /** Stores a prepared user. Throws 409 `auth.usernameTaken` when the username exists by now. */
+  async insert(user: PreparedUser, options?: Options): Promise<UserRecord> {
+    if ((await this.findByUsername(user.username, options)) !== null) throw taken(user.username);
     try {
-      return await this.collection.insert(
-        {
-          username,
-          displayName,
-          passwordHash,
-          roles,
-          active: true,
-          tokenVersion: 0,
-          mustChangePassword: input.mustChangePassword ?? false,
-        },
-        options,
-      );
+      return await this.collection.insert({ ...user, active: true, tokenVersion: 0 }, options);
     } catch (error) {
-      // Somebody else took it while the password was being hashed.
-      if (error instanceof StorageError && error.code === 'unique-violation') throw taken(username);
+      // Somebody else took it at the same moment.
+      if (error instanceof StorageError && error.code === 'unique-violation')
+        throw taken(user.username);
       throw error;
     }
   }
@@ -188,23 +212,27 @@ export class Users {
   }
 
   /**
-   * Gives the user a new password (checked with the rules) and raises the tokenVersion, so every
-   * session of the user ends.
+   * Checks a new password with the rules and hashes it, for `setPasswordHash`. Call it outside of
+   * transactions (see `prepare`).
    */
-  async setPassword(
+  async hashNewPassword(password: string): Promise<string> {
+    this.checkNewPassword(password);
+    return hashPassword(password);
+  }
+
+  /**
+   * Gives the user a new password (hashed with `hashNewPassword`) and raises the tokenVersion, so
+   * every session of the user ends.
+   */
+  async setPasswordHash(
     user: UserRecord,
-    password: string,
+    passwordHash: string,
     mustChangePassword: boolean,
     options?: Options,
   ): Promise<UserRecord> {
-    this.checkNewPassword(password);
     return this.collection.update(
       user.id,
-      {
-        passwordHash: await hashPassword(password),
-        mustChangePassword,
-        tokenVersion: user.tokenVersion + 1,
-      },
+      { passwordHash, mustChangePassword, tokenVersion: user.tokenVersion + 1 },
       options,
     );
   }

@@ -188,6 +188,24 @@ describe('createId', () => {
 
     expect(ids.size).toBe(1000);
   });
+
+  it('keeps the order of ids made in the same millisecond', () => {
+    for (let round = 0; round < 50; round++) {
+      const now = Date.UTC(2026, 11, 2, 12) + round; // a millisecond of its own per round
+      const ids = Array.from({ length: 1000 }, () => createId(now));
+
+      expect([...ids].sort()).toEqual(ids);
+      expect(new Set(ids.map((id) => id.slice(0, 13))).size).toBe(1); // all with the same time
+    }
+  });
+
+  it('stays a unique UUIDv7 when one millisecond has more ids than the counter holds', () => {
+    const ids = Array.from({ length: 5000 }, () => createId(Date.UTC(2026, 11, 2, 13)));
+
+    expect(new Set(ids).size).toBe(5000);
+    for (const id of ids)
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
 });
 
 describe('RECORD_ID', () => {

@@ -63,12 +63,7 @@ export class Sessions {
   async login(input: LoginRequest, ip: string): Promise<UserRecord> {
     const locked = this.limiter.start(ip, input.username);
     if (locked !== null)
-      throw new ApiError(
-        429,
-        'auth.tooManyAttempts',
-        'Too many failed logins. Please wait and try again.',
-        locked,
-      );
+      throw tooManyAttempts('Too many failed logins. Please wait and try again.', locked);
 
     let success = false;
     try {
@@ -88,6 +83,26 @@ export class Sessions {
       return user;
     } finally {
       this.limiter.finish(ip, input.username, success);
+    }
+  }
+
+  /**
+   * Whether `password` is the password of a logged-in user who enters it again: to confirm a
+   * dangerous action or to change it. A wrong one counts toward the user's login limit (not toward
+   * an address), so a session cannot be used to guess the password; a right one forgets the
+   * failures, as a login does. While the username is locked it throws 429 `auth.tooManyAttempts`
+   * without checking.
+   */
+  async recheck(user: UserRecord, password: string): Promise<boolean> {
+    const locked = this.limiter.start(undefined, user.username);
+    if (locked !== null)
+      throw tooManyAttempts('Too many wrong passwords. Please wait and try again.', locked);
+    let success = false;
+    try {
+      success = await this.users.checkPassword(user, password);
+      return success;
+    } finally {
+      this.limiter.finish(undefined, user.username, success);
     }
   }
 
@@ -151,6 +166,25 @@ export class Sessions {
   }
 }
 
+/** 429 `auth.tooManyAttempts`, with how long to wait in `details.retryAfterSeconds`. */
+function tooManyAttempts(message: string, wait: { retryAfterSeconds: number }): ApiError {
+  return new ApiError(429, 'auth.tooManyAttempts', message, wait);
+}
+
+/** Runs a handler's work; a 429 `auth.tooManyAttempts` also gets the header `Retry-After`. */
+export async function withRetryAfter<T>(response: Response, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'auth.tooManyAttempts')
+      response.setHeader(
+        'Retry-After',
+        String((error.details as { retryAfterSeconds: number }).retryAfterSeconds),
+      );
+    throw error;
+  }
+}
+
 /** One cookie from a Cookie header, or undefined. */
 export function readCookie(header: string | undefined, name: string): string | undefined {
   if (header === undefined) return undefined;
@@ -176,18 +210,10 @@ export function addSessionRoutes(routes: ModuleRoutes, users: Users, sessions: S
     path: '/login',
     access: 'public',
     handler: async (request, response) => {
-      let user: UserRecord;
-      try {
-        // request.ip is the address of the connection (a reverse proxy's, if there is one).
-        user = await sessions.login(readLogin(request.body), request.ip ?? 'unknown');
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 429)
-          response.setHeader(
-            'Retry-After',
-            String((error.details as { retryAfterSeconds: number }).retryAfterSeconds),
-          );
-        throw error;
-      }
+      // request.ip is the address of the connection (a reverse proxy's, if there is one).
+      const user = await withRetryAfter(response, () =>
+        sessions.login(readLogin(request.body), request.ip ?? 'unknown'),
+      );
       sessions.issue(request, response, user);
       const answer: Session = {
         user: users.toAuthUser(user),

@@ -102,9 +102,11 @@ and paying while orders arrive.
 
 - `orders_bills`: `tableId`, `status` (`open` or `paid`), `paidAt`, `paidBy`. One open bill per
   table.
-- `orders_orders`: `billId`, `sentBy` (user id). The id is chosen by the client.
+- `orders_orders`: `billId`, `sentBy` (user id). The id is chosen by the client: 1 to 64 letters,
+  digits, `-` and `_` (a UUID); any other id is 400 `orders.invalidOrder`.
 - `orders_lines`: `orderId`, `billId`, `itemId`, snapshot `name` and `priceCents`, `qty`, `note`,
-  `position` (place in the bill; the bill view sorts by it).
+  `position` (place in the bill; the bill view sorts by it). New lines come after the highest place
+  of the bill, also after lines a cancellation removed, so no place is given twice.
 
 ## API
 

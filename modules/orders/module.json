@@ -1,7 +1,7 @@
 {
   "id": "orders",
   "name": "Orders",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
   "provides": ["orders@1"],

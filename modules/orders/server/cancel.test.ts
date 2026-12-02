@@ -8,6 +8,7 @@ import {
 } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
+import { LINES, type LineRecord } from './index';
 import { startOrders, stopAll } from './testing';
 
 afterEach(stopAll);
@@ -72,6 +73,31 @@ describe('orders@1 cancelLines', () => {
     ]);
     expect((await bill('t1'))!.lines.map((l) => [l.id, l.qty])).toEqual([[first.lines[0]!.id, 1]]);
     expect(announced).toEqual([cancelled]);
+  });
+
+  it('places lines sent after a cancellation after all earlier ones, removed ones included', async () => {
+    const { send, bill, orders, storage } = await start();
+    const a = await send('t1', [{ itemId: 'cola', qty: 1 }]);
+    const b = await send('t1', [{ itemId: 'beer', qty: 1 }]);
+    const c = await send('t1', [{ itemId: 'cola', qty: 1 }]);
+    await orders.cancelLines(request([a.lines[0]!.id], 1));
+    await orders.cancelLines(request([b.lines[0]!.id], 1));
+
+    const d = await send('t1', [
+      { itemId: 'beer', qty: 1 },
+      { itemId: 'cola', qty: 1 },
+    ]);
+
+    expect((await bill('t1'))!.lines.map((l) => l.id)).toEqual([
+      c.lines[0]!.id,
+      d.lines[0]!.id,
+      d.lines[1]!.id,
+    ]);
+    const stored = await storage.collection<LineRecord>(LINES.name).list({ includeDeleted: true });
+    expect(stored.map((l) => l.position).sort()).toEqual([0, 1, 2, 3, 4]);
+    // The newest line is the one sent last, so a cancellation takes from it first.
+    const cancelled = await orders.cancelLines(request([c.lines[0]!.id, d.lines[1]!.id], 1));
+    expect(cancelled.lines.map((l) => l.lineId)).toEqual([d.lines[1]!.id]);
   });
 
   it('writes the audit record in the same transaction and undoes everything if it fails', async () => {

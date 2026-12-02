@@ -62,6 +62,7 @@
   "auth.users.lastAdmin": "This is the last active admin. Make another user an admin first.",
   "auth.users.usernameTaken": "This username is taken.",
   "auth.users.passwordRequired": "Your password is not correct.",
+  "auth.users.tooManyAttempts": "Too many wrong passwords. Please wait a few minutes and try again.",
   "auth.users.passwordTooShort": "The password needs at least {min} characters.",
   "auth.users.passwordTooLong": "The password can have at most {max} characters.",
   "auth.users.invalidUsername": "Usernames have 3 to 32 characters: a to z, digits, \".\", \"_\" and \"-\".",

@@ -62,6 +62,7 @@
   "auth.users.lastAdmin": "Dies ist der letzte aktive Administrator. Machen Sie zuerst einen anderen Benutzer zum Administrator.",
   "auth.users.usernameTaken": "Dieser Benutzername ist bereits vergeben.",
   "auth.users.passwordRequired": "Ihr Passwort ist nicht korrekt.",
+  "auth.users.tooManyAttempts": "Zu viele falsche Passwörter. Bitte warten Sie einige Minuten und versuchen Sie es dann erneut.",
   "auth.users.passwordTooShort": "Das Passwort braucht mindestens {min} Zeichen.",
   "auth.users.passwordTooLong": "Das Passwort darf höchstens {max} Zeichen haben.",
   "auth.users.invalidUsername": "Benutzernamen haben 3 bis 32 Zeichen: a bis z, Ziffern, „.“, „_“ und „-“.",

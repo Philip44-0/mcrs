@@ -1,7 +1,7 @@
 {
   "id": "kitchen-display",
   "name": "Kitchen display",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
   "provides": [{ "name": "output.target@1", "multi": true }],

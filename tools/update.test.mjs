@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -13,6 +14,8 @@ import {
   parseVersion,
   planFiles,
   repositoryOf,
+  running,
+  safeFileName,
   update,
 } from './update.mjs';
 
@@ -150,5 +153,82 @@ describe('update', () => {
     const root = await folder();
     await write(root, { 'package.json': JSON.stringify({ version: '1.0.0' }), '.git/HEAD': 'x' });
     await assert.rejects(update({ root, from: 'mcrs-v1.1.0.tar.gz' }), /Git checkout/);
+  });
+
+  it('accepts the names a release lists', () => {
+    for (const name of [
+      'package.json',
+      'apps/server/dist/main.js',
+      FILE_LIST,
+      'modules/a-b/x_y.ts',
+    ])
+      assert.ok(safeFileName(name), name);
+  });
+
+  it('refuses lists that name files outside the installation, before changing anything', async () => {
+    const outside = await folder();
+    const root = path.join(outside, 'mcrs');
+    await write(outside, { 'victim.txt': 'not MCRS', 'mcrs/mcrs.config.json': '{"port":9}' });
+    await write(root, {
+      'package.json': JSON.stringify({ version: '1.0.0' }),
+      [FILE_LIST]: ['package.json', FILE_LIST].join('\n'),
+    });
+    const source = await folder();
+    await write(source, {
+      'package.json': JSON.stringify({ version: '1.1.0' }),
+      'data/x': '',
+      'mcrs.config.json': '{"port":1}',
+    });
+
+    for (const bad of [
+      '../escaped.txt',
+      'data/../mcrs.config.json',
+      '/escaped.txt',
+      'C:/escaped.txt',
+      'a\\..\\..\\escaped.txt',
+      './package.json',
+      'apps//x',
+    ]) {
+      await writeFile(path.join(source, FILE_LIST), ['package.json', bad, FILE_LIST].join('\n'));
+      await assert.rejects(installFiles(source, root), /outside of the installation/, bad);
+    }
+    // The installation's own list is checked too: the files it names that the release no longer
+    // has are removed.
+    await writeFile(path.join(source, FILE_LIST), ['package.json', FILE_LIST].join('\n'));
+    await writeFile(path.join(root, FILE_LIST), ['../victim.txt', FILE_LIST].join('\n'));
+    await assert.rejects(installFiles(source, root), /outside of the installation/);
+
+    assert.equal(
+      JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version,
+      '1.0.0',
+    );
+    assert.equal(await readFile(path.join(root, 'mcrs.config.json'), 'utf8'), '{"port":9}');
+    assert.equal(await readFile(path.join(outside, 'victim.txt'), 'utf8'), 'not MCRS');
+  });
+
+  it('refuses while something accepts connections on the port, as MCRS over HTTPS does', async () => {
+    // Only a connection is tried, so the kind of server (and its certificate) does not matter.
+    const server = createServer((socket) => socket.end());
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    const saved = process.env.PORT;
+    delete process.env.PORT;
+    try {
+      const root = await folder();
+      await write(root, {
+        'package.json': JSON.stringify({ version: '1.0.0' }),
+        'mcrs.config.json': JSON.stringify(config([])).replace('"port":9', `"port":${port}`),
+      });
+
+      await assert.rejects(
+        update({ root, from: 'mcrs-v1.1.0.tar.gz' }),
+        new RegExp(`MCRS is running \\(port ${port} is in use\\)`),
+      );
+      await new Promise((resolve) => server.close(resolve));
+      assert.equal(await running(root), null);
+    } finally {
+      if (saved !== undefined) process.env.PORT = saved;
+      server.close();
+    }
   });
 });
