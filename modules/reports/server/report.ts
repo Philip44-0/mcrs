@@ -1,4 +1,11 @@
-import type { PaidBillSummary, Report, ReportGroup, ReportRow } from '@mcrs/shared';
+import type {
+  NotedBillSummary,
+  NotedRow,
+  PaidBillSummary,
+  Report,
+  ReportGroup,
+  ReportRow,
+} from '@mcrs/shared';
 import { REPORT_GROUPS } from '@mcrs/shared';
 
 export interface ReportOptions {
@@ -44,9 +51,14 @@ class Rows {
 
 /**
  * A report of paid bills (spec 13.6): revenue and pieces per day (in the given time zone, by when
- * the bill was paid), item, category, waiter (who sent the line) and table.
+ * the bill was paid), item, category, waiter (who sent the line) and table. A bill that was noted
+ * and paid later counts for no waiter. `noted` are the bills still waiting to be paid.
  */
-export function buildReport(bills: readonly PaidBillSummary[], options: ReportOptions): Report {
+export function buildReport(
+  bills: readonly PaidBillSummary[],
+  options: ReportOptions,
+  noted: readonly NotedBillSummary[] = [],
+): Report {
   const dayOf = new Intl.DateTimeFormat('en-CA', {
     timeZone: options.timeZone,
     year: 'numeric',
@@ -73,7 +85,8 @@ export function buildReport(bills: readonly PaidBillSummary[], options: ReportOp
       groups.items.add(line.itemId, line.name, bill.id, line.qty, cents);
       const category = options.categoryOf(line.itemId);
       groups.categories.add(category ?? '', category, bill.id, line.qty, cents);
-      groups.waiters.add(line.sentBy, options.userName(line.sentBy), bill.id, line.qty, cents);
+      if (bill.payer === undefined)
+        groups.waiters.add(line.sentBy, options.userName(line.sentBy), bill.id, line.qty, cents);
       groups.tables.add(bill.tableId, bill.tableLabel, bill.id, line.qty, cents);
     }
   }
@@ -85,10 +98,24 @@ export function buildReport(bills: readonly PaidBillSummary[], options: ReportOp
     bills: bills.length,
     pieces,
     revenueCents,
+    noted: notedRows(noted),
   } as Report;
   for (const group of REPORT_GROUPS)
     report[group] = groups[group].list(group === 'days' ? 'key' : 'revenue');
   return report;
+}
+
+function notedRows(noted: readonly NotedBillSummary[]): NotedRow[] {
+  const rows = new Map<string, NotedRow>();
+  for (const bill of noted) {
+    const row = rows.get(bill.name) ?? { name: bill.name, bills: 0, totalCents: 0 };
+    row.bills++;
+    row.totalCents += bill.totalCents;
+    rows.set(bill.name, row);
+  }
+  return [...rows.values()].sort(
+    (a, b) => b.totalCents - a.totalCents || a.name.localeCompare(b.name),
+  );
 }
 
 const money = (cents: number) => (cents / 100).toFixed(2);
@@ -102,7 +129,7 @@ function cell(value: string | number): string {
 
 /**
  * The report as CSV (RFC 4180, comma, UTF-8 with BOM so spreadsheets read umlauts): one row per
- * group entry, with a first row for the total. Amounts with a decimal point and two places.
+ * group entry, with a first row for the total, and at the end the noted bills per name. Amounts with a decimal point and two places.
  */
 export function toCsv(report: Report): string {
   const rows: Array<Array<string | number>> = [
@@ -112,5 +139,7 @@ export function toCsv(report: Report): string {
   for (const group of REPORT_GROUPS)
     for (const row of report[group])
       rows.push([group, row.key, row.name ?? '', row.pieces, row.bills, money(row.revenueCents)]);
+  for (const row of report.noted)
+    rows.push(['noted', row.name, row.name, '', row.bills, money(row.totalCents)]);
   return '﻿' + rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }

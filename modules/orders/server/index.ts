@@ -2,6 +2,7 @@ import type { ServerModule } from '@mcrs/core-server';
 import { ApiError, Reject, type Tx } from '@mcrs/shared';
 import { cancelLines } from './cancel';
 import { paidBills } from './paid-bills';
+import { listNoted, noteBill, parseName, settleBill } from './note';
 import { payBill } from './pay';
 import { parseOrder, sendOrder } from './send';
 import type {
@@ -24,10 +25,18 @@ import type {
  */
 export const BILLS: CollectionDef = {
   name: 'orders_bills',
-  schemaVersion: 2,
-  // 2: paidAt and paidBy (the storage adds the empty columns; open bills have none)
-  fields: { tableId: 'string', status: 'string', paidAt: 'datetime', paidBy: 'string' },
-  migrations: { 2: async () => {} },
+  schemaVersion: 3,
+  // 2: paidAt and paidBy; 3: noted bills (the storage adds the empty columns)
+  fields: {
+    tableId: 'string',
+    status: 'string',
+    paidAt: 'datetime',
+    paidBy: 'string',
+    notedAt: 'datetime',
+    notedBy: 'string',
+    noteName: 'string',
+  },
+  migrations: { 2: async () => {}, 3: async () => {} },
   indexes: [['status'], ['tableId']],
 };
 
@@ -38,6 +47,10 @@ export interface BillRecord extends BaseRecord {
   paidAt: string | null;
   /** Who closed it; null while it is open. */
   paidBy: string | null;
+  /** For a noted bill: when, by whom, and who will pay (null otherwise). */
+  notedAt?: string | null;
+  notedBy?: string | null;
+  noteName?: string | null;
 }
 
 /** The orders ("rounds") sent for a bill. Their ids are chosen by the client (spec 13.3). */
@@ -197,6 +210,37 @@ const orders: ServerModule = {
       handler: async (request, response) => {
         const user = response.locals.user as AuthUser;
         const bill = await payBill(deps, String(request.params.billId), user.id);
+        response.json({ bill });
+      },
+    });
+
+    // Noting closes the bill too, but nobody has paid yet (spec 13.3, step 7).
+    context.routes.add({
+      method: 'POST',
+      path: '/bills/:billId/note',
+      access: staff,
+      handler: async (request, response) => {
+        const name = parseName(request.body);
+        const user = response.locals.user as AuthUser;
+        const bill = await noteBill(deps, String(request.params.billId), user.id, name);
+        response.json({ bill });
+      },
+    });
+    context.routes.add({
+      method: 'GET',
+      path: '/noted',
+      access: { roles: ['admin'] },
+      handler: async (_request, response) => {
+        response.json({ bills: await listNoted(storage, tables) });
+      },
+    });
+    context.routes.add({
+      method: 'POST',
+      path: '/noted/:billId/settle',
+      access: { roles: ['admin'] },
+      handler: async (request, response) => {
+        const user = response.locals.user as AuthUser;
+        const bill = await settleBill(storage, String(request.params.billId), user.id);
         response.json({ bill });
       },
     });

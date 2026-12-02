@@ -8,6 +8,7 @@ displays themselves are modules of their own: they provide `output.target@1` (on
 
 - `orders.order.sent` → an **order ticket** (`order-ticket`) with the table, the order's lines,
   quantities and notes.
+- `orders.bill.noted` → a **receipt** that also says who pays later (`payer`).
 - `orders.bill.paid` → a **receipt** (`receipt`) with all lines of the bill, the total and the time.
 
 Each line carries `path`, the names of its category and sub-category (from `catalog@1`). The types

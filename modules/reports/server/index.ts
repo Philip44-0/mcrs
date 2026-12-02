@@ -58,7 +58,9 @@ const reports: ServerModule = {
     const auth = context.capabilities.get<AuthProvider>('auth@1');
 
     const report = async (query: Query): Promise<Report> => {
-      const bills = await orders.listPaidBills({ from: query.from, to: query.to });
+      const range = { from: query.from, to: query.to };
+      const bills = await orders.listPaidBills(range);
+      const noted = await orders.listNotedBills(range);
       const itemIds = new Set(bills.flatMap((bill) => bill.lines.map((line) => line.itemId)));
       const userIds = new Set(bills.flatMap((bill) => bill.lines.map((line) => line.sentBy)));
       const categories = new Map<string, string | null>();
@@ -71,11 +73,12 @@ const reports: ServerModule = {
         const user = await auth.findUser?.(userId).catch(() => null);
         names.set(userId, user?.displayName ?? null);
       }
-      return buildReport(bills, {
+      const options = {
         ...query,
-        categoryOf: (itemId) => categories.get(itemId) ?? null,
-        userName: (userId) => names.get(userId) ?? null,
-      });
+        categoryOf: (itemId: string) => categories.get(itemId) ?? null,
+        userName: (userId: string) => names.get(userId) ?? null,
+      };
+      return buildReport(bills, options, noted);
     };
 
     context.routes.add({

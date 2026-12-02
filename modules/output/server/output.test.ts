@@ -190,6 +190,28 @@ describe('the output module', () => {
     expect(till.jobs[0]!.orderId).toBeUndefined();
   });
 
+  it('prints a receipt for a noted bill too, with who pays later', async () => {
+    const till = target('till', { accepts: ['receipt'] });
+    const { orders, events } = await start([till]);
+
+    const { paidAt: _paidAt, paidBy: _paidBy, ...closed } = paid;
+    orders.emit('orders.bill.noted', {
+      ...closed,
+      name: 'Fire brigade',
+      notedAt: '2026-11-30T12:00:00.000Z',
+      notedBy: 'u1',
+    });
+    await events.idle();
+
+    expect(till.jobs[0]).toMatchObject({
+      type: 'receipt',
+      billId: 'b1',
+      totalCents: 1800,
+      payer: 'Fire brigade',
+    });
+    expect(till.jobs[0]!.paidAt).toBeUndefined();
+  });
+
   it('keeps going when a target fails, logs it and lists it for the admins', async () => {
     const broken = target('bar', { fail: 'printer offline' });
     const kitchen = target('kitchen');

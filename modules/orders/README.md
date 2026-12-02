@@ -61,6 +61,16 @@ new pieces are named in the confirmation and discarded. The bill becomes read-on
 the commit, with the bill's lines (for receipts). The waiter returns to the table selection, where the table is free; its next order opens
 a fresh bill.
 
+## Noting instead of paying
+
+**Note**, next to **Pay**, is for somebody who pays later (a club, a regular guest). A field asks
+**Who pays?**; **Save note** closes the bill under that name. The table is free and a receipt is
+printed as when paying, with the name on it. The amount is no revenue yet and counts for nobody.
+
+Admins see these bills on the admin home page under **Noted bills** (`/admin/noted`) and press
+**Mark as paid** when the money is in. From then on the amount is revenue of that day, for no
+waiter.
+
 ## Without a connection
 
 An order that gets no answer stays pending and is sent again with the same id, so it is never stored
@@ -115,6 +125,9 @@ and paying while orders arrive.
 | `GET /api/orders/tables`                 | `waiter`, `admin` | `{ tables }`: `{ id, label, openBillId }`                                                     |
 | `GET /api/orders/bills/:tableId`         | `waiter`, `admin` | `{ table, bill }`: the open bill and its sent lines, or `bill: null`                          |
 | `POST /api/orders/bills/:tableId/orders` | `waiter`, `admin` | 201 `{ order }` (200 for an identical repeat); body `{ id, lines: [{ itemId, qty, note? }] }` |
+| `POST /api/orders/bills/:billId/note`    | `waiter`, `admin` | `{ bill }` (`NotedBill`); body `{ name }`                                                     |
+| `GET /api/orders/noted`                  | `admin`           | `{ bills }`: noted and not paid yet                                                           |
+| `POST /api/orders/noted/:billId/settle`  | `admin`           | `{ bill }`: `{ id, totalCents, paidAt }`                                                      |
 | `POST /api/orders/bills/:billId/pay`     | `waiter`, `admin` | `{ bill }`: `{ id, tableId, totalCents, paidAt, paidBy }`                                     |
 
 `tables` holds only active tables, in the order of `tables@1`. `openBillId` is null when the table

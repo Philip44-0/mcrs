@@ -43,5 +43,15 @@
   "orders.payConfirm": "Paid",
   "orders.payCancel": "Cancel",
   "orders.payFailed": "Paying did not work. Please try again.",
-  "orders.billPaidAlready": "This bill was paid already."
+  "orders.billPaidAlready": "This bill was paid already.",
+  "orders.noteBill": "Note",
+  "orders.noteBill.who": "Who pays?",
+  "orders.noteBill.hint": "The table becomes free. The amount counts only once it is paid.",
+  "orders.noteBill.confirm": "Save note",
+  "orders.noted.title": "Noted bills",
+  "orders.noted.empty": "No bill is waiting to be paid.",
+  "orders.noted.markPaid": "Mark as paid",
+  "orders.noted.confirmTitle": "Has {name} paid?",
+  "orders.noted.failed": "The bill could not be marked as paid.",
+  "orders.noted.loadFailed": "The noted bills could not be loaded."
 }

@@ -1,24 +1,37 @@
 import type { EventOutbox, ModuleHooks } from '@mcrs/core-server';
-import { ApiError, type PaidBill, type StorageProvider } from '@mcrs/shared';
+import { ApiError, type BillLine, type PaidBill, type StorageProvider } from '@mcrs/shared';
 import { lineView, type BillRecord, type LineRecord } from './index';
 
-interface Deps {
+export interface Deps {
   storage: StorageProvider;
   hooks: ModuleHooks;
   outbox: () => EventOutbox;
 }
 
+/** What closing an open bill knows; `close` says how it is closed. */
+export interface ClosedBill {
+  id: string;
+  tableId: string;
+  totalCents: number;
+  /** When it was closed (`Date.toISOString()`). */
+  at: string;
+  lines: BillLine[];
+}
+
 /**
- * Pays a bill (spec 13.3, step 6), in one transaction: the bill has to exist and be open; the guards
- * `orders.bill.paying` run; the bill is marked paid with the time and the user. Only after the commit
- * is `orders.bill.paid` announced. A paid bill is read-only: the next order of the table opens a new
- * bill, because sending only ever looks for an open one.
+ * Closes an open bill, in one transaction: the bill has to exist and be open; the guards
+ * `orders.bill.paying` run; `close` gives the fields to store and the result, which it may announce
+ * through the outbox. Events go out only after the commit.
  */
-export async function payBill(deps: Deps, billId: string, paidBy: string): Promise<PaidBill> {
+export async function closeBill<T>(
+  deps: Deps,
+  billId: string,
+  close: (bill: ClosedBill, outbox: EventOutbox) => { patch: Partial<BillRecord>; result: T },
+): Promise<T> {
   const { storage, hooks } = deps;
   const outbox = deps.outbox();
   try {
-    const paid = await storage.transaction(async (tx) => {
+    const closed = await storage.transaction(async (tx) => {
       const bills = storage.collection<BillRecord>('orders_bills');
       const bill = await bills.get(billId, { tx });
       if (bill === null)
@@ -36,23 +49,36 @@ export async function payBill(deps: Deps, billId: string, paidBy: string): Promi
         tx,
       );
 
-      const paidAt = new Date().toISOString();
-      await bills.update(billId, { status: 'paid', paidAt, paidBy }, { tx, ifRev: bill.rev });
-      const result: PaidBill = {
-        id: billId,
-        tableId: bill.tableId,
-        totalCents,
-        paidAt,
-        paidBy,
-        lines: lines.map(lineView),
-      };
-      outbox.emit('orders.bill.paid', result);
+      const { patch, result } = close(
+        {
+          id: billId,
+          tableId: bill.tableId,
+          totalCents,
+          at: new Date().toISOString(),
+          lines: lines.map(lineView),
+        },
+        outbox,
+      );
+      await bills.update(billId, patch, { tx, ifRev: bill.rev });
       return result;
     });
     outbox.flush();
-    return paid;
+    return closed;
   } catch (error) {
     outbox.discard();
     throw error;
   }
+}
+
+/**
+ * Pays a bill (spec 13.3, step 6): it is marked paid with the time and the user, and after the commit
+ * `orders.bill.paid` is announced. A paid bill is read-only: the next order of the table opens a new
+ * bill, because sending only ever looks for an open one.
+ */
+export function payBill(deps: Deps, billId: string, paidBy: string): Promise<PaidBill> {
+  return closeBill(deps, billId, ({ at, ...bill }, outbox) => {
+    const result: PaidBill = { ...bill, paidAt: at, paidBy };
+    outbox.emit('orders.bill.paid', result);
+    return { patch: { status: 'paid', paidAt: at, paidBy }, result };
+  });
 }

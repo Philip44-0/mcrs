@@ -147,6 +147,41 @@ describe('a report', () => {
   });
 });
 
+const noted = (name: string, totalCents: number) => ({
+  id: `n-${name}-${totalCents}`,
+  tableId: 't1',
+  tableLabel: 'B1',
+  name,
+  totalCents,
+  notedAt: '2026-11-29T12:00:00.000Z',
+});
+
+describe('noted bills in a report (#179)', () => {
+  it('lists them per name beside the revenue, highest first, also in the CSV', () => {
+    const report = buildReport([], options, [
+      noted('Anna', 100),
+      noted('Fire brigade', 700),
+      noted('Anna', 250),
+    ]);
+    expect(report.revenueCents).toBe(0);
+    expect(report.noted).toEqual([
+      { name: 'Fire brigade', bills: 1, totalCents: 700 },
+      { name: 'Anna', bills: 2, totalCents: 350 },
+    ]);
+    expect(toCsv(report)).toContain('noted,Anna,Anna,,2,3.50');
+  });
+
+  it('counts a bill that was paid later as revenue, but for no waiter', () => {
+    const settled = bill('b9', 't1', 'B1', '2026-11-29T12:00:00.000Z', [
+      line('x', 'X', 2, 100, 'u1'),
+    ]);
+    const report = buildReport([{ ...settled, payer: 'Anna' }], options);
+    expect(report.revenueCents).toBe(200);
+    expect(report.items).toHaveLength(1);
+    expect(report.waiters).toEqual([]);
+  });
+});
+
 const users: Record<string, AuthUser> = {
   admin: { id: 'u1', username: 'anna', displayName: 'Anna', roles: ['admin'] },
   waiter: { id: 'u2', username: 'bert', displayName: 'Bert', roles: ['waiter'] },
@@ -160,7 +195,8 @@ async function start() {
     findUser: async (id) => Object.values(users).find((user) => user.id === id) ?? null,
   };
   const asked: Array<{ from: string; to: string }> = [];
-  const orders: Pick<OrdersProvider, 'listPaidBills'> = {
+  const orders: Pick<OrdersProvider, 'listPaidBills' | 'listNotedBills'> = {
+    listNotedBills: async () => [noted('Fire brigade', 700)],
     listPaidBills: async (range) => {
       asked.push(range);
       return BILLS;
@@ -212,6 +248,7 @@ describe('the reports routes', () => {
     expect(report.revenueCents).toBe(2500);
     expect(report.waiters[0]).toMatchObject({ key: 'u2', name: 'Bert' });
     expect(report.categories[0]).toMatchObject({ name: 'Drinks' });
+    expect(report.noted).toEqual([{ name: 'Fire brigade', bills: 1, totalCents: 700 }]);
   });
 
   it('export the report as a JSON or CSV file', async () => {

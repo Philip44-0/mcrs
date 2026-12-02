@@ -25,5 +25,6 @@
   "reports.loadFailed": "The report could not be loaded.",
   "reports.period": "Period: {period}",
   "reports.chooseDays": "Choose days",
-  "reports.closingLink": "Report"
+  "reports.closingLink": "Report",
+  "reports.noted": "Noted, not paid yet"
 }

@@ -23,6 +23,7 @@ const report: Report = {
   ],
   categories: [],
   waiters: [{ key: 'u9', name: null, pieces: 5, bills: 2, revenueCents: 2500 }],
+  noted: [{ name: 'Fire brigade', bills: 1, totalCents: 700 }],
   tables: [],
 };
 

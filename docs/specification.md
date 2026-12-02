@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.84 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.85 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -487,6 +487,7 @@ export interface CatalogProvider {
 export interface OrdersProvider {
   // from inclusive, to exclusive (ISO 8601); oldest first
   listPaidBills(range: { from: string; to: string }): Promise<PaidBillSummary[]>;
+  listNotedBills(range: { from: string; to: string }): Promise<NotedBillSummary[]>; // noted, not paid yet (0.85)
   // 13.7: guards orders.order.cancelling, newest pieces first, record() in the same transaction,
   // then the event orders.order.cancelled
   cancelLines(
@@ -598,6 +599,7 @@ shape.
 | `orders.order.cancelled`                       | event  | orders         | stock (restock), reports, live |
 | `orders.bill.paying`                           | guard  | orders         | –                              |
 | `orders.bill.paid`                             | event  | orders         | output (receipt), reports      |
+| `orders.bill.noted` (0.85)                     | event  | orders         | output (receipt)               |
 | `stock.changed`                                | event  | stock          | live                           |
 | `till.closing`                                 | guard  | till           | orders (open bills)            |
 | `till.closed`                                  | event  | till           | kitchen-display (clears)       |
@@ -1133,7 +1135,11 @@ Flow:
    - `:id` is the bill's id. Roles `waiter` and `admin`. One transaction: the bill exists (404 `orders.billNotFound`) and is open (409 `orders.billPaid`); the guards `orders.bill.paying` (`{ billId, tableId, totalCents }`) may refuse (a `Reject` becomes 409, the bill stays open); then `status: 'paid'`, `paidAt` and `paidBy` are stored (`orders_bills` schema version 2) and, after the commit, `orders.bill.paid` is announced. Answer 200 `{ bill: PaidBill }` (`{ id, tableId, totalCents, paidAt, paidBy, lines }`, also the event payload; `lines` are the sent lines in their order, for receipts).
    - Read-only: nothing changes a paid bill. Sending looks only for an open bill of the table, so the next order opens a fresh one; the table selection and the bill view show the table as free.
    - Client: "Pay" in `bill.footer.actions`, shown when the table has an open bill and disabled while an order is unconfirmed. It asks for a confirmation ("Pay table B1?", "Total 8.00."); new pieces that were not sent are named there (a warning) and discarded after paying. Then it returns to `/waiter/tables`. A bill that was paid meanwhile is reported and the view reloads.
-7. Sent lines are read-only. Without the `cancellations` module they cannot be changed afterwards.
+7. **Note** (0.85): instead of paying, somebody pays later. `POST /api/orders/bills/:id/note` `{ name }` (roles `waiter`, `admin`; `name` 1 to 100 characters after trimming, else 400 `orders.invalidNote`) closes the open bill like paying does (same transaction, same guards `orders.bill.paying`, same errors), with status `noted`, the time, the user and the name. After the commit `orders.bill.noted` (`NotedBill`) is announced; `output` prints a receipt that names who pays later.
+   - A noted bill is no revenue and counts for nobody. The table is free; it does not hold up closing the till.
+   - `GET /api/orders/noted` (admins) → `{ bills: NotedBillSummary[] }`, not paid yet, oldest first. `POST /api/orders/noted/:id/settle` (admins) marks one paid (404 `orders.billNotFound`, 409 `orders.notNoted`): from then on it is revenue of that moment, with the name kept (`PaidBillSummary.payer`). Nothing is announced, so no second receipt.
+   - Client: **Note** next to **Pay** opens a field "Who pays?" and **Save note**. Admins have the page `/admin/noted` (menu entry) with **Mark as paid**, which asks first.
+8. Sent lines are read-only. Without the `cancellations` module they cannot be changed afterwards.
 
 ### 13.4 `stock`
 
@@ -1154,7 +1160,7 @@ Flow:
 
 ### 13.5 `output`
 
-- Listens to `orders.order.sent` and `orders.bill.paid`, creates jobs (`order-ticket`, `receipt`). Types in `packages/shared/src/output.ts`.
+- Listens to `orders.order.sent`, `orders.bill.paid` and `orders.bill.noted` (0.85: the receipt carries `payer`), creates jobs (`order-ticket`, `receipt`). Types in `packages/shared/src/output.ts`.
 - Targets implement the multi-provider capability `output.target@1`. A module provides a capability only once, so a driver of several devices (several printers) provides `output.targets@1` instead (0.79, also multi): `OutputTargetSource { targets(): Promise<readonly OutputTarget[]> }`. `output` reads both, the lists anew for every job, so a printer added on the settings page gets jobs at once; a list that cannot be read is logged and skipped.
 
 ```ts
@@ -1185,11 +1191,12 @@ export interface OutputJob {
 
 ### 13.6 `reports`
 
-Uses only the `orders@1` contract (`listPaidBills`) for the bills; it never reads the orders collections. Categories (the top level of an item's path) come from `catalog@1`, waiter names from `AuthProvider.findUser` (optional in `auth@1`; it also finds deactivated and deleted users).
+Uses only the `orders@1` contract (`listPaidBills`, `listNotedBills`) for the bills; it never reads the orders collections. Categories (the top level of an item's path) come from `catalog@1`, waiter names from `AuthProvider.findUser` (optional in `auth@1`; it also finds deactivated and deleted users).
 
 - `GET /api/reports/summary?from&to&tz` (admins) → `{ report: Report }` (`packages/shared/src/reports.ts`): bills, pieces and revenue in total, and rows (`key`, `name`, `pieces`, `bills`, `revenueCents`) per **day** (by when the bill was paid, counted in the time zone `tz`, oldest first), **item**, **category**, **waiter** (who sent the line) and **table** (highest revenue first). `name` is null for what is no longer known (removed table, item no longer in the catalog, unknown user). `from`/`to` are ISO 8601 (to exclusive), at most 366 days; otherwise 400 `reports.invalidRange`.
 - `GET /api/reports/export?…&format=csv|json` → the same report as a file `mcrs-report-<first day>.csv|json`. CSV: RFC 4180 with comma, UTF-8 with BOM, columns `group,key,name,pieces,bills,revenue`, a `total` row first, amounts with a decimal point; texts that start like a formula get a leading `'`.
 - `/admin/reports` (menu entry): from and to (local days, quick choices Today, Yesterday, This month), totals, one grouping at a time, export links. With `?from&to` in the address (exact ISO 8601 times, 0.80) it shows that period instead ("Period: 30.11.2026, 18:00 – 23:40", **Choose days** returns to days).
+- **Noted bills** (0.85, 13.3 step 7): not part of any total or row above. `report.noted` lists those noted in the period and not paid yet, per name (`name`, `bills`, `totalCents`), highest first; the page shows them as "Noted, not paid yet" and the CSV adds `noted` rows. A noted bill that was paid later is revenue of the day it was paid, in every group but **waiter**.
 - On every closing of the till (13.10) the module puts a link **Report** to that period (slot `till.closing.links`, 0.83; the first closing, which has no start: from a year before). It knows the till only through the slot and `TILL_CLOSING`; without the till module nothing fills the slot.
 - Removing the module affects nothing else.
 
@@ -1338,6 +1345,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.85    | Noted bills (13.3 step 7): note instead of paying, `orders.bill.noted`, `/admin/noted`, `listNotedBills`, receipt with `payer`, noted amounts in reports.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 0.84    | Password fields get an eye button that shows the password while held down (`PasswordInput`, 11.2).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 0.83    | Modularity gaps closed: every module gets its own view of `storage@1`, which refuses the collections of other modules (5, 7.1, 14, 16); closings of the till get the slot `till.closing.links`, which `reports` and `cancellations` fill, instead of checks for their ids (11.2, 13.6, 13.7, 13.10); the handshake's `serviceWorker` comes from the client capability `service-worker@1` that `pwa` declares (6.2, 7, 9, 13.8); a module that replaces `settings` keeps its id (12.2, open decision 9); module boot scripts (`client/boot.js` into `/boot.js`), the theme's now in its module (11.1, 11.4); tests use stand-ins for other modules, and the removal test checks the imports of tests and of the core and the client without each module (17); the tables of sections 5, 7 and 13 follow the `module.json` files, checked by `tools/spec-tables.test.mjs`. |
 | 0.82    | Review fixes: `createId()` keeps the order within a millisecond (7.1); `orders` answers 400 for ids the storage refuses and puts new lines after cancelled ones (13.3); `auth` counts re-entered passwords toward the login limit and hashes outside transactions (12.1, 16); `kitchen-display` deletes done tickets (13.5a); update: port check also for HTTPS.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |

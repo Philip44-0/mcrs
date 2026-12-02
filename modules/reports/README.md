@@ -22,6 +22,9 @@ pieces sold, and below that one grouping at a time: per day, item, category, wai
 - What is no longer known is named as such: a removed table, items no longer in the menu (their
   category is unknown), an unknown user.
 
+Bills that were noted and are not paid yet are not part of the revenue; they are listed below as
+**Noted, not paid yet**, per name. Once marked paid, they count on that day, but for no waiter.
+
 ## Server
 
 | Request                                               | Answer               |

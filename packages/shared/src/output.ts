@@ -4,7 +4,7 @@
  * `output.target@1`.
  */
 
-/** What a job is: a ticket for the kitchen or bar, or the receipt of a paid bill. */
+/** What a job is: a ticket for the kitchen or bar, or the receipt of a closed (paid or noted) bill. */
 export type OutputJobType = 'order-ticket' | 'receipt';
 
 export const OUTPUT_JOB_TYPES: readonly OutputJobType[] = ['order-ticket', 'receipt'];
@@ -36,6 +36,8 @@ export interface OutputJob {
   totalCents?: number;
   /** When the bill was paid, for a `receipt`. */
   paidAt?: string;
+  /** For the receipt of a noted bill (nobody has paid yet): who will pay. */
+  payer?: string;
 }
 
 /** The contract `output.target@1` (multi): a printer, a display, … */

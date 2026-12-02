@@ -1,5 +1,5 @@
 import type { Orderable } from './catalog';
-import type { OrderCancelled, PaidBill, SendOrderLine, SentOrder } from './orders';
+import type { NotedBill, OrderCancelled, PaidBill, SendOrderLine, SentOrder } from './orders';
 import type { TillClosing, TillClosingCheck } from './till';
 
 /**
@@ -21,6 +21,8 @@ export interface EventPayloads {
   'orders.order.sent': SentOrder;
   /** After the commit of paying a bill. */
   'orders.bill.paid': PaidBill;
+  /** After the commit of noting a bill (somebody pays it later). */
+  'orders.bill.noted': NotedBill;
   /** After the commit of a cancellation (spec 13.7), for example to restock. */
   'orders.order.cancelled': OrderCancelled;
   /** After the till was closed (spec 13.10), for example to clear the kitchen display. */
@@ -34,7 +36,7 @@ export interface GuardPayloads {
     tableId: string;
     lines: SendOrderLine[];
   };
-  /** Before a bill is closed; a guard may refuse (for example while something is still open). */
+  /** Before a bill is closed (paid or noted); a guard may refuse (for example while something is still open). */
   'orders.bill.paying': { billId: string; tableId: string; totalCents: number };
   /** Before sent lines are cancelled; a guard may refuse (approval rules). */
   'orders.order.cancelling': {
