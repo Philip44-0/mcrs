@@ -16,6 +16,13 @@ export interface ReportRow {
   revenueCents: number;
 }
 
+/** The noted bills of one name that are not paid yet (not part of the revenue). */
+export interface NotedRow {
+  name: string;
+  bills: number;
+  totalCents: number;
+}
+
 export interface Report {
   /** The range (ISO 8601): from inclusive, to exclusive. */
   from: string;
@@ -32,6 +39,8 @@ export interface Report {
   categories: ReportRow[];
   waiters: ReportRow[];
   tables: ReportRow[];
+  /** Noted in the range and not paid yet, per name, highest amount first. */
+  noted: NotedRow[];
 }
 
 /** The groups of a report, in the order they are shown and exported. */

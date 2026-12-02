@@ -38,14 +38,45 @@ import en from '../i18n/en.json';
 })
 export class OrdersMenuEntry {}
 
+/** The noted bills on the admin home page (slot `area.menu.admin`). */
+@Component({
+  selector: 'mcrs-orders-noted-entry',
+  imports: [RouterLink, TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<a class="mcrs-orders-entry-link" routerLink="/admin/noted">{{
+    'orders.noted.title' | t
+  }}</a>`,
+  styles: `
+    .mcrs-orders-entry-link {
+      display: flex;
+      align-items: center;
+      min-height: 4rem;
+      padding: 0 var(--mcrs-space-3);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+      color: var(--mcrs-color-text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+  `,
+})
+export class NotedMenuEntry {}
+
 /**
  * The client part of the orders module (spec 13.3): the waiter's table selection, the draft bill of
- * every table (`ORDER_DRAFT`, used by the catalog's item tiles), the bill bar (`shell.bottom`) and
- * the bill view at /waiter/t/:tableId/bill.
+ * every table (`ORDER_DRAFT`, used by the catalog's item tiles), the bill bar (`shell.bottom`), the
+ * bill view at /waiter/t/:tableId/bill and, for admins, the noted bills at /admin/noted.
  */
 const orders: ClientModule = {
   id: 'orders',
   routes: [
+    {
+      area: 'admin',
+      path: 'noted',
+      loadComponent: () => import('./noted.page').then((m) => m.NotedPage),
+      data: { parent: '/admin' },
+    },
     {
       area: 'waiter',
       path: 'tables',
@@ -62,6 +93,7 @@ const orders: ClientModule = {
   ],
   slots: [
     { slot: 'area.menu.waiter', component: OrdersMenuEntry, order: 10 },
+    { slot: 'area.menu.admin', component: NotedMenuEntry, order: 50 },
     { slot: 'shell.bottom', component: BillBar },
     { slot: 'bill.footer.actions', component: PayButton, order: 10 },
   ],

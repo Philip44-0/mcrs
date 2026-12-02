@@ -23,7 +23,7 @@ const admin = { roles: ['admin'] };
 
 /**
  * The output module (spec 13.5). It listens to `orders.order.sent` (an `order-ticket`) and
- * `orders.bill.paid` (a `receipt`), makes a job per target according to the routing rules (global
+ * `orders.bill.paid` or `orders.bill.noted` (a `receipt`), makes a job per target according to the routing rules (global
  * setting `rules`) and hands it to the targets (`output.target@1`, several allowed, and the lists of
  * `output.targets@1`, read anew for every job). Delivery runs
  * after the order is saved and never holds it up: a target that fails is logged and listed for the
@@ -79,6 +79,7 @@ const output: ServerModule = {
         orderId?: string;
         totalCents?: number;
         paidAt?: string;
+        payer?: string;
       },
       billLines: readonly BillLine[],
     ): Promise<void> => {
@@ -103,6 +104,7 @@ const output: ServerModule = {
             lines: chosen,
             ...(base.totalCents === undefined ? {} : { totalCents: base.totalCents }),
             ...(base.paidAt === undefined ? {} : { paidAt: base.paidAt }),
+            ...(base.payer === undefined ? {} : { payer: base.payer }),
           };
           const delivery: OutputDelivery = {
             jobId: job.id,
@@ -144,6 +146,19 @@ const output: ServerModule = {
           billId: bill.id,
           totalCents: bill.totalCents,
           paidAt: bill.paidAt,
+        },
+        bill.lines,
+      ),
+    );
+
+    context.events.on('orders.bill.noted', (bill) =>
+      dispatch(
+        'receipt',
+        {
+          tableId: bill.tableId,
+          billId: bill.id,
+          totalCents: bill.totalCents,
+          payer: bill.name,
         },
         bill.lines,
       ),

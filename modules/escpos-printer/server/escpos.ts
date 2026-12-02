@@ -21,12 +21,20 @@ export interface LayoutOptions {
 }
 
 const WORDS = {
-  en: { table: 'Table', order: 'Order', receipt: 'Receipt', total: 'Total', test: 'Test print' },
+  en: {
+    table: 'Table',
+    order: 'Order',
+    receipt: 'Receipt',
+    total: 'Total',
+    payer: 'Pays later',
+    test: 'Test print',
+  },
   de: {
     table: 'Tisch',
     order: 'Bestellung',
     receipt: 'Rechnung',
     total: 'Summe',
+    payer: 'Zahlt später',
     test: 'Testdruck',
   },
 } as const;
@@ -102,6 +110,9 @@ export function layout(job: OutputJob, options: LayoutOptions): PrintLine[] {
   out.push({ text: words.receipt, align: 'center', big: true, bold: true });
   out.push({ text: `${words.table} ${job.table.label}`, align: 'center' });
   out.push({ text: time, align: 'center' });
+  if (job.payer)
+    for (const text of wrap(`${words.payer}: ${job.payer}`, width))
+      out.push({ text, align: 'center', bold: true });
   out.push(rule);
   for (const line of mergeLines(job.lines)) {
     const amount = money(line.qty * line.priceCents, options.language);

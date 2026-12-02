@@ -112,3 +112,20 @@ describe('printing on paper', () => {
     expect([...encode([{ text: '→✓' }]).subarray(14, 17)]).toEqual([0x3f, 0x3f, 0x0a]);
   });
 });
+
+describe('the receipt of a noted bill (#179)', () => {
+  it('says who pays later', () => {
+    const job: OutputJob = {
+      id: 'j1',
+      type: 'receipt',
+      createdAt: '2026-11-30T12:00:00.000Z',
+      table: { id: 't1', label: 'B1' },
+      billId: 'b1',
+      lines: [],
+      totalCents: 700,
+      payer: 'Fire brigade',
+    };
+    const text = layout(job, { paperWidth: 80, language: 'de' }).map((line) => line.text);
+    expect(text).toContain('Zahlt später: Fire brigade');
+  });
+});

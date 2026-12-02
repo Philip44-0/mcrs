@@ -587,3 +587,84 @@ describe('paying', () => {
     expect(page().textContent).toContain('This bill was paid already.');
   });
 });
+
+describe('noting a bill (#179)', () => {
+  afterEach(() => localStorage.clear());
+
+  const find = <T extends Element>(page: HTMLElement, selector: string) =>
+    page.querySelector<T & HTMLElement>(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
+
+  async function openNote() {
+    const app = await start();
+    await app.go('/waiter/t/t1/bill');
+    find<HTMLButtonElement>(app.page(), '.mcrs-orders-note-open')!.click();
+    await app.settle();
+    const input = () => find<HTMLInputElement>(app.page(), '.mcrs-orders-note-name')!;
+    const confirm = () => find<HTMLButtonElement>(app.page(), '.mcrs-orders-note-confirm')!;
+    const type = async (value: string) => {
+      input().value = value;
+      input().dispatchEvent(new Event('input'));
+      await app.settle();
+    };
+    return { ...app, input, confirm, type };
+  }
+
+  it('is offered next to Pay, only with an open bill', async () => {
+    const { go, page } = await start();
+    await go('/waiter/t/t1/bill', { table: sent.table, bill: null });
+    expect(find(page(), '.mcrs-orders-note-open')).toBeNull();
+    await go('/waiter/t/t2/bill', { ...sent, table: { id: 't2', label: 'B2' } });
+    expect(find(page(), '.mcrs-orders-note-open')!.textContent!.trim()).toBe('Note');
+  });
+
+  it('asks who pays, closes the bill under that name and returns to the tables', async () => {
+    const { http, settle, confirm, type, url } = await openNote();
+    expect(confirm().disabled).toBe(true);
+    await type('   ');
+    expect(confirm().disabled).toBe(true);
+    await type(' Fire brigade ');
+
+    confirm().click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const request = http.expectOne('/api/orders/bills/b1/note');
+    expect(request.request.body).toEqual({ name: 'Fire brigade' });
+    request.flush({ bill: { id: 'b1' } });
+    await settle();
+    http.match('/api/orders/tables').forEach((r) => r.flush({ tables: [] }));
+    await settle();
+
+    expect(url()).toBe('/waiter/tables');
+  });
+
+  it('warns about new pieces that were not sent', async () => {
+    const { draft, page, go, settle } = await start();
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+    find<HTMLButtonElement>(page(), '.mcrs-orders-note-open')!.click();
+    await settle();
+    expect(page().textContent).toContain('1 new pieces were not sent');
+  });
+
+  it('can be closed again without doing anything', async () => {
+    const { http, page, settle } = await openNote();
+    find<HTMLButtonElement>(page(), '.mcrs-orders-note-cancel')!.click();
+    await settle();
+    expect(find(page(), '.mcrs-orders-note-name')).toBeNull();
+    http.expectNone('/api/orders/bills/b1/note');
+  });
+
+  it('says so when the bill was closed meanwhile', async () => {
+    const { http, settle, confirm, type, page } = await openNote();
+    await type('Anna');
+    confirm().click();
+    await new Promise((resolve) => setTimeout(resolve));
+    http
+      .expectOne('/api/orders/bills/b1/note')
+      .flush(
+        { error: { code: 'orders.billPaid', message: 'x' } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle({ table: sent.table, bill: null });
+    expect(page().textContent).toContain('This bill was paid already.');
+  });
+});

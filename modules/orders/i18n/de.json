@@ -43,5 +43,15 @@
   "orders.payConfirm": "Bezahlt",
   "orders.payCancel": "Abbrechen",
   "orders.payFailed": "Die Zahlung ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
-  "orders.billPaidAlready": "Diese Rechnung wurde bereits bezahlt."
+  "orders.billPaidAlready": "Diese Rechnung wurde bereits bezahlt.",
+  "orders.noteBill": "Notiz",
+  "orders.noteBill.who": "Wer bezahlt?",
+  "orders.noteBill.hint": "Der Tisch wird frei. Der Betrag zählt erst, wenn er bezahlt ist.",
+  "orders.noteBill.confirm": "Notiz speichern",
+  "orders.noted.title": "Notierte Rechnungen",
+  "orders.noted.empty": "Keine Rechnung wartet auf Bezahlung.",
+  "orders.noted.markPaid": "Als bezahlt markieren",
+  "orders.noted.confirmTitle": "Hat {name} bezahlt?",
+  "orders.noted.failed": "Die Rechnung konnte nicht als bezahlt markiert werden.",
+  "orders.noted.loadFailed": "Die notierten Rechnungen konnten nicht geladen werden."
 }

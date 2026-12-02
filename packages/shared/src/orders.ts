@@ -1,7 +1,13 @@
 import type { Tx } from './storage';
 
-/** A bill (spec 13.3): one open bill per table; it is closed by paying. */
-export type BillStatus = 'open' | 'paid';
+/**
+ * A bill (spec 13.3): one open bill per table. It is closed by paying, or noted: somebody pays later
+ * and it counts as revenue only once an admin marks it paid.
+ */
+export type BillStatus = 'open' | 'noted' | 'paid';
+
+/** The longest name of who will pay a noted bill. */
+export const MAX_NOTE_NAME = 100;
 
 /** A table as the waiter's table selection shows it (`GET /api/orders/tables`). */
 export interface WaiterTable {
@@ -65,6 +71,30 @@ export interface PaidBill {
   lines: BillLine[];
 }
 
+/** A noted bill: the answer of noting and the payload of the event `orders.bill.noted`. */
+export interface NotedBill {
+  id: string;
+  tableId: string;
+  totalCents: number;
+  /** Who will pay, as typed. */
+  name: string;
+  notedAt: string;
+  /** The id of the user who noted it. */
+  notedBy: string;
+  lines: BillLine[];
+}
+
+/** A noted bill that is not paid yet, for the admin's list and the reports. */
+export interface NotedBillSummary {
+  id: string;
+  tableId: string;
+  /** The table's label now; null when the table no longer exists. */
+  tableLabel: string | null;
+  name: string;
+  totalCents: number;
+  notedAt: string;
+}
+
 /** A line of a paid bill for reports: with who sent it and when. */
 export interface PaidBillLine extends BillLine {
   /** The id of the user who sent the order of this line. */
@@ -82,6 +112,8 @@ export interface PaidBillSummary {
   totalCents: number;
   paidAt: string;
   paidBy: string;
+  /** Who paid it later, when it was noted first (it then counts for no waiter). */
+  payer?: string;
   /** Its lines in the order they were sent. */
   lines: PaidBillLine[];
 }
@@ -93,6 +125,8 @@ export interface PaidBillSummary {
 export interface OrdersProvider {
   /** The bills paid from `from` (inclusive) to `to` (exclusive), ISO 8601, oldest first. */
   listPaidBills(range: { from: string; to: string }): Promise<PaidBillSummary[]>;
+  /** The bills noted from `from` (inclusive) to `to` (exclusive) and not paid yet, oldest first. */
+  listNotedBills(range: { from: string; to: string }): Promise<NotedBillSummary[]>;
   /**
    * Cancels pieces of sent lines of an open bill (spec 13.7), in one transaction: the guards
    * `orders.order.cancelling` run, the pieces are taken off the newest of the given lines first (a

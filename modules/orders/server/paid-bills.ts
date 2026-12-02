@@ -6,6 +6,7 @@ import type {
   TablesProvider,
 } from '@mcrs/shared';
 import { lineView, type BillRecord, type LineRecord, type OrderRecord } from './index';
+import { listNoted } from './note';
 
 /** How many ids go into one `in` query. */
 const CHUNK = 200;
@@ -16,6 +17,19 @@ function chunks<T>(items: readonly T[]): T[][] {
   return out;
 }
 
+/** The labels of the bills' tables now; null for a table that no longer exists. */
+export async function tableLabels(
+  tables: TablesProvider,
+  bills: readonly BillRecord[],
+): Promise<Map<string, string | null>> {
+  const labels = new Map<string, string | null>();
+  for (const tableId of new Set(bills.map((bill) => bill.tableId))) {
+    const table = await tables.getTable(tableId).catch(() => null);
+    labels.set(tableId, table?.label ?? null);
+  }
+  return labels;
+}
+
 /**
  * `orders@1` `listPaidBills` (spec 7.3): the bills paid in a time range with their lines, who sent
  * each line and when, and the table's label. For reports, which never read the orders collections.
@@ -23,8 +37,15 @@ function chunks<T>(items: readonly T[]): T[][] {
 export function paidBills(
   storage: StorageProvider,
   tables: TablesProvider,
-): Pick<OrdersProvider, 'listPaidBills'> {
+): Pick<OrdersProvider, 'listPaidBills' | 'listNotedBills'> {
   return {
+    async listNotedBills({ from, to }) {
+      const range = { from: Date.parse(from), to: Date.parse(to) };
+      if (Number.isNaN(range.from) || Number.isNaN(range.to))
+        throw new RangeError('invalid time range');
+      return listNoted(storage, tables, range);
+    },
+
     async listPaidBills({ from, to }) {
       const start = Date.parse(from);
       const end = Date.parse(to);
@@ -65,11 +86,7 @@ export function paidBills(
         linesOf.set(line.billId, list);
       }
 
-      const labels = new Map<string, string | null>();
-      for (const tableId of new Set(bills.map((bill) => bill.tableId))) {
-        const table = await tables.getTable(tableId).catch(() => null);
-        labels.set(tableId, table?.label ?? null);
-      }
+      const labels = await tableLabels(tables, bills);
 
       return bills.map((bill): PaidBillSummary => {
         const billLines = linesOf.get(bill.id) ?? [];
@@ -80,6 +97,7 @@ export function paidBills(
           totalCents: billLines.reduce((sum, line) => sum + line.qty * line.priceCents, 0),
           paidAt: bill.paidAt!,
           paidBy: bill.paidBy ?? '',
+          ...(bill.noteName ? { payer: bill.noteName } : {}),
           lines: billLines,
         };
       });

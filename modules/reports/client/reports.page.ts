@@ -170,6 +170,20 @@ const UNKNOWN: Record<ReportGroup, string> = {
           </table>
         }
 
+        @if (report.noted.length > 0) {
+          <section class="mcrs-reports-noted">
+            <h2>{{ 'reports.noted' | t }}</h2>
+            <ul class="mcrs-reports-noted-list">
+              @for (row of report.noted; track row.name) {
+                <li>
+                  <span>{{ row.name }}</span>
+                  <span class="mcrs-reports-number">{{ money(row.totalCents) }}</span>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
         <div class="mcrs-reports-export">
           <a class="mcrs-reports-chip" [href]="exportUrl('csv')" download>{{
             'reports.exportCsv' | t
@@ -187,8 +201,30 @@ const UNKNOWN: Record<ReportGroup, string> = {
       flex-direction: column;
       gap: var(--mcrs-space-3);
     }
-    .mcrs-reports h1 {
+    .mcrs-reports h1,
+    .mcrs-reports h2 {
       margin: 0;
+    }
+    .mcrs-reports h2 {
+      font-size: 1.125rem;
+    }
+    .mcrs-reports-noted-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .mcrs-reports-noted-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--mcrs-space-2);
+      padding: var(--mcrs-space-1) 0;
+      border-bottom: 1px solid var(--mcrs-color-border);
+      overflow-wrap: anywhere;
+    }
+    .mcrs-reports-noted {
+      display: flex;
+      flex-direction: column;
+      gap: var(--mcrs-space-2);
     }
     .mcrs-reports-range {
       display: flex;
