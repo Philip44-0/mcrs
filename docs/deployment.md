@@ -163,7 +163,9 @@ Update outside of service hours:
 4. Phones: reload the page. With the `pwa` module the settings section "App" offers the new version.
    A phone that still runs the old app sees the mismatch screen until it reloads.
 
-If MCRS is still running, the update stops and says so; nothing is changed.
+If MCRS is still running (its port is in use, also with HTTPS), the update stops and says so;
+nothing is changed. The same happens when the release's list of files names a file outside the
+MCRS folder.
 
 **Going back** to an older version: `update-mcrs.cmd --version v1.0.0`. This is safe as long as the
 newer version did not change the database. If it did (the release notes say so), also restore the

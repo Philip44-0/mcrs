@@ -3,7 +3,8 @@
  * Updates an installation of MCRS to a newer release (docs/deployment.md, "Updates"); started by
  * update-mcrs.cmd / update-mcrs.sh.
  *
- * 1. Refuses when this folder is a Git checkout (update those with git) or when MCRS is running.
+ * 1. Refuses when this folder is a Git checkout (update those with git) or when MCRS is running
+ *    (something accepts connections on its port).
  * 2. Finds the release on GitHub (the newest, or `--version vX.Y.Z`, also an older one to go back).
  * 3. Backs up the database (tools/backup.mjs).
  * 4. Downloads `mcrs-vX.Y.Z.tar.gz`, checks it against `SHA256SUMS`, unpacks it.
@@ -21,6 +22,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -124,30 +126,60 @@ async function configuredPort(root) {
   return existsSync(config) ? ((await readJson(config)).port ?? 3000) : 3000;
 }
 
-async function running(root) {
+/**
+ * The port of this installation when something accepts connections there, else null. Only a
+ * connection is tried: MCRS over HTTPS has its own certificate (self-signed, or made for a host
+ * name), which a health check over HTTPS would refuse, so it would look stopped.
+ */
+export async function running(root) {
   const port = await configuredPort(root);
-  for (const scheme of ['http', 'https']) {
-    try {
-      const response = await fetch(`${scheme}://127.0.0.1:${port}/api/_core/health`, {
-        signal: AbortSignal.timeout(2000),
-      });
-      if (response.ok) return port;
-    } catch {
-      // not answering on this scheme
-    }
-  }
-  return null;
+  return (await accepts(port)) ? port : null;
 }
 
-/** Copies the unpacked release from `source` into `root`; returns what was copied and removed. */
+/** Whether something on this computer accepts connections on the port (within 2 seconds). */
+function accepts(port) {
+  return new Promise((resolve) => {
+    const socket = connect({ host: '127.0.0.1', port });
+    const end = (answer) => {
+      socket.destroy();
+      resolve(answer);
+    };
+    socket.setTimeout(2000, () => end(false));
+    socket.once('connect', () => end(true));
+    socket.once('error', () => end(false));
+  });
+}
+
+/**
+ * Whether a name from a list of release files stays inside the folder: relative, parts separated
+ * by "/", no empty, "." or ".." parts. Others would let a damaged list copy or remove files outside
+ * the installation, or reach a kept file by another spelling ("data/../mcrs.config.json").
+ */
+export function safeFileName(file) {
+  return (
+    !file.includes('\\') &&
+    !/^[A-Za-z]:/.test(file) &&
+    file.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
+  );
+}
+
+/** The names of a list of release files; throws when one is not a safe name (`safeFileName`). */
+async function readFileList(file) {
+  const names = (await readFile(file, 'utf8')).split('\n').filter(Boolean);
+  const bad = names.find((name) => !safeFileName(name));
+  if (bad !== undefined)
+    throw new Error(`${file} names a file outside of the installation, nothing changed: ${bad}`);
+  return names;
+}
+
+/**
+ * Copies the unpacked release from `source` into `root`; returns what was copied and removed. Both
+ * lists of files are checked before anything changes.
+ */
 export async function installFiles(source, root) {
-  const newFiles = (await readFile(path.join(source, FILE_LIST), 'utf8'))
-    .split('\n')
-    .filter(Boolean);
+  const newFiles = await readFileList(path.join(source, FILE_LIST));
   const listFile = path.join(root, FILE_LIST);
-  const oldFiles = existsSync(listFile)
-    ? (await readFile(listFile, 'utf8')).split('\n').filter(Boolean)
-    : [];
+  const oldFiles = existsSync(listFile) ? await readFileList(listFile) : [];
   const plan = planFiles({
     oldFiles,
     newFiles,
@@ -214,7 +246,7 @@ async function update(options) {
   const port = await running(root);
   if (port !== null)
     throw new Error(
-      `MCRS is running (port ${port}): stop it first (close its window), then update`,
+      `MCRS is running (port ${port} is in use): stop it first (close its window), then update`,
     );
 
   log(`installing ${tag} (installed: v${current})`);
