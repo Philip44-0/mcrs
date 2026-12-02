@@ -43,7 +43,7 @@ describe('removal-test', () => {
     assert.ok(result.every((r) => r.missing.every((m) => m.capability !== 'live@1')));
   });
 
-  it('finds modules that import another module, but not tests or their own files', async () => {
+  it('finds modules that import another module, tests included, but not their own files', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'mcrs-removal-'));
     folders.push(root);
     const files = {
@@ -51,7 +51,11 @@ describe('removal-test', () => {
         "import { x } from '../../orders/server/pay';\nimport { y } from './own';",
       'reports/server/report.test.ts': "import orders from '../../orders/server/index';",
       'stock/client/index.ts': "import { z } from '@mcrs/modules/catalog';",
+      'stock/server/testing.ts': "import orders from '@mcrs/module-orders/server/index';",
+      'theme/client/theme.spec.ts':
+        "import boot from '../../../apps/client/public/boot.js' with { loader: 'text' };",
       'catalog/client/index.ts': "import { TranslatePipe } from '@mcrs/core-client';",
+      'catalog/client/catalog.spec.ts': "import { Catalog } from './catalog';",
     };
     for (const [name, text] of Object.entries(files)) {
       await mkdir(path.dirname(path.join(root, name)), { recursive: true });
@@ -60,7 +64,31 @@ describe('removal-test', () => {
 
     assert.deepEqual((await crossModuleImports(root)).sort(), [
       'reports/server/index.ts imports ../../orders/server/pay',
+      'reports/server/report.test.ts imports ../../orders/server/index',
       'stock/client/index.ts imports @mcrs/modules/catalog',
+      'stock/server/testing.ts imports @mcrs/module-orders/server/index',
+      'theme/client/theme.spec.ts imports ../../../apps/client/public/boot.js',
+    ]);
+  });
+
+  it('lets only the tests that spec 17 names import another module', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'mcrs-removal-'));
+    folders.push(root);
+    const files = {
+      'orders/server/hammer.test.ts':
+        "import { openDatabase } from '@mcrs/module-storage-sqlite/server/open-database';\n" +
+        "import catalog from '@mcrs/module-catalog/server/index';",
+      'orders/server/send.test.ts':
+        "import { openDatabase } from '@mcrs/module-storage-sqlite/server/open-database';",
+    };
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+      await writeFile(path.join(root, name), text);
+    }
+
+    assert.deepEqual((await crossModuleImports(root)).sort(), [
+      'orders/server/hammer.test.ts imports @mcrs/module-catalog/server/index',
+      'orders/server/send.test.ts imports @mcrs/module-storage-sqlite/server/open-database',
     ]);
   });
 

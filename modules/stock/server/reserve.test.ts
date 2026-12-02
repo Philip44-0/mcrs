@@ -1,140 +1,120 @@
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { EventBus, HookRegistry } from '@mcrs/core-server';
 import {
-  EventBus,
-  HookRegistry,
-  createHttpApp,
-  createLogger,
-  type ModuleContext,
-  type ServerModule,
-} from '@mcrs/core-server';
-import orders from '@mcrs/module-orders/server/index';
-import {
+  Reject,
   createId,
-  type AuthProvider,
-  type OrdersProvider,
+  type OrderCancelled,
   type Orderable,
+  type SendOrderLine,
+  type SentOrder,
   type StorageProvider,
-  type TableInfo,
 } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
-import stock, { LEVELS, type LevelRecord } from './index';
+import { LEVELS, type LevelRecord } from './index';
+import { startStock, stopAll } from './testing';
 
 /**
- * The real orders and stock modules together over HTTP (spec 13.3, 13.4): sending reserves the
- * quantities inside the order's transaction.
+ * Stock and the orders it serves (spec 13.3, 13.4, 13.7): sending reserves the quantities inside the
+ * order's transaction, a cancellation restocks. Orders is a stand-in that does what stock sees of
+ * the orders module (no module imports another, also in tests): it runs the guards
+ * `orders.order.sending` inside a storage transaction, announces `orders.order.sent` after the
+ * commit, and `orders.order.cancelled` after a cancellation.
  */
 
-const servers: Server[] = [];
-afterEach(async () => {
-  await Promise.all(
-    servers
-      .splice(0)
-      .map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
-  );
-});
+afterEach(stopAll);
 
-const silent = { debug() {}, info() {}, warn() {}, error() {} };
-const TOKEN = 't'.repeat(43);
-const auth: AuthProvider = {
-  user: (request) =>
-    (request as { header(n: string): string }).header('x-test-user') === 'waiter'
-      ? { id: '2', username: 'bert', displayName: 'Bert', roles: ['waiter', 'admin'] }
-      : null,
-};
 const items: Orderable[] = [
   { id: 'cola', name: 'Cola', priceCents: 350, available: true, path: [] },
   { id: 'beer', name: 'Beer', priceCents: 400, available: true, path: [] },
   { id: 'wine', name: 'Wine', priceCents: 500, available: true, path: [] },
 ];
-const tables: TableInfo[] = [{ id: 't1', label: 'B1', active: true, sortOrder: 0, rev: 1 }];
+
+interface Answer {
+  status: number;
+  body: { order?: SentOrder; error?: { code: string; details: unknown } };
+}
+
+/** The orders module as stock sees it: guards inside the transaction, events after the commit. */
+function standInOrders(storage: StorageProvider, events: EventBus, hooks: HookRegistry) {
+  const own = { events: events.scoped('orders'), hooks: hooks.scoped('orders') };
+  /** The orders that were committed. */
+  const committed: SentOrder[] = [];
+
+  const send = async (lines: SendOrderLine[], id = createId()): Promise<Answer> => {
+    const outbox = own.events.outbox();
+    try {
+      const order = await storage.transaction(async (tx) => {
+        await own.hooks.runGuards(
+          'orders.order.sending',
+          { orderId: id, tableId: 't1', lines },
+          tx,
+        );
+        const sent: SentOrder = {
+          id,
+          billId: 'b1',
+          tableId: 't1',
+          lines: lines.map((line, index) => ({
+            id: `${id}-${index}`,
+            orderId: id,
+            itemId: line.itemId,
+            name: line.itemId,
+            priceCents: 350,
+            qty: line.qty,
+            note: line.note ?? null,
+          })),
+        };
+        outbox.emit('orders.order.sent', sent);
+        return sent;
+      });
+      outbox.flush();
+      committed.push(order);
+      return { status: 201, body: { order } };
+    } catch (error) {
+      if (!(error instanceof Reject)) throw error;
+      return { status: 409, body: { error: { code: error.code, details: error.details } } };
+    }
+  };
+
+  /** Pieces of items cancelled (after the commit of the cancellation). */
+  const cancel = async (lines: Array<{ itemId: string; qty: number }>) => {
+    const cancelled: OrderCancelled = {
+      billId: 'b1',
+      tableId: 't1',
+      reason: 'wrong item',
+      userId: '2',
+      cancelledAt: new Date().toISOString(),
+      lines: lines.map((line, index) => ({
+        lineId: `l${index}`,
+        orderId: 'o1',
+        itemId: line.itemId,
+        name: line.itemId,
+        priceCents: 350,
+        note: null,
+        qty: line.qty,
+        left: 0,
+      })),
+    };
+    own.events.emit('orders.order.cancelled', cancelled);
+    await events.idle();
+  };
+
+  return { send, cancel, committed };
+}
 
 /** `settings`: what `settings@1` gives for the stock module (none: no settings module). */
 async function start(
   storage: StorageProvider = createMemoryStorage(),
   settings?: Record<string, unknown>,
 ) {
-  const log = createLogger('test', silent);
-  const http = createHttpApp({ log, auth: () => auth });
-  const events = new EventBus(log);
-  const hooks = new HookRegistry(log);
-  const capabilities: Record<string, unknown> = {
-    'storage@1': storage,
-    'catalog@1': {
-      getOrderable: async (id: string) => items.find((item) => item.id === id) ?? null,
-    },
-    'tables@1': {
-      listTables: async () => tables,
-      getTable: async (id: string) => tables.find((t) => t.id === id) ?? null,
-    },
-    ...(settings === undefined
-      ? {}
-      : { 'settings@1': { get: async (id: string) => (id === 'stock' ? settings : null) } }),
-  };
-  const context = (id: string) =>
-    ({
-      id,
-      config: {},
-      dataDir: '/data',
-      log: silent,
-      routes: http.routes.scoped(id),
-      events: events.scoped(id),
-      hooks: hooks.scoped(id),
-      modules: [],
-      capabilities: {
-        get: (name: string) => capabilities[name],
-        tryGet: (name: string) => capabilities[name],
-        provide: (name: string, value: unknown) => void (capabilities[name] = value),
-      },
-    }) as unknown as ModuleContext;
-  for (const [id, module] of [
-    ['stock', stock],
-    ['orders', orders],
-  ] as Array<[string, ServerModule]>)
-    await module.register(context(id));
-  await storage.migrate();
-  await stock.start?.(context('stock'));
-  http.finish();
-  const server = http.app.listen(0);
-  servers.push(server);
-  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
-
-  const call = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${base}${path}`, {
-      method,
-      headers: {
-        'x-test-user': 'waiter',
-        'content-type': 'application/json',
-        cookie: `mcrs_csrf=${TOKEN}`,
-        'x-csrf-token': TOKEN,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await response.text();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return { status: response.status, body: text === '' ? null : (JSON.parse(text) as any) };
-  };
+  const app = await startStock(items, storage, settings);
+  const orders = standInOrders(app.storage, app.events, app.hooks);
   const setLevel = (itemId: string, quantity: number | null) =>
-    call('PUT', `/stock/levels/${itemId}`, { quantity });
-  const send = (lines: Array<{ itemId: string; qty: number; note?: string }>, id = createId()) =>
-    call('POST', '/orders/bills/t1/orders', { id, lines });
+    app.call('PUT', `/levels/${itemId}`, 'admin', { quantity });
   const level = async (itemId: string) =>
-    (await storage.collection<LevelRecord>(LEVELS.name).get(itemId))?.quantity ?? null;
+    (await app.storage.collection<LevelRecord>(LEVELS.name).get(itemId))?.quantity ?? null;
   const changes: unknown[] = [];
-  events.on('stock.changed', (change) => void changes.push(change));
-  const lineCount = async () => (await storage.collection('orders_lines').list({})).length;
-  const cancel = async (lineIds: string[], qty: number) => {
-    await (capabilities['orders@1'] as OrdersProvider).cancelLines({
-      lineIds,
-      qty,
-      reason: 'wrong item',
-      userId: '2',
-    });
-    await events.idle();
-  };
-  return { call, setLevel, send, level, events, hooks, changes, lineCount, cancel };
+  app.events.on('stock.changed', (change) => void changes.push(change));
+  return { ...app, ...orders, setLevel, level, changes };
 }
 
 describe('reserving stock when an order is sent', () => {
@@ -178,7 +158,7 @@ describe('reserving stock when an order is sent', () => {
   });
 
   it('is all or nothing: a missing item gives back what was taken for the others', async () => {
-    const { setLevel, send, level, lineCount } = await start();
+    const { setLevel, send, level, committed } = await start();
     await setLevel('cola', 5);
     await setLevel('beer', 5);
     await setLevel('wine', 1);
@@ -194,7 +174,7 @@ describe('reserving stock when an order is sent', () => {
       details: { itemId: 'wine', remaining: 1 },
     });
     expect([await level('cola'), await level('beer'), await level('wine')]).toEqual([5, 5, 1]);
-    expect(await lineCount()).toBe(0);
+    expect(committed).toEqual([]);
   });
 
   it('announces stock.changed after the commit, and nothing for a refused order', async () => {
@@ -213,20 +193,8 @@ describe('reserving stock when an order is sent', () => {
     expect(changes).toEqual([{ itemId: 'cola', quantity: 1 }]);
   });
 
-  it('does not reserve again for a repeated order id', async () => {
-    const { setLevel, send, level } = await start();
-    await setLevel('cola', 5);
-    const id = createId();
-
-    await send([{ itemId: 'cola', qty: 2 }], id);
-    const again = await send([{ itemId: 'cola', qty: 2 }], id);
-
-    expect(again.status).toBe(200);
-    expect(await level('cola')).toBe(3);
-  });
-
   it('sells the last pieces exactly once when many phones send at the same moment', async () => {
-    const { setLevel, send, level, lineCount } = await start();
+    const { setLevel, send, level, committed } = await start();
     await setLevel('cola', 3);
 
     const answers = await Promise.all(
@@ -236,7 +204,7 @@ describe('reserving stock when an order is sent', () => {
     expect(answers.filter((a) => a.status === 201)).toHaveLength(3);
     expect(answers.filter((a) => a.body.error?.code === 'stock.soldOut')).toHaveLength(17);
     expect(await level('cola')).toBe(0);
-    expect(await lineCount()).toBe(3);
+    expect(committed).toHaveLength(3);
   });
 
   it('shows an item as sold out to waiters once an order took the last piece', async () => {
@@ -254,13 +222,10 @@ describe('reserving stock when an order is sent', () => {
 });
 
 describe('restocking after a cancellation (spec 13.4, 13.7)', () => {
-  const lineIds = (answer: { body: { order: { lines: Array<{ id: string }> } } }) =>
-    answer.body.order.lines.map((line) => line.id);
-
   it('puts cancelled pieces of limited items back and announces it', async () => {
     const { setLevel, send, level, cancel, events, changes } = await start();
     await setLevel('cola', 3);
-    const sent = await send([
+    await send([
       { itemId: 'cola', qty: 3 },
       { itemId: 'beer', qty: 1 },
     ]);
@@ -268,23 +233,38 @@ describe('restocking after a cancellation (spec 13.4, 13.7)', () => {
     await events.idle();
     changes.length = 0;
 
-    await cancel(lineIds(sent), 4); // all 3 Cola and the (unlimited) Beer
+    await cancel([
+      { itemId: 'cola', qty: 3 },
+      { itemId: 'beer', qty: 1 }, // unlimited
+    ]);
 
     expect(await level('cola')).toBe(3);
     expect(await level('beer')).toBeNull();
     expect(changes).toEqual([{ itemId: 'cola', quantity: 3 }]);
   });
 
+  it('adds up the cancelled lines of the same item', async () => {
+    const { setLevel, level, cancel } = await start();
+    await setLevel('cola', 0);
+
+    await cancel([
+      { itemId: 'cola', qty: 1 },
+      { itemId: 'cola', qty: 2 },
+    ]);
+
+    expect(await level('cola')).toBe(3);
+  });
+
   it('makes a sold-out item available to waiters again', async () => {
     const { setLevel, send, cancel, call } = await start();
     await setLevel('cola', 1);
-    const sent = await send([{ itemId: 'cola', qty: 1 }]);
+    expect((await send([{ itemId: 'cola', qty: 1 }])).status).toBe(201);
     expect(await send([{ itemId: 'cola', qty: 1 }])).toMatchObject({ status: 409 });
 
-    await cancel(lineIds(sent), 1);
+    await cancel([{ itemId: 'cola', qty: 1 }]);
 
     expect((await send([{ itemId: 'cola', qty: 1 }])).status).toBe(201);
-    expect((await call('GET', '/stock/levels/cola')).body.level.quantity).toBe(0);
+    expect((await call('GET', '/levels/cola', 'waiter')).body.level.quantity).toBe(0);
   });
 
   it('leaves the stock alone with restockOnCancel false', async () => {
@@ -292,11 +272,11 @@ describe('restocking after a cancellation (spec 13.4, 13.7)', () => {
       restockOnCancel: false,
     });
     await setLevel('cola', 2);
-    const sent = await send([{ itemId: 'cola', qty: 2 }]);
+    await send([{ itemId: 'cola', qty: 2 }]);
     await events.idle();
     changes.length = 0;
 
-    await cancel(lineIds(sent), 1);
+    await cancel([{ itemId: 'cola', qty: 1 }]);
 
     expect(await level('cola')).toBe(0);
     expect(changes).toEqual([]);
@@ -307,9 +287,9 @@ describe('restocking after a cancellation (spec 13.4, 13.7)', () => {
       restockOnCancel: true,
     });
     await setLevel('wine', 5);
-    const sent = await send([{ itemId: 'wine', qty: 2 }]);
+    await send([{ itemId: 'wine', qty: 2 }]);
 
-    await cancel(lineIds(sent), 1);
+    await cancel([{ itemId: 'wine', qty: 1 }]);
 
     expect(await level('wine')).toBe(4);
   });

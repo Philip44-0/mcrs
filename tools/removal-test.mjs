@@ -14,7 +14,8 @@
  *   login, and, where the modules are there, a menu with an item, a table, sending an order, the
  *   bill and paying it.
  *
- * It also checks that no module imports another module's code (only contracts from the packages).
+ * It also checks that no module imports another module's code (only contracts from the packages),
+ * tests included: they use stand-ins, except where spec 17 allows the real thing.
  *
  * Usage: node tools/removal-test.mjs [--config <file>] [--only <id,id>]
  */
@@ -82,18 +83,26 @@ export function withDependents(manifests, id) {
 }
 
 /**
- * Imports of one module's code from another module (outside tests). Each module may only use the
- * packages (`@mcrs/shared`, `@mcrs/core-server`, `@mcrs/core-client`) and its own files.
+ * Test files that may import another module, with the modules they may import (spec 17): the load
+ * tests of orders run against SQLite on a real file as well.
  */
-export async function crossModuleImports(modulesDir) {
+export const ALLOWED_TEST_IMPORTS = { 'orders/server/hammer.test.ts': ['storage-sqlite'] };
+
+/**
+ * Imports of one module's code from another module, or from outside the module folders. Each module
+ * may only use the packages (`@mcrs/shared`, `@mcrs/core-server`, `@mcrs/core-client`) and its own
+ * files. Tests (`*.spec.ts`, `*.test.ts`, `testing.ts`) too: they use stand-ins for other modules,
+ * except the files in `allowed` (path below the modules folder -> module ids).
+ */
+export async function crossModuleImports(modulesDir, allowed = ALLOWED_TEST_IMPORTS) {
   const found = [];
   for (const id of await readdir(modulesDir)) {
     for (const part of ['client', 'server']) {
       const dir = path.join(modulesDir, id, part);
       if (!existsSync(dir)) continue;
       for (const file of await readdir(dir, { recursive: true })) {
-        if (!/\.ts$/.test(file) || /\.(spec|test)\.ts$/.test(file) || /testing\.ts$/.test(file))
-          continue;
+        if (!/\.ts$/.test(file)) continue;
+        const name = `${id}/${part}/${file.split(path.sep).join('/')}`;
         const text = await readFile(path.join(dir, file), 'utf8');
         for (const match of text.matchAll(/from\s+'([^']+)'/g)) {
           const target = match[1];
@@ -101,8 +110,8 @@ export async function crossModuleImports(modulesDir) {
             /^@mcrs\/module-([a-z0-9-]+)/.exec(target)?.[1] ??
             /^@mcrs\/modules\/([a-z0-9-]+)/.exec(target)?.[1] ??
             /^(?:\.\.\/){2,}([a-z0-9-]+)\//.exec(target)?.[1];
-          if (other !== undefined && other !== id)
-            found.push(`${id}/${part}/${file.split(path.sep).join('/')} imports ${target}`);
+          if (other !== undefined && other !== id && !(allowed[name] ?? []).includes(other))
+            found.push(`${name} imports ${target}`);
         }
       }
     }

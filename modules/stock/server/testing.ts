@@ -47,10 +47,14 @@ export interface Answer {
   body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
-/** `items` stands in for the catalog (`catalog@1`, `getOrderable`). */
+/**
+ * `items` stands in for the catalog (`catalog@1`, `getOrderable`); `settings` is what `settings@1`
+ * gives for the stock module (without it there is no settings module).
+ */
 export async function startStock(
   items: Orderable[],
   storage: StorageProvider = createMemoryStorage(),
+  settings?: Record<string, unknown>,
 ) {
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
@@ -62,6 +66,9 @@ export async function startStock(
     'catalog@1': {
       getOrderable: async (id: string) => items.find((item) => item.id === id) ?? null,
     },
+    ...(settings === undefined
+      ? {}
+      : { 'settings@1': { get: async (id: string) => (id === 'stock' ? settings : null) } }),
   };
   /** What the module pushed through live@1 (spec 10). */
   const published: Array<{ topic: string; payload: unknown }> = [];

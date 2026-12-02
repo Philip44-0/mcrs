@@ -256,6 +256,10 @@ see the next section.
 - **Client:** `client/*.spec.ts` in `modules/<id>/` run in the Angular test runner of `apps/client`
   (Vitest): `TestBed` with `provideClientModules([yourModule])` and `HttpTestingController`. Example:
   [`client/daily-special.spec.ts`](../modules/daily-special/client/daily-special.spec.ts).
+- **Other modules:** tests do not import them either. Play their part with a stand-in: run the
+  guards and emit the events they would (`hooks.scoped('orders').runGuards(…)`), or render the slot
+  your component goes into with the context they would give it (`BILL_LINE`, `LIST_ROW`).
+  `npm run test:removal` refuses such imports, in tests too.
 - **Removal:** `npm run test:removal` starts the server without each installed module in turn. Your
   module must not break when another one is missing (use `tryGet` for what is `optional`), and the
   system must keep working without yours.
