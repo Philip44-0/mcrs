@@ -212,6 +212,19 @@ describe('user management (auth client)', () => {
     );
   });
 
+  it('says so when too many wrong passwords were entered', async () => {
+    const { dialogs, http, button } = await start([anna, ben]);
+    dialogs.answer = (data: PasswordDialogData) => data.save({ adminPassword: 'wrong' });
+
+    button(1, '.mcrs-users-active').click();
+    await tick();
+    http.expectOne('/api/auth/users/u2').flush(...fail('auth.tooManyAttempts', 429));
+
+    expect(await dialogs.saved).toBe(
+      'Too many wrong passwords. Please wait a few minutes and try again.',
+    );
+  });
+
   it('deactivates after the admin password, and activates without it', async () => {
     const { page, dialogs, http, settle, button } = await start([anna, ben]);
     let attempt: PasswordForm = { adminPassword: 'wrong' };

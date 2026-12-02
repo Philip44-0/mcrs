@@ -44,7 +44,8 @@ A fresh installation has no users. While that is so:
   usual rules for usernames and passwords apply; other fields in the body are ignored.
 
 As soon as one user exists, `setup-status` answers `{ "needed": false }` and `setup` answers
-409 `auth.setupDone`, for good. Two setups at the same moment create exactly one admin.
+409 `auth.setupDone`, for good, without hashing the password it was sent. Two setups at the same
+moment create exactly one admin.
 
 The setup is public because nobody can log in before the first user exists: whoever reaches the
 server first becomes its admin. Do the setup right after installing, before the server is reachable
@@ -84,6 +85,13 @@ Guessing passwords is slowed down per username and per address:
   cannot get past the limit.
 - A successful login forgets the failures of its username, so an honest waiter who mistyped twice
   starts again from zero.
+- A password that a logged-in user enters again counts toward the limit of the username (not of
+  the address): the current password when changing it, the admin's password that confirms a
+  destructive action, and `auth@1` `checkPassword` (import-export). So a session cannot be used to
+  guess the password. While the username is locked, the change and the confirmation are answered
+  with 429 `auth.tooManyAttempts` (with `Retry-After`) and `checkPassword` says false, all without
+  looking at the password; the sessions stay. A right password forgets the failures, as a login
+  does.
 - The counts are kept in memory: a restart forgets them.
 - The address is the one of the connection. Behind a reverse proxy, every client has the proxy's
   address, and the per-address limit counts them together; raise `loginAttemptsPerIp` there.
@@ -136,7 +144,7 @@ All under `/api/auth/users`, only for the role `admin`:
   A reset password has to be changed too.
 - **Destructive actions need the admin's own password** (`adminPassword`): deactivating
   (`active: false`), resetting a password and deleting. Missing or wrong: 403
-  `auth.passwordRequired`.
+  `auth.passwordRequired`. Wrong ones count toward the login limits (see above).
 - Deactivating, resetting and deleting log the user out on every device. Deleting is a soft delete,
   and the username can be used again.
 - **The last active admin** cannot be deleted, deactivated or lose the role `admin` (409
@@ -176,7 +184,8 @@ Collection `auth_users`: `username`, `displayName`, `passwordHash`, `roles` (a l
 ## Import and export
 
 - `auth@1` also has `checkPassword(userId, password)`: other modules (import-export) ask for the
-  admin's password again with it. Inactive or unknown users: false.
+  admin's password again with it. Inactive or unknown users: false. Wrong passwords count toward
+  the login limits; while the user is locked the answer is false.
 - `findUser(userId)` gives a user by id, also a deactivated or deleted one (reports show waiter names
   with it); null when there never was one.
 - The users are an export section (`export.section@1`) marked **sensitive**: they are only exported
@@ -193,6 +202,9 @@ Passwords are hashed with **argon2id from `node:crypto`**, which is built into N
   `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>` (16-byte random salt, 32-byte hash).
 - A password is checked with the parameters stored in its hash, so the cost can be raised later
   without breaking old passwords. A hash that cannot be read counts as a wrong password.
+- New passwords (setup, new users, resets, changes) are hashed before the transaction that stores
+  them starts: transactions run one after another, so a hash inside one would hold up every other
+  change, an order for example.
 
 ### Why not the `argon2` or `bcrypt` package
 

@@ -13,7 +13,7 @@ export function addSetupRoutes(routes: ModuleRoutes, users: Users, storage: Stor
     path: '/setup-status',
     access: 'public',
     handler: async (_request, response) => {
-      const status: SetupStatus = { needed: (await users.count()) === 0 };
+      const status: SetupStatus = { needed: !(await users.exists()) };
       response.json(status);
     },
   });
@@ -24,10 +24,14 @@ export function addSetupRoutes(routes: ModuleRoutes, users: Users, storage: Stor
     access: 'public',
     handler: async (request, response) => {
       const input = readSetupInput(request.body);
-      // Count and create in one transaction: of two setups at the same moment, only one gets through.
+      // Once a user exists, nothing is hashed: the route is public.
+      if (await users.exists()) throw setupDone();
+      const admin = await users.prepare({ ...input, roles: ['admin'], mustChangePassword: false });
+      // Check again and create in one transaction: of two setups at the same moment, only one gets
+      // through.
       const user = await storage.transaction(async (tx) => {
-        if ((await users.count({ tx })) > 0) throw setupDone();
-        return users.create({ ...input, roles: ['admin'], mustChangePassword: false }, { tx });
+        if (await users.exists({ tx })) throw setupDone();
+        return users.insert(admin, { tx });
       });
       response.status(201).json({ user: users.toAuthUser(user) });
     },

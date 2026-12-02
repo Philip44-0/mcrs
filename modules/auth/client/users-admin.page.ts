@@ -17,6 +17,7 @@ const MESSAGES: Record<string, string> = {
   'auth.lastAdmin': 'auth.users.lastAdmin',
   'auth.usernameTaken': 'auth.users.usernameTaken',
   'auth.passwordRequired': 'auth.users.passwordRequired',
+  'auth.tooManyAttempts': 'auth.users.tooManyAttempts',
   'auth.passwordTooShort': 'auth.users.passwordTooShort',
   'auth.passwordTooLong': 'auth.users.passwordTooLong',
   'auth.invalidUsername': 'auth.users.invalidUsername',
