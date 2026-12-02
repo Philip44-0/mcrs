@@ -17,5 +17,6 @@
   "core.mismatch.version": "{id}: Server {server}, Client {client}",
   "core.mismatch.hint": "Laden Sie die Seite neu und leeren Sie den Browser-Cache. Wenn das nicht hilft, muss der Client anhand der aktuellen mcrs.config.json neu erstellt werden.",
   "core.mismatch.reload": "Neu laden",
-  "core.mismatch.continue": "Trotzdem fortfahren"
+  "core.mismatch.continue": "Trotzdem fortfahren",
+  "core.password.show": "Passwort anzeigen (gedrückt halten)"
 }

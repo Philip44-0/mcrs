@@ -17,5 +17,6 @@
   "core.mismatch.version": "{id}: server {server}, client {client}",
   "core.mismatch.hint": "Reload the page and clear the browser cache. If that does not help, the client has to be rebuilt from the current mcrs.config.json.",
   "core.mismatch.reload": "Reload",
-  "core.mismatch.continue": "Continue anyway"
+  "core.mismatch.continue": "Continue anyway",
+  "core.password.show": "Show password (hold down)"
 }

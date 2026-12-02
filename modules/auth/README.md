@@ -34,6 +34,9 @@ and setup included (see the specification, section 12.1).
 - `loginAttemptsPerUser`, `loginAttemptsPerIp`, `loginWindowMinutes`, `loginLockoutMinutes`: the login
   limits (see below). Defaults 5, 20, 15 and 15.
 
+Every password field of the module has an eye button on its right: the password is visible only
+while the button is held down.
+
 ## First-run setup
 
 A fresh installation has no users. While that is so:
