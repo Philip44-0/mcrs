@@ -31,6 +31,11 @@ Roles `display` and `admin`. The tickets are kept in `kitchen-display_tickets` (
 removed), so a restart keeps the open ones. Every change is pushed as `kitchen-display.changed` to
 the roles `display` and `admin`.
 
+## When the till is closed
+
+On the event `till.closed` (module `till`, closing the till) every ticket leaves the screen, so the
+next day starts empty. Without the till module nothing changes.
+
 ## Removing it
 
 Nothing else depends on it. The output module stops sending to it.

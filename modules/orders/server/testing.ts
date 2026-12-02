@@ -55,11 +55,19 @@ export async function startOrders(
   const http = createHttpApp({ log, auth: () => auth });
   const events = new EventBus(log);
   const hooks = new HookRegistry(log);
+  /** How the orders module asked `tables@1`, for tests that care (a real storage waits for open transactions). */
+  const seen = { listTables: 0, getTableInTransaction: 0 };
   const capabilities: Record<string, unknown> = {
     'storage@1': storage,
     'tables@1': {
-      listTables: async () => tables,
-      getTable: async (id: string) => tables.find((t) => t.id === id) ?? null,
+      listTables: async () => {
+        seen.listTables++;
+        return tables;
+      },
+      getTable: async (id: string, tx?: unknown) => {
+        if (tx !== undefined) seen.getTableInTransaction++;
+        return tables.find((t) => t.id === id) ?? null;
+      },
     },
     'catalog@1': {
       getOrderable: async (id: string) => items.find((item) => item.id === id) ?? null,
@@ -104,5 +112,5 @@ export async function startOrders(
     return { status: response.status, body: text === '' ? null : JSON.parse(text) };
   }
 
-  return { call, storage, events, hooks, provided };
+  return { call, storage, events, hooks, provided, seen };
 }

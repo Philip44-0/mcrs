@@ -7,6 +7,7 @@ import {
   signal,
   type OnInit,
 } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe } from '@mcrs/core-client';
 import { REPORT_GROUPS, type Report, type ReportGroup, type ReportRow } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
@@ -25,6 +26,29 @@ function midnight(text: string, plusDays = 0): Date {
   return new Date(year!, month! - 1, day! + plusDays);
 }
 
+/**
+ * An exact period from the address (`?from&to`, ISO 8601, for example a closing of the till), or
+ * `null` when there is none or it is broken.
+ */
+function exactOf(params: Record<string, unknown>): { from: string; to: string } | null {
+  const { from, to } = params;
+  if (typeof from !== 'string' || typeof to !== 'string') return null;
+  const start = new Date(from).getTime();
+  const end = new Date(to).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return null;
+  return { from: new Date(start).toISOString(), to: new Date(end).toISOString() };
+}
+
+/** "30.11.2026, 18:00 – 23:40", or with both dates across days. */
+function periodText({ from, to }: { from: string; to: string }): string {
+  const time = (iso: string) =>
+    new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const date = (iso: string) => new Date(iso).toLocaleDateString(undefined);
+  return date(from) === date(to)
+    ? `${date(from)}, ${time(from)} – ${time(to)}`
+    : `${date(from)}, ${time(from)} – ${date(to)}, ${time(to)}`;
+}
+
 /** What a row without a name is called, per group. */
 const UNKNOWN: Record<ReportGroup, string> = {
   days: 'reports.unknown',
@@ -36,7 +60,9 @@ const UNKNOWN: Record<ReportGroup, string> = {
 
 /**
  * `/admin/reports` (spec 13.6): what was sold from one day to another (local days): revenue, bills
- * and pieces, then per day, item, category, waiter or table. Export as JSON or CSV.
+ * and pieces, then per day, item, category, waiter or table. Export as JSON or CSV. With `?from&to`
+ * in the address (exact times, for example from the till's closings) it shows that period instead,
+ * until "Choose days" is pressed.
  */
 @Component({
   selector: 'mcrs-reports',
@@ -46,32 +72,46 @@ const UNKNOWN: Record<ReportGroup, string> = {
     <div class="mcrs-reports" data-mcrs-module="reports">
       <h1>{{ 'reports.title' | t }}</h1>
 
-      <div class="mcrs-reports-range">
-        <label class="mcrs-reports-field">
-          <span>{{ 'reports.from' | t }}</span>
-          <input
-            type="date"
-            name="from"
-            [value]="from()"
-            (change)="setFrom($any($event.target).value)"
-          />
-        </label>
-        <label class="mcrs-reports-field">
-          <span>{{ 'reports.to' | t }}</span>
-          <input type="date" name="to" [value]="to()" (change)="setTo($any($event.target).value)" />
-        </label>
-        <div class="mcrs-reports-quick">
-          <button type="button" class="mcrs-reports-chip" (click)="quick('today')">
-            {{ 'reports.today' | t }}
-          </button>
-          <button type="button" class="mcrs-reports-chip" (click)="quick('yesterday')">
-            {{ 'reports.yesterday' | t }}
-          </button>
-          <button type="button" class="mcrs-reports-chip" (click)="quick('month')">
-            {{ 'reports.thisMonth' | t }}
+      @if (exact(); as exact) {
+        <div class="mcrs-reports-range">
+          <p class="mcrs-reports-period">{{ 'reports.period' | t: { period: period(exact) } }}</p>
+          <button type="button" class="mcrs-reports-chip" (click)="chooseDays()">
+            {{ 'reports.chooseDays' | t }}
           </button>
         </div>
-      </div>
+      } @else {
+        <div class="mcrs-reports-range">
+          <label class="mcrs-reports-field">
+            <span>{{ 'reports.from' | t }}</span>
+            <input
+              type="date"
+              name="from"
+              [value]="from()"
+              (change)="setFrom($any($event.target).value)"
+            />
+          </label>
+          <label class="mcrs-reports-field">
+            <span>{{ 'reports.to' | t }}</span>
+            <input
+              type="date"
+              name="to"
+              [value]="to()"
+              (change)="setTo($any($event.target).value)"
+            />
+          </label>
+          <div class="mcrs-reports-quick">
+            <button type="button" class="mcrs-reports-chip" (click)="quick('today')">
+              {{ 'reports.today' | t }}
+            </button>
+            <button type="button" class="mcrs-reports-chip" (click)="quick('yesterday')">
+              {{ 'reports.yesterday' | t }}
+            </button>
+            <button type="button" class="mcrs-reports-chip" (click)="quick('month')">
+              {{ 'reports.thisMonth' | t }}
+            </button>
+          </div>
+        </div>
+      }
 
       @if (notice(); as key) {
         <p class="mcrs-reports-error" role="alert">{{ key | t }}</p>
@@ -237,6 +277,10 @@ const UNKNOWN: Record<ReportGroup, string> = {
       border-bottom: 1px solid var(--mcrs-color-border);
       text-align: left;
     }
+    .mcrs-reports-period {
+      margin: 0;
+      font-weight: 600;
+    }
     .mcrs-reports-table .mcrs-reports-number {
       text-align: right;
       white-space: nowrap;
@@ -245,8 +289,12 @@ const UNKNOWN: Record<ReportGroup, string> = {
 })
 export class ReportsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly groups = REPORT_GROUPS;
+  protected readonly exact = signal(exactOf(this.route.snapshot.queryParams));
+  protected readonly period = periodText;
   protected readonly from = signal(dateText(new Date()));
   protected readonly to = signal(dateText(new Date()));
   protected readonly report = signal<Report | null>(null);
@@ -276,6 +324,13 @@ export class ReportsPage implements OnInit {
     return this.load();
   }
 
+  /** Leaves the exact period: back to choosing days (today), and the address without it. */
+  protected async chooseDays(): Promise<void> {
+    this.exact.set(null);
+    await this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    return this.load();
+  }
+
   protected quick(range: 'today' | 'yesterday' | 'month'): Promise<void> {
     const now = new Date();
     const today = dateText(now);
@@ -288,6 +343,8 @@ export class ReportsPage implements OnInit {
 
   /** The query of the chosen days: from local midnight to the midnight after the last day. */
   private query(): string | null {
+    const exact = this.exact();
+    if (exact !== null) return new URLSearchParams({ ...exact, tz: this.timeZone }).toString();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(this.from()) || !/^\d{4}-\d{2}-\d{2}$/.test(this.to()))
       return null;
     const from = midnight(this.from());

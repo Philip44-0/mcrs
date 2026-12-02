@@ -47,6 +47,14 @@ Inside a migration, pass its `tx` to every operation. Without it, operations thr
 
 Dropped fields keep their column and their values: the storage never throws data away on its own.
 
+## Backups (`backup@1`)
+
+For a file database the module also provides `backup@1`: `backUp()` copies the database with
+SQLite's online backup while MCRS keeps running, into `backups/` next to the data folder (with the
+default setup the same folder as `npm run backup`). The copies are called `mcrs-YYYY-MM-DD-HHMM.db`
+(`-2`, `-3`, ... within the same minute) and are one self-contained file each. Closing the till
+uses it. A database in memory gets no `backup@1`.
+
 ## Limits
 
 - Several processes may open the same database file: every change outside a transaction takes the

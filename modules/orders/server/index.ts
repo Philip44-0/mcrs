@@ -1,5 +1,5 @@
 import type { ServerModule } from '@mcrs/core-server';
-import { ApiError } from '@mcrs/shared';
+import { ApiError, Reject, type Tx } from '@mcrs/shared';
 import { cancelLines } from './cancel';
 import { paidBills } from './paid-bills';
 import { payBill } from './pay';
@@ -199,6 +199,26 @@ const orders: ServerModule = {
         const bill = await payBill(deps, String(request.params.billId), user.id);
         response.json({ bill });
       },
+    });
+
+    // Closing the till (spec 13.10): refused while bills are open, unless the admin closes anyway;
+    // then the open bills stay open and count in the next period once they are paid.
+    context.hooks.guard('till.closing', async (check, transaction) => {
+      const open = await bills().list({ where: { status: 'open' } }, { tx: transaction as Tx });
+      check.openBills.count += open.length;
+      if (open.length === 0 || check.force) return;
+      // Inside the transaction of the closing: a read outside it would wait for the transaction.
+      const named = await Promise.all(
+        [...new Set(open.map((bill) => bill.tableId))].map(async (id) => {
+          const table = await tables.getTable(id, transaction as Tx);
+          return { label: table?.label ?? id, order: table?.sortOrder ?? Infinity };
+        }),
+      );
+      named.sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+      throw new Reject('orders.openBills', {
+        count: open.length,
+        tables: named.map((table) => table.label),
+      });
     });
   },
 };

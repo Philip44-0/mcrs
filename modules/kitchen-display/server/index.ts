@@ -51,7 +51,8 @@ const screens = { roles: ['display', 'admin'] };
  * - `POST /api/kitchen-display/tickets/:id/done`: the ticket is done and leaves the screen.
  *
  * With `live@1` every change is pushed as `kitchen-display.changed` to the roles `display` and
- * `admin`, so the screen updates by itself.
+ * `admin`, so the screen updates by itself. When the till is closed (event `till.closed`, spec
+ * 13.10), all tickets leave the screen.
  */
 const kitchenDisplay: ServerModule = {
   async register(context) {
@@ -75,6 +76,12 @@ const kitchenDisplay: ServerModule = {
         });
         changed();
       },
+    });
+
+    context.events.on('till.closed', async () => {
+      const open = await tickets().list();
+      for (const ticket of open) await tickets().remove(ticket.id);
+      changed();
     });
 
     context.routes.add({

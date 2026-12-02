@@ -1,5 +1,6 @@
 import type { Orderable } from './catalog';
 import type { OrderCancelled, PaidBill, SendOrderLine, SentOrder } from './orders';
+import type { TillClosing, TillClosingCheck } from './till';
 
 /**
  * Typed payloads for events, guards and filters.
@@ -22,6 +23,8 @@ export interface EventPayloads {
   'orders.bill.paid': PaidBill;
   /** After the commit of a cancellation (spec 13.7), for example to restock. */
   'orders.order.cancelled': OrderCancelled;
+  /** After the till was closed (spec 13.10), for example to clear the kitchen display. */
+  'till.closed': TillClosing;
 }
 
 /** Guard name -> payload that is passed to the guards. */
@@ -42,6 +45,8 @@ export interface GuardPayloads {
     reason: string;
     userId: string;
   };
+  /** Before the till is closed (spec 13.10); orders refuses while bills are open, unless forced. */
+  'till.closing': TillClosingCheck;
 }
 
 /** Filter name -> the value that is passed through the filters. */

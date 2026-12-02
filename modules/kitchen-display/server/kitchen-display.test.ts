@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
+import { EventBus, createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
 import type { AuthProvider, AuthUser, OutputJob, OutputTarget } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import kitchenDisplay from './index';
@@ -31,6 +31,7 @@ async function start() {
   const storage = createMemoryStorage();
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
+  const events = new EventBus(log);
   let target: OutputTarget | undefined;
   const published: Array<{ topic: string; roles?: string[] }> = [];
   const context = {
@@ -39,6 +40,7 @@ async function start() {
     dataDir: '/data',
     log: silent,
     routes: http.routes.scoped('kitchen-display'),
+    events: events.scoped('kitchen-display'),
     modules: [],
     capabilities: {
       get: () => storage,
@@ -64,7 +66,7 @@ async function start() {
     const text = await response.text();
     return { status: response.status, body: text === '' ? null : JSON.parse(text) };
   };
-  return { target: target!, call, published };
+  return { target: target!, call, published, events };
 }
 
 const job = (label: string, createdAt: string, extra: Partial<OutputJob> = {}): OutputJob => ({
@@ -124,6 +126,26 @@ describe('the kitchen display', () => {
     const again = await call('POST', `/tickets/${ticket.id}/done`);
     expect(again.status).toBe(404);
     expect(again.body.error.code).toBe('kitchen-display.notFound');
+  });
+
+  it('starts empty after the till was closed (event till.closed)', async () => {
+    const { target, call, published, events } = await start();
+    await target.send(job('B1', '2026-11-30T12:00:00.000Z'));
+    await target.send(job('B2', '2026-11-30T12:05:00.000Z'));
+    published.length = 0;
+
+    events.scoped('till').emit('till.closed', {
+      id: 'c1',
+      from: null,
+      to: '2026-11-30T23:40:00.000Z',
+      closedBy: { id: '1', name: 'Anna' },
+      openBills: 0,
+      backup: null,
+    });
+    await events.idle();
+
+    expect((await call('GET', '/tickets')).body.tickets).toEqual([]);
+    expect(published).toEqual([{ topic: 'kitchen-display.changed', roles: ['display', 'admin'] }]);
   });
 
   it('is for display screens and admins only', async () => {

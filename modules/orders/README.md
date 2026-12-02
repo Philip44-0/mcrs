@@ -84,6 +84,13 @@ removed), `record` writes an audit log in the same transaction, and after the co
 The bill view gives every sent row the slot `bill.line.actions` with a `BillLineContext` (`BILL_LINE`):
 the ids of all stored lines behind the row, the item, name, quantity, price and note.
 
+## Closing the till
+
+When the module `till` closes the till, `orders` takes part with a guard on `till.closing`: while bills
+are open it refuses (409 `orders.openBills` with the number of open bills and their tables), unless
+the admin closes anyway. Then the open bills stay open and count in the next period once they are
+paid. Without the till module nothing changes.
+
 ## Tests
 
 `server/*.test.ts` test the API with the in-memory storage. `server/hammer.test.ts` sends many

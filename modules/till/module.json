@@ -1,0 +1,9 @@
+{
+  "id": "till",
+  "name": "Close the till",
+  "version": "1.0.0",
+  "mcrs": "^1.0.0",
+  "parts": ["server", "client"],
+  "requires": ["storage@1", "auth@1"],
+  "optional": ["backup@1", "live@1"]
+}

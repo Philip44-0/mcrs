@@ -26,7 +26,8 @@ a small skeleton is a replaceable module.
   printer, with routing rules (for example drinks to the bar printer, food to the kitchen screen).
 - **Administrators** manage users and roles, the menu (categories, sub-categories, items, prices,
   stock with sold-out), tables and settings; see reports per day, item, category, waiter and table
-  (CSV and JSON export); cancel sent lines with a reason and a log; export and import the whole setup.
+  (CSV and JSON export); cancel sent lines with a reason and a log; close the till at the end of the
+  day (backup first, the reports per closing); export and import the whole setup.
 - Every phone follows changes live: a sold-out item is greyed out everywhere within moments.
 - Phone first, desktop too; light and dark mode; English and German; installable as an app (with
   HTTPS).
@@ -158,8 +159,8 @@ mcrs/
                  back-button, theme (light, dark or like the device), i18n (languages), reorder
                  (move entries in lists), import-export (the whole setup as one file), output
                  (tickets and receipts to printers and displays), kitchen-display, escpos-printer,
-                 reports, cancellations, pwa (install as an app, offline queue); daily-special is
-                 the handbook's example (not installed by default)
+                 reports, cancellations, till (close the till), pwa (install as an app, offline
+                 queue); daily-special is the handbook's example (not installed by default)
   tools/         gen-client-modules (the client's module list), check-i18n, removal-test, backup,
                  package and smoke-release (release package), update (the updater)
   docs/          Specification, guides and release notes

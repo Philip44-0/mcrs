@@ -1,7 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { ServerModule } from '@mcrs/core-server';
-import type { StorageProvider } from '@mcrs/shared';
+import type { BackupProvider, StorageProvider } from '@mcrs/shared';
+import { backUpDatabase } from './backup';
 import { openDatabase } from './open-database';
 import { createSqliteStorage, type SqliteStorage } from './sqlite-storage';
 
@@ -9,7 +10,9 @@ let storage: SqliteStorage | undefined;
 
 /**
  * The default storage: provides `storage@1` with a SQLite database in the data directory
- * (`config.file`, default `mcrs.db`; `:memory:` for a database that is not kept).
+ * (`config.file`, default `mcrs.db`; `:memory:` for a database that is not kept), and `backup@1`
+ * for a file database: a copy into `backups/` next to the data directory (where `npm run backup`
+ * puts its copies with the default setup), made while MCRS runs.
  */
 const sqliteStorage: ServerModule = {
   register(context) {
@@ -17,8 +20,19 @@ const sqliteStorage: ServerModule = {
     const target = file === ':memory:' ? file : path.join(context.dataDir, file);
     if (file !== ':memory:') mkdirSync(context.dataDir, { recursive: true });
 
-    storage = createSqliteStorage(openDatabase(target));
+    const db = openDatabase(target);
+    storage = createSqliteStorage(db);
     context.capabilities.provide<StorageProvider>('storage@1', storage);
+    if (file !== ':memory:') {
+      const folder = path.join(path.dirname(path.resolve(context.dataDir)), 'backups');
+      context.capabilities.provide<BackupProvider>('backup@1', {
+        backUp: async () => {
+          const name = await backUpDatabase(db, folder);
+          context.log.info(`backup: ${path.join(folder, name)}`);
+          return { file: name };
+        },
+      });
+    }
     context.log.info(`database: ${target}`);
   },
 

@@ -22,5 +22,7 @@
   "reports.exportCsv": "CSV exportieren",
   "reports.exportJson": "JSON exportieren",
   "reports.invalidRange": "Das Enddatum darf nicht vor dem Startdatum liegen.",
-  "reports.loadFailed": "Der Bericht konnte nicht geladen werden."
+  "reports.loadFailed": "Der Bericht konnte nicht geladen werden.",
+  "reports.period": "Zeitraum: {period}",
+  "reports.chooseDays": "Tage wählen"
 }

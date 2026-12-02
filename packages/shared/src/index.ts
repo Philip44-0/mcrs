@@ -10,6 +10,7 @@ export * from './reports';
 export type * from './settings';
 export * from './stock';
 export type * from './tables';
+export type * from './till';
 export * from './api-error';
 export * from './export';
 export * from './fingerprint';

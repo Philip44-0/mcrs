@@ -1,0 +1,316 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { CLIENT_MODULES, TranslatePipe } from '@mcrs/core-client';
+import type { TillClosing } from '@mcrs/shared';
+import { firstValueFrom } from 'rxjs';
+
+const API = '/api/till/closings';
+/** The reports cover at most a year: the first closing's report starts a year before it. */
+const YEAR = 365 * 86_400_000;
+
+const time = (iso: string) =>
+  new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const date = (iso: string) => new Date(iso).toLocaleDateString(undefined);
+const moment = (iso: string) => `${date(iso)}, ${time(iso)}`;
+
+type Step =
+  { kind: 'idle' } | { kind: 'confirm' } | { kind: 'open'; tables: string[] } | { kind: 'busy' };
+
+/**
+ * `/admin/till` (spec 13.10): close the till (Kassenabschluss). Asks first, then closes; when
+ * bills are still open it names their tables and offers to close anyway. Below, the closings,
+ * newest first, each with its period, who closed, open bills, the backup and (with the reports
+ * module) a link to its report.
+ */
+@Component({
+  selector: 'mcrs-till',
+  imports: [RouterLink, TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="mcrs-till" data-mcrs-module="till">
+      <h1>{{ 'till.title' | t }}</h1>
+      <p class="mcrs-till-since">
+        @if (since(); as since) {
+          {{ 'till.since' | t: { time: moment(since) } }}
+        } @else {
+          {{ 'till.neverClosed' | t }}
+        }
+      </p>
+      <p class="mcrs-till-hint">{{ 'till.hint' | t }}</p>
+
+      @switch (step().kind) {
+        @case ('confirm') {
+          <div class="mcrs-till-panel mcrs-till-confirm" role="group">
+            <p>{{ 'till.confirm' | t }}</p>
+            <div class="mcrs-till-actions">
+              <button
+                type="button"
+                class="mcrs-till-button mcrs-till-danger"
+                (click)="close(false)"
+              >
+                {{ 'till.closeNow' | t }}
+              </button>
+              <button type="button" class="mcrs-till-button mcrs-till-secondary" (click)="cancel()">
+                {{ 'till.cancel' | t }}
+              </button>
+            </div>
+          </div>
+        }
+        @case ('open') {
+          <div class="mcrs-till-panel" role="alert">
+            <p class="mcrs-till-open">{{ 'till.openBills' | t: { tables: openTables() } }}</p>
+            <div class="mcrs-till-actions">
+              <button type="button" class="mcrs-till-button mcrs-till-danger" (click)="close(true)">
+                {{ 'till.closeAnyway' | t }}
+              </button>
+              <button type="button" class="mcrs-till-button mcrs-till-secondary" (click)="cancel()">
+                {{ 'till.cancel' | t }}
+              </button>
+            </div>
+          </div>
+        }
+        @default {
+          <div class="mcrs-till-actions">
+            <button
+              type="button"
+              class="mcrs-till-button"
+              [disabled]="step().kind === 'busy'"
+              (click)="ask()"
+            >
+              {{ 'till.close' | t }}
+            </button>
+          </div>
+        }
+      }
+
+      @if (notice(); as notice) {
+        <p class="mcrs-till-notice" role="status">{{ notice.key | t: notice.params }}</p>
+      }
+      @if (error(); as error) {
+        <p class="mcrs-till-error" role="alert">{{ error.key | t: error.params }}</p>
+      }
+
+      <h2>{{ 'till.closings' | t }}</h2>
+      @if (closings().length === 0) {
+        <p class="mcrs-till-empty">{{ 'till.none' | t }}</p>
+      } @else {
+        <ul class="mcrs-till-list">
+          @for (closing of closings(); track closing.id) {
+            <li class="mcrs-till-closing">
+              <span class="mcrs-till-period">
+                @if (closing.from === null) {
+                  {{ 'till.until' | t: { time: moment(closing.to) } }}
+                } @else {
+                  {{ period(closing) }}
+                }
+              </span>
+              <span class="mcrs-till-who">{{
+                'till.closedBy' | t: { name: closing.closedBy.name }
+              }}</span>
+              @if (closing.openBills > 0) {
+                <span class="mcrs-till-stayed">{{
+                  'till.stayedOpen' | t: { count: closing.openBills }
+                }}</span>
+              }
+              <span class="mcrs-till-backup">
+                @if (closing.backup; as file) {
+                  {{ 'till.backup' | t: { file } }}
+                } @else {
+                  {{ 'till.noBackup' | t }}
+                }
+              </span>
+              @if (withReports) {
+                <a
+                  class="mcrs-till-report"
+                  routerLink="/admin/reports"
+                  [queryParams]="reportRange(closing)"
+                  >{{ 'till.report' | t }}</a
+                >
+              }
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  `,
+  styles: `
+    .mcrs-till {
+      display: flex;
+      flex-direction: column;
+      gap: var(--mcrs-space-3);
+    }
+    .mcrs-till h1,
+    .mcrs-till h2,
+    .mcrs-till p {
+      margin: 0;
+    }
+    .mcrs-till h2 {
+      font-size: 1.125rem;
+    }
+    .mcrs-till-since {
+      font-weight: 600;
+    }
+    .mcrs-till-hint,
+    .mcrs-till-empty,
+    .mcrs-till-who,
+    .mcrs-till-backup {
+      color: var(--mcrs-color-muted);
+    }
+    .mcrs-till-panel {
+      display: flex;
+      flex-direction: column;
+      gap: var(--mcrs-space-2);
+      padding: var(--mcrs-space-3);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+    }
+    .mcrs-till-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--mcrs-space-2);
+    }
+    .mcrs-till-button {
+      min-height: var(--mcrs-tap-target);
+      padding: 0 var(--mcrs-space-3);
+      border: 0;
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-accent);
+      color: var(--mcrs-color-on-accent);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mcrs-till-danger {
+      background: var(--mcrs-color-danger);
+      color: var(--mcrs-color-on-accent);
+    }
+    .mcrs-till-secondary {
+      border: 1px solid var(--mcrs-color-border);
+      background: var(--mcrs-color-surface);
+      color: var(--mcrs-color-text);
+    }
+    .mcrs-till-button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .mcrs-till-error {
+      color: var(--mcrs-color-danger);
+    }
+    .mcrs-till-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--mcrs-space-2);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .mcrs-till-closing {
+      display: flex;
+      flex-direction: column;
+      gap: var(--mcrs-space-1);
+      padding: var(--mcrs-space-2) var(--mcrs-space-3);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+    }
+    .mcrs-till-period {
+      font-weight: 600;
+    }
+    .mcrs-till-report {
+      display: inline-flex;
+      align-items: center;
+      align-self: flex-start;
+      min-height: var(--mcrs-tap-target);
+      color: var(--mcrs-color-accent);
+      font-weight: 600;
+    }
+  `,
+})
+export class TillPage implements OnInit {
+  private readonly http = inject(HttpClient);
+
+  protected readonly withReports = inject(CLIENT_MODULES).some((module) => module.id === 'reports');
+  protected readonly closings = signal<TillClosing[]>([]);
+  protected readonly since = signal<string | null>(null);
+  protected readonly step = signal<Step>({ kind: 'idle' });
+  protected readonly notice = signal<{ key: string; params?: Record<string, string> } | null>(null);
+  protected readonly error = signal<{ key: string; params?: Record<string, string> } | null>(null);
+  protected readonly moment = moment;
+
+  ngOnInit(): Promise<void> {
+    return this.load();
+  }
+
+  protected openTables(): string {
+    const step = this.step();
+    return step.kind === 'open' ? step.tables.join(', ') : '';
+  }
+
+  /** "30.11.2026, 18:00 – 23:40", across days with both dates (a closing with a start). */
+  protected period(closing: TillClosing): string {
+    const from = closing.from ?? closing.to;
+    return date(from) === date(closing.to)
+      ? `${date(closing.to)}, ${time(from)} – ${time(closing.to)}`
+      : `${moment(from)} – ${moment(closing.to)}`;
+  }
+
+  protected reportRange(closing: TillClosing): { from: string; to: string } {
+    const from = closing.from ?? new Date(new Date(closing.to).getTime() - YEAR).toISOString();
+    return { from, to: closing.to };
+  }
+
+  protected ask(): void {
+    this.notice.set(null);
+    this.error.set(null);
+    this.step.set({ kind: 'confirm' });
+  }
+
+  protected cancel(): void {
+    this.step.set({ kind: 'idle' });
+  }
+
+  protected async close(force: boolean): Promise<void> {
+    this.step.set({ kind: 'busy' });
+    try {
+      const answer = await firstValueFrom(this.http.post<{ closing: TillClosing }>(API, { force }));
+      const file = answer.closing.backup;
+      this.notice.set(
+        file === null ? { key: 'till.closedNoBackup' } : { key: 'till.closed', params: { file } },
+      );
+      this.step.set({ kind: 'idle' });
+      await this.load();
+    } catch (failure) {
+      const error = failure instanceof HttpErrorResponse ? failure.error?.error : undefined;
+      if (error?.code === 'orders.openBills') {
+        const tables: unknown = error.details?.tables;
+        this.step.set({
+          kind: 'open',
+          tables: Array.isArray(tables) ? tables.map(String) : [],
+        });
+        return;
+      }
+      this.step.set({ kind: 'idle' });
+      this.error.set(
+        error?.code === 'till.backupFailed'
+          ? { key: 'till.backupFailed', params: { reason: String(error.message ?? '') } }
+          : typeof error?.message === 'string' && error.message !== ''
+            ? { key: 'till.failed', params: { reason: error.message } }
+            : { key: 'till.failed', params: { reason: '' } },
+      );
+    }
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const answer = await firstValueFrom(
+        this.http.get<{ closings: TillClosing[]; since: string | null }>(API),
+      );
+      this.closings.set(answer.closings);
+      this.since.set(answer.since);
+    } catch {
+      this.error.set({ key: 'till.loadFailed' });
+    }
+  }
+}
