@@ -4,6 +4,7 @@ import {
   type BaseRecord,
   type CollectionDef,
   type StorageProvider,
+  type Tx,
 } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { storageViewFor } from './storage-view';
@@ -120,6 +121,28 @@ describe("a module's view of storage@1 (spec 7.1)", () => {
     expect(view.size()).toBe(4);
     expect(view.kind).toBe('test');
     expect(view.size).toBe(view.size); // the same function every time
+  });
+
+  it('works for a provider that is a frozen object', async () => {
+    const memory = createMemoryStorage();
+    const provider: StorageProvider = {
+      defineCollection: (definition) => memory.defineCollection(definition),
+      migrate: () => memory.migrate(),
+      collection: <R extends BaseRecord>(name: string) => memory.collection<R>(name),
+      transaction: <R>(work: (tx: Tx) => Promise<R>) => memory.transaction(work),
+    };
+    const view = storageViewFor('stock', Object.freeze(provider));
+
+    await view.defineCollection(levels);
+    await view.migrate();
+    expect(await view.collection<Level>('stock_levels').list()).toEqual([]);
+    expect(() => view.collection('orders_bills')).toThrow('may only define and use its own');
+    expect(Object.keys(view).sort()).toEqual([
+      'collection',
+      'defineCollection',
+      'migrate',
+      'transaction',
+    ]);
   });
 
   it('gives a storage that is not an object as it is', () => {

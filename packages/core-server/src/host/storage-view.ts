@@ -40,14 +40,30 @@ export function storageViewFor<T>(moduleId: string, storage: T): T {
 
   // The provider's own methods run on the provider, not on the view (one bound copy each).
   const bound = new WeakMap<(...args: never[]) => unknown, unknown>();
-  return new Proxy(storage as unknown as object, {
-    get(target, property) {
-      if (property === 'defineCollection' || property === 'collection') return guarded[property];
-      const value: unknown = Reflect.get(target, property, target);
-      if (typeof value !== 'function') return value;
-      const method = value as (...args: never[]) => unknown;
-      if (!bound.has(method)) bound.set(method, method.bind(target));
-      return bound.get(method);
+  const source = storage as unknown as object;
+  // The target is an empty object of its own, so that the view may differ from a provider whose
+  // members cannot change (a frozen object): a proxy has to give the target's fixed members as they
+  // are. Everything is read from the provider.
+  return new Proxy(
+    {},
+    {
+      get(_, property) {
+        if (property === 'defineCollection' || property === 'collection') return guarded[property];
+        const value: unknown = Reflect.get(source, property, source);
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: never[]) => unknown;
+        if (!bound.has(method)) bound.set(method, method.bind(source));
+        return bound.get(method);
+      },
+      set: (_, property, value) => Reflect.set(source, property, value, source),
+      has: (_, property) => Reflect.has(source, property),
+      ownKeys: () => Reflect.ownKeys(source),
+      getOwnPropertyDescriptor(_, property) {
+        const descriptor = Reflect.getOwnPropertyDescriptor(source, property);
+        // Reported as configurable: the empty target does not have it (a rule of proxies).
+        return descriptor === undefined ? undefined : { ...descriptor, configurable: true };
+      },
+      getPrototypeOf: () => Reflect.getPrototypeOf(source),
     },
-  }) as T;
+  ) as T;
 }
