@@ -305,6 +305,10 @@ exports the module as default export, or as named exports `register`, `start` an
 `register()`, and has to provide everything it declares. It may only ask for capabilities it lists in
 `requires` (`get`) or `requires` / `optional` (`tryGet`, `getAll`). A provider is always registered
 before the modules that need it, so `get()` works in `register()` as well as in `start()`.
+A module without a server part declares the capabilities of its client (`dialog@1`,
+`service-worker@1`) in `module.json` only: the planner counts them like every other (one provider,
+`requires` satisfied), and the host, which loads no server part of it, does not ask it to provide
+them.
 
 **Errors.** An error in any phase aborts the startup. The message names the module and the phase,
 for example `module "stock" failed in start(): ...`, the modules that already started are stopped
@@ -334,6 +338,7 @@ Contracts live in `packages/shared/contracts`. A module provides a contract by c
 | `stock@1`                  | `stock`               | Remaining quantities                                |
 | `live@1`                   | core                  | Server-Sent Events publishing                       |
 | `dialog@1`                 | `dialogs`             | Dialog service on the client                        |
+| `service-worker@1`         | `pwa`                 | The client registers a service worker (9, 13.8)     |
 | `output.target@1` (multi)  | output drivers        | Printers, displays, …                               |
 | `export.section@1` (multi) | exportable modules    | A module's part of the export file (section 15)     |
 
@@ -656,7 +661,7 @@ The answer:
 ```
 
 - Fingerprints are the full 64 characters; the screens show the first 12.
-- `serviceWorker` is true when the server has the module `pwa`; `false` makes the client remove a service worker left by an earlier build (kill switch, 13.8).
+- `serviceWorker` is true when an installed module with a client part provides `service-worker@1` (`SERVICE_WORKER_CAPABILITY` in `@mcrs/shared`; `pwa` declares it, 13.8); `false` makes the client remove a service worker left by an earlier build (kill switch, 13.8). The capability has no contract: declaring it says that the client registers a worker. Before 0.83 the flag looked for the module id `pwa`.
 - `compatible` is true when the API versions match and the client has exactly the modules that the
   server expects in the client (same ids, same versions).
 - `client.clientFingerprint` is computed by the server from the list it received, so the client does
@@ -1186,13 +1191,13 @@ Adds a **Cancel** action to the sent lines of an open bill (slot `bill.line.acti
 
 ### 13.8 `pwa`
 
-- Client-only. Service worker for app files, plus an **offline queue** that retries idempotent `POST`s (order sending) when the connection returns.
+- Client-only. Service worker for app files, plus an **offline queue** that retries idempotent `POST`s (order sending) when the connection returns. Declares `"provides": ["service-worker@1"]` (0.83), which tells the core that the client registers a worker (9).
 - **Installable** (0.70): the module adds `<link rel="manifest" href="/pwa/manifest.webmanifest">`, an apple-touch icon and the theme colour at start; manifest and icons (192, 512, maskable 512) are its public files (`modules/pwa/public/`, served at `/pwa/`). Where the browser offers it (`beforeinstallprompt`), its settings section shows **Install as app**.
 - **App files** (0.70): the Angular service worker (`@angular/service-worker`). `apps/client/ngsw-config.json` (production builds only) prefetches the app (index, scripts, styles) and keeps language files, icons and `/pwa/` on first use; `/api` is never cached and never a navigation. The module registers `ngsw-worker.js` only in a production build on HTTPS or `localhost`, once the app is stable (at the latest after 30 s). Builds always contain `ngsw-worker.js` and `ngsw.json`; without the module nothing registers them and the page has no manifest.
 - **Offline queue** (0.71): the contract `REQUEST_QUEUE` in `@mcrs/core-client` (`requests`, `enqueue({ id, url, body, label })`, `results`); `pwa` provides it. Requests are kept in IndexedDB (`mcrs-pwa`, store `queue`) and sent again, oldest first, with the same body, on `online`, when the app becomes visible, and on a timer (5 s doubling up to 1 min); the first one without an answer stops the round. A 2xx or a refusal (4xx except 401, 408, 429) leaves the queue and goes to `results`; no answer, 5xx, 401, 408 or 429 keeps it (attempts counted). The top bar (`shell.topbar.right`) shows "⟳ n" while requests wait (its label says what waits); a tap sends now. The queue works without the service worker, also on plain HTTP.
 - Orders use it (13.3): an order without an answer is handed to the queue (its id makes resending safe). The bill says it will go out by itself. When the queue's answer arrives, also after the app was closed: accepted takes the lines off the draft and reloads the bill; refused keeps the lines, drops the pending order and shows why on the bill (for example "Cola is sold out"). An answer for another id than the table's pending order is ignored. Without `pwa` the waiter taps "Send again" as before.
 - Requires HTTPS or `localhost`; on plain HTTP it reports "not available" in its settings section ("App", device scope, everyone). The section says "Ready" only when a worker is active for the page ("Getting ready" until then), "Not active in this build" for development builds, and offers **Check for updates** and, when a new version is ready, **reload**.
-- **Kill switch** (0.72): the handshake answer has `serviceWorker` (true when the server has the module `pwa`). When it is `false`, the core (`ServiceWorkerCleanup` in `@mcrs/core-client`) unregisters every service worker of the origin and deletes the Angular service worker's caches (`ngsw:…`); a page that a worker still controlled is loaded once more (flag `mcrs.swCleanupReloaded` in session storage, so never in a loop). Only after a successful handshake: offline, or with an older server that sends no flag, nothing is removed. IndexedDB (the offline queue) is left alone. So removing the module really does give a plain, cache-free app on the next load.
+- **Kill switch** (0.72): the handshake answer has `serviceWorker` (true when a client module provides `service-worker@1`, as `pwa` does). When it is `false`, the core (`ServiceWorkerCleanup` in `@mcrs/core-client`) unregisters every service worker of the origin and deletes the Angular service worker's caches (`ngsw:…`); a page that a worker still controlled is loaded once more (flag `mcrs.swCleanupReloaded` in session storage, so never in a loop). Only after a successful handshake: offline, or with an older server that sends no flag, nothing is removed. IndexedDB (the offline queue) is left alone. So removing the module really does give a plain, cache-free app on the next load.
 
 ### 13.9 `import-export`: see section 15.
 

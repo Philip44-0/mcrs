@@ -130,6 +130,21 @@ describe('ModuleHost lifecycle', () => {
     expect(loaded).toEqual(['a']);
   });
 
+  it('does not ask a module without a server part to provide what it declares (client capabilities)', async () => {
+    const h = host(
+      [
+        mod('pwa', { parts: ['client'], provides: ['service-worker@1'] }),
+        mod('a', { provides: ['x@1'] }),
+      ],
+      { a: { register: () => {} } },
+    );
+
+    // Only the server module is held to its "provides".
+    await expect(h.start()).rejects.toThrow(
+      'module "a" failed in register(): it declares that it provides "x@1"',
+    );
+  });
+
   it('can only be started once', async () => {
     const h = host([mod('a')], { a: { register: () => {} } });
     await h.start();

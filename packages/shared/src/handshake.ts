@@ -31,11 +31,15 @@ export interface HandshakeResponse {
   client: { clientFingerprint: string };
   diff: ModuleDiff;
   /**
-   * Whether the server has the module that registers a service worker (`pwa`). When false, a client
-   * removes any service worker and its caches left on the device by an earlier build (spec 13.8).
+   * Whether an installed module with a client part provides `service-worker@1`, so that the client
+   * registers a service worker (`pwa` does). When false, a client removes any service worker and its
+   * caches left on the device by an earlier build (spec 13.8).
    */
   serviceWorker: boolean;
 }
 
-/** The module that registers the service worker (spec 13.8). */
-export const SERVICE_WORKER_MODULE = 'pwa';
+/**
+ * The capability of a module that registers a service worker in the client (spec 9, 13.8). It has
+ * no contract: declaring it in `provides` tells the core that the client has a service worker.
+ */
+export const SERVICE_WORKER_CAPABILITY = 'service-worker@1';

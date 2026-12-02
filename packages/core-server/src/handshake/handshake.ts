@@ -1,5 +1,5 @@
 import {
-  SERVICE_WORKER_MODULE,
+  SERVICE_WORKER_CAPABILITY,
   fingerprintOf,
   type HandshakeRequest,
   type HandshakeResponse,
@@ -10,6 +10,12 @@ import type { ModuleRegistry } from '../registry';
 import { compareModules, isSame } from './compare';
 
 type RegistryView = Pick<ModuleRegistry, 'modules' | 'fingerprint' | 'clientFingerprint'>;
+
+/** Whether a module provides a capability (in the short or the long form of `provides`). */
+const provides = (module: RegistryView['modules'][number], capability: string): boolean =>
+  (module.manifest.provides ?? []).some(
+    (item) => (typeof item === 'string' ? item : item.name) === capability,
+  );
 
 /** The modules that have a client part: the ones a client build has to contain. */
 export function clientModulesOf(registry: Pick<ModuleRegistry, 'modules'>): ModuleVersion[] {
@@ -38,6 +44,10 @@ export function performHandshake(
     server: { fingerprint: registry.fingerprint, clientFingerprint: registry.clientFingerprint },
     client: { clientFingerprint },
     diff,
-    serviceWorker: registry.modules.some((module) => module.id === SERVICE_WORKER_MODULE),
+    // A capability, not a module id (spec 5): any client module may register the service worker.
+    serviceWorker: registry.modules.some(
+      (module) =>
+        module.manifest.parts.includes('client') && provides(module, SERVICE_WORKER_CAPABILITY),
+    ),
   };
 }

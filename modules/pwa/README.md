@@ -12,6 +12,9 @@ Makes MCRS an installable app whose files stay on the device (spec 13.8). Client
   to `/api` always go to the server; nothing of the data is cached.
 - **Settings section "App"** (every user, this device): the status, **Check for updates**, and
   **reload** when a new version is ready.
+- **Capability `service-worker@1`** (in `module.json`, no contract): tells the server that the
+  client registers a service worker, so the handshake answers `serviceWorker: true`. Another module
+  that registers a worker can declare it instead; only one module can.
 
 | Status        | Meaning                                                              |
 | ------------- | -------------------------------------------------------------------- |
@@ -49,7 +52,7 @@ This works without HTTPS. Other modules use it through `REQUEST_QUEUE` from `@mc
 ## Removing the module
 
 Take `pwa` out of `mcrs.config.json`, restart and build the client again. Phones that still hold the
-old service worker clean up by themselves on their next start: the handshake says the server has no
-`pwa`, so the core unregisters the worker, deletes its caches (`ngsw:…`) and loads the page once more
-from the network. Orders still waiting in the offline queue stay in IndexedDB but are no longer sent
+old service worker clean up by themselves on their next start: the handshake says no module provides
+`service-worker@1`, so the core unregisters the worker, deletes its caches (`ngsw:…`) and loads the
+page once more from the network. Orders still waiting in the offline queue stay in IndexedDB but are no longer sent
 (without the module there is no queue); send them before removing it.
