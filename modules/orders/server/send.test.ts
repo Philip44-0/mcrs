@@ -154,6 +154,19 @@ describe('POST /api/orders/bills/:tableId/orders', () => {
     );
   });
 
+  it('refuses an order id that the storage would refuse with 400, not 500', async () => {
+    const { send, count } = await start();
+    const lines = [{ itemId: 'cola', qty: 1 }];
+
+    for (const id of ['a b', 'Bestellung/1', 'ü', 'x'.repeat(65), '']) {
+      const answer = await send('t1', { id, lines });
+      expect(answer.status).toBe(400);
+      expect(answer.body.error.code).toBe('orders.invalidOrder');
+    }
+    expect((await send('t1', { id: 'order_7-a', lines })).status).toBe(201);
+    expect(await count(ORDERS.name)).toBe(1);
+  });
+
   it('answers a repeat with identical content with the stored order, and stores nothing twice', async () => {
     const { send, count, events, sent, hooks } = await start();
     let guardRuns = 0;
