@@ -25,13 +25,13 @@ const report: Report = {
   tables: [],
 };
 
-async function open() {
+async function open(url = '/admin/reports') {
   TestBed.configureTestingModule({
     providers: [provideClientModules([reports]), provideHttpClient(), provideHttpClientTesting()],
   });
   const http = TestBed.inject(HttpTestingController);
   const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl('/admin/reports');
+  await harness.navigateByUrl(url);
   const page = () => harness.routeNativeElement as HTMLElement;
   const answer = async (value: Report) => {
     const request = http.expectOne((r) => r.url.startsWith('/api/reports/summary'));
@@ -117,5 +117,39 @@ describe('the reports page', () => {
     expect(page().querySelector('[role="alert"]')!.textContent).toContain(
       'The end date cannot be before the start date.',
     );
+  });
+
+  it('shows an exact period from the address (a closing of the till), and goes back to days', async () => {
+    const from = '2026-11-30T17:00:00.000Z';
+    const to = '2026-11-30T22:40:00.000Z';
+    const { page, answer, harness } = await open(
+      `/admin/reports?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+    );
+    const params = await answer(report);
+
+    expect([params.get('from'), params.get('to')]).toEqual([from, to]);
+    expect(page().querySelector('input[name="from"]')).toBeNull();
+    const shown = page().querySelector('.mcrs-reports-period')!.textContent!;
+    const time = (iso: string) =>
+      new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    expect(shown).toContain(time(from));
+    expect(shown).toContain(time(to));
+    expect(page().querySelector('.mcrs-reports-export a')!.getAttribute('href')).toContain(
+      encodeURIComponent(from),
+    );
+
+    [...page().querySelectorAll('button')]
+      .find((button) => button.textContent!.trim() === 'Choose days')!
+      .click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    await answer(report);
+    expect(page().querySelector('input[name="from"]')).not.toBeNull();
+  });
+
+  it('ignores a broken period in the address and shows today', async () => {
+    const { page, answer } = await open('/admin/reports?from=nonsense&to=2026-11-30T22:40:00.000Z');
+    await answer(report);
+    expect(page().querySelector('input[name="from"]')).not.toBeNull();
   });
 });

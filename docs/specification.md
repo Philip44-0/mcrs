@@ -1,6 +1,6 @@
 # MCRS – Modular Cash Register System: Specification
 
-**Status:** Draft 0.79 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
+**Status:** Draft 0.80 · **Repository:** https://github.com/Philip44-0/mcrs · **License:** GPL-2.0
 
 A modular cash register / order system for clubs, voluntary fire brigades and similar events.
 Angular client, Express server, everything except a small skeleton is a replaceable module.
@@ -577,6 +577,8 @@ shape.
 | `orders.bill.paying`                           | guard  | orders         | –                              |
 | `orders.bill.paid`                             | event  | orders         | output (receipt), reports      |
 | `stock.changed`                                | event  | stock          | live                           |
+| `till.closing`                                 | guard  | till           | orders (open bills)            |
+| `till.closed`                                  | event  | till           | kitchen-display (clears)       |
 
 ---
 
@@ -986,6 +988,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   the definition changed without a new version, a field changes its type or a dropped field comes back.
   Each upgrade (new columns, the steps, the new indexes) runs in one transaction. Dropped fields keep their data.
 - Several processes may share the file: every change outside a transaction takes the write lock first.
+- **`backup@1`** (0.80, `BackupProvider` in `packages/shared/src/till.ts`): `backUp()` copies the database with SQLite's online backup into `backups/` next to the data directory (the folder of `npm run backup` with the default setup), named `mcrs-YYYY-MM-DD-HHMM.db` (`-2`, `-3` … within the same minute), one self-contained file; resolves with the file name. Not provided for `:memory:`. Optional for everyone; the till uses it.
 - Must pass the **storage conformance suite** (section 17).
 
 ---
@@ -1151,7 +1154,7 @@ Uses only the `orders@1` contract (`listPaidBills`) for the bills; it never read
 
 - `GET /api/reports/summary?from&to&tz` (admins) → `{ report: Report }` (`packages/shared/src/reports.ts`): bills, pieces and revenue in total, and rows (`key`, `name`, `pieces`, `bills`, `revenueCents`) per **day** (by when the bill was paid, counted in the time zone `tz`, oldest first), **item**, **category**, **waiter** (who sent the line) and **table** (highest revenue first). `name` is null for what is no longer known (removed table, item no longer in the catalog, unknown user). `from`/`to` are ISO 8601 (to exclusive), at most 366 days; otherwise 400 `reports.invalidRange`.
 - `GET /api/reports/export?…&format=csv|json` → the same report as a file `mcrs-report-<first day>.csv|json`. CSV: RFC 4180 with comma, UTF-8 with BOM, columns `group,key,name,pieces,bills,revenue`, a `total` row first, amounts with a decimal point; texts that start like a formula get a leading `'`.
-- `/admin/reports` (menu entry): from and to (local days, quick choices Today, Yesterday, This month), totals, one grouping at a time, export links.
+- `/admin/reports` (menu entry): from and to (local days, quick choices Today, Yesterday, This month), totals, one grouping at a time, export links. With `?from&to` in the address (exact ISO 8601 times, 0.80) it shows that period instead ("Period: 30.11.2026, 18:00 – 23:40", **Choose days** returns to days); the till's closings link there.
 - Removing the module affects nothing else.
 
 ### 13.7 `cancellations`
@@ -1174,6 +1177,20 @@ Adds a **Cancel** action to the sent lines of an open bill (slot `bill.line.acti
 - **Kill switch** (0.72): the handshake answer has `serviceWorker` (true when the server has the module `pwa`). When it is `false`, the core (`ServiceWorkerCleanup` in `@mcrs/core-client`) unregisters every service worker of the origin and deletes the Angular service worker's caches (`ngsw:…`); a page that a worker still controlled is loaded once more (flag `mcrs.swCleanupReloaded` in session storage, so never in a loop). Only after a successful handshake: offline, or with an older server that sends no flag, nothing is removed. IndexedDB (the offline queue) is left alone. So removing the module really does give a plain, cache-free app on the next load.
 
 ### 13.9 `import-export`: see section 15.
+
+### 13.10 `till`
+
+Closing the till (Kassenabschluss, 0.80): an admin ends the current period, for example at the end of the day. Words in the app: "Close the till" / "Kassenabschluss", never tied to events, so it fits a restaurant as well as a club's festival.
+
+- `POST /api/till/closings` `{ force?: boolean }` (admins) → 201 `{ closing: TillClosing }` (`packages/shared/src/till.ts`: `id`, `from` (the closing before, `null` for the first), `to`, `closedBy { id, name }`, `openBills`, `backup` (file name or `null`)). Steps:
+  1. The guards `till.closing` run as a check (payload `TillClosingCheck { force, openBills: { count } }`, nothing is written). `orders` refuses while bills are open: 409 `orders.openBills` with `details { count, tables }` (table labels in the order of the tables), unless `force`; then it counts them in `openBills.count`. Open bills stay open and count in the next period once they are paid (reports go by the time of payment).
+  2. Backup through `backup@1` (optional). A failure is 502 `till.backupFailed`, and nothing is closed. Without the capability the closing records `backup: null`.
+  3. One transaction: the guards again, then the record (`till_closings`, never changed). After the commit `till.closed` (payload `TillClosing`), and with `live@1` `till.changed` to admins.
+- `GET /api/till/closings` (admins) → `{ closings, since }`: the last 100, newest first; `since` is when the current period started (`null`: never closed).
+- Takes part only through hooks and events; nothing else changes: menu, users, tables, settings and bills stay. `kitchen-display` removes all its tickets on `till.closed`. Without `orders` there is no check for open bills; without `kitchen-display` nothing is cleared; without `backup@1` there is no backup.
+- `/admin/till` (menu entry): the current period, **Close the till** → a confirmation ("A backup is made first") → closed, with the backup's name. When bills are open it names the tables and offers **Close the till anyway**. Below, the closings with period, who closed, bills that stayed open, the backup, and (only when the client has `reports`) a link to the report of that period: `/admin/reports?from&to` (the first closing: from a year before).
+- `reports` (13.6) shows an exact period given in the address (`?from&to`, ISO 8601) instead of the chosen days, with **Choose days** to go back; it knows nothing of the till.
+- Removing the module changes nothing else.
 
 ---
 
@@ -1282,6 +1299,7 @@ Container format:
 
 | Version | Changes                                                                                                                                                                                                                                                                                                                                                                       |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.80    | Close the till (Kassenabschluss, 13.10): new module `till` (guard `till.closing`, event `till.closed`, `/admin/till`); `orders` refuses closing while bills are open unless forced; `kitchen-display` clears on `till.closed`; `storage-sqlite` provides `backup@1`; `reports` shows an exact period from the address.                                                        |
 | 0.79    | Several ESC/POS printers (for example kitchen and bar): new multi capability `output.targets@1` (a module's changing list of targets), read by `output` for every job; `escpos-printer` keeps a list `printers`, each a target named by its name, with a test print each (`POST /api/escpos-printer/test/:name`); the earlier single printer counts as the printer `printer`. |
 | 0.78    | Navigation: the back button goes one level up (parent), the bill keeps returning where it was opened from (`data.back: 'history'`); the "MCRS" title leads to the area's start page (`AREA_START`); a second press on the cog returns to the previous page.                                                                                                                   |
 | 0.77    | Continuous delivery: tag `vX.Y.Z` → release workflow (checks, package with built app, smoke test, GitHub release); `update-mcrs.cmd`/`tools/update.mjs` (backup, download, checksum, install keeping config and data, dependencies, rollback with `--version`); core-server declares `ajv` and `semver`.                                                                      |

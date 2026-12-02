@@ -77,6 +77,10 @@
       "path": "modules/cancellations"
     },
     {
+      "id": "till",
+      "path": "modules/till"
+    },
+    {
       "id": "pwa",
       "path": "modules/pwa"
     }

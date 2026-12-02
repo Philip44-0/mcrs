@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '@mcrs/core-server';
-import type { BaseRecord, CollectionDef, StorageProvider } from '@mcrs/shared';
+import type { BackupProvider, BaseRecord, CollectionDef, StorageProvider } from '@mcrs/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import sqliteStorage from './index';
 
@@ -79,6 +80,38 @@ describe('the storage-sqlite module', () => {
     await (provided.get('storage@1') as StorageProvider).migrate();
 
     expect(existsSync(path.join(folder, 'mcrs.db'))).toBe(true);
+  });
+
+  it('backs up the database into backups/ next to the data folder (backup@1), while it runs', async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), 'mcrs-module-'));
+    folders.push(folder);
+    const { context, provided } = contextFor({}, path.join(folder, 'data'));
+    await sqliteStorage.register(context);
+    const storage = provided.get('storage@1') as StorageProvider;
+    await storage.defineCollection(things);
+    await storage.migrate();
+    await storage.collection<Thing>('shop_things').insert({ name: 'Soup' });
+    const backup = provided.get('backup@1') as BackupProvider;
+
+    const first = await backup.backUp();
+    const second = await backup.backUp(); // the same minute: a name of its own
+
+    expect(first.file).toMatch(/^mcrs-\d{4}-\d\d-\d\d-\d{4}\.db$/);
+    expect(second.file).not.toBe(first.file);
+    expect((await readdir(path.join(folder, 'backups'))).sort()).toEqual(
+      [first.file, second.file].sort(),
+    );
+    const copy = new DatabaseSync(path.join(folder, 'backups', first.file), { readOnly: true });
+    expect(copy.prepare('SELECT count(*) AS n FROM shop_things').get()).toEqual({ n: 1 });
+    copy.close();
+  });
+
+  it('offers no backup for a database in memory', async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), 'mcrs-module-'));
+    folders.push(folder);
+    const { context, provided } = contextFor({ file: ':memory:' }, folder);
+    await sqliteStorage.register(context);
+    expect(provided.has('backup@1')).toBe(false);
   });
 
   it('closes the database when it stops, and can be stopped twice', async () => {

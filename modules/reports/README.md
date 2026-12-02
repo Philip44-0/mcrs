@@ -11,6 +11,9 @@ pieces sold, and below that one grouping at a time: per day, item, category, wai
 **Export CSV** and **Export JSON** download the same report as a file.
 
 - Days are counted in the time zone of the browser, by when a bill was paid.
+- **An exact period:** with `?from=…&to=…` in the address (ISO 8601 times) the page shows that period
+  instead of days, for example "Period: 30.11.2026, 18:00 – 23:40". The till's closings link here.
+  **Choose days** goes back to choosing days.
 - A waiter is the user who sent the order of a line, not the one who took the payment.
 - Only paid bills count. Open bills are not in any report.
 - What is no longer known is named as such: a removed table, items no longer in the menu (their

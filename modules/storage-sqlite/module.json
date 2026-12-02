@@ -1,10 +1,10 @@
 {
   "id": "storage-sqlite",
   "name": "SQLite storage",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "mcrs": "^1.0.0",
   "parts": ["server"],
-  "provides": ["storage@1"],
+  "provides": ["storage@1", "backup@1"],
   "configSchema": {
     "type": "object",
     "properties": {
