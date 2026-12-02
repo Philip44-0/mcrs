@@ -66,6 +66,7 @@ device.get<{ mode: string }>('theme'); // null when nothing is saved or storage 
 - 404 `settings.unknownModule` for a module that is not installed, `settings.notConfigurable` for one
   without `configSchema`.
 - In the client: `GlobalSettings` from `@mcrs/core-client` (`get(moduleId)`, `save(moduleId, values)`).
+  It calls these routes, so a module that replaces this one has to keep the id `settings` (spec 12.2).
 - On the server, other modules read them through the capability `settings@1`:
   `ctx.capabilities.get<SettingsProvider>('settings@1').get('output')`. `ctx.config` stays what the
   file says; a module that wants admins to change its settings while it runs reads `settings@1`.

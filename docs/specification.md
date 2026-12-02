@@ -989,7 +989,7 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
   - `PUT /api/settings/:moduleId` (role `admin`) with `{ values }` replaces all values of the module. They are checked against its `configSchema` (defaults filled in; unlike in the config file, unknown fields are refused): 400 `settings.invalid` with `details.problems`. Stored in the collection `settings_values` (one record per module).
   - An unknown module gets 404 `settings.unknownModule`, a module without `configSchema` 404 `settings.notConfigurable`.
   - The settings module provides `settings@1`: `get(moduleId)` gives other server modules the same values (null for a module without `configSchema`). `ctx.config` stays the config block from the file; a module that lets admins change its settings while it runs reads them through `settings@1`.
-  - In the client, `GlobalSettings` of `@mcrs/core-client` reads and saves them.
+  - In the client, `GlobalSettings` of `@mcrs/core-client` reads and saves them. It calls `/api/settings/:moduleId`, the routes of the module with the id `settings`: a module that replaces `settings` (another provider of `settings@1`) has to keep that id and these routes, or the global sections of other modules (`output`, `escpos-printer`, `stock`, `daily-special`) can neither load nor save. A way without the id is open decision 9 (19).
 - Built-in admin section **Modules**: read-only list of installed modules (id, version, parts, provides, requires), `fingerprint` and `clientFingerprint` with a copy button. Modules cannot be switched here (section 1, principle 5).
   - Data from `GET /api/settings/_modules` (role `admin`): `{ fingerprint, clientFingerprint, modules: [{ id, name, version, parts, provides, requires, optional }] }`, the full fingerprints computed like the handshake's (section 9). `config` blocks are never included, as they may hold secrets. Module ids cannot start with `_`, so the path never collides with `/:moduleId`.
   - A `global` section (role `admin`, `order` 1000, so it comes last). The fingerprints show 12 characters; **Copy** copies all 64. On plain HTTP, where browsers have no clipboard API, it copies through a hidden text field.
@@ -1315,6 +1315,7 @@ Container format:
 6. ~~**Password hashing library:** `argon2` needs a native build; bcrypt is the fallback if installation on the target device is a problem.~~ Decided: argon2id from `node:crypto` (Node.js 24.7 and later), no native build and no fallback needed (12.1).
 7. **Capability versioning:** strict major version matching (this draft) versus semver ranges.
 8. **Fiscal rules:** none implemented (see non-goals).
+9. **Global settings in the client** (0.83): `GlobalSettings` of `@mcrs/core-client` knows the routes of the module `settings` (12.2), so a replacement has to keep that id. The way that follows the capability rule (5) would be a client contract `GLOBAL_SETTINGS` in `@mcrs/core-client` (like `DIALOG_SERVICE`, 11.6), provided by the client part of the module that provides `settings@1`; the modules with global sections inject it and list `settings@1`, as they do already. Not done yet: it changes an API that module authors use.
 
 ---
 

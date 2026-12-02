@@ -46,6 +46,9 @@ export class DeviceSettings {
  * Global settings (spec 12.2, scope `global`): stored on the server by the settings module
  * (`/api/settings/:moduleId`), admin only, checked against the module's configSchema. Errors (403, a
  * 400 `settings.invalid` with `details.problems`) reach the caller as HttpErrorResponse.
+ *
+ * The routes are those of the module with the id `settings`: a module that replaces it has to keep
+ * that id (spec 12.2; a client contract instead is open decision 9).
  */
 @Injectable({ providedIn: 'root' })
 export class GlobalSettings {
