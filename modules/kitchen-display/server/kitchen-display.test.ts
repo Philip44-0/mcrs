@@ -141,6 +141,7 @@ describe('the kitchen display', () => {
       closedBy: { id: '1', name: 'Anna' },
       openBills: 0,
       backup: null,
+      figures: {},
     });
     await events.idle();
 
