@@ -37,6 +37,7 @@ export type { FormFieldHost } from './form-fields';
 export { LIST_ROW, listRowInjector, moved } from './list-row';
 export { ORDER_DRAFT } from './order-draft';
 export { BILL_CONTEXT, BILL_LINE, billLineInjector } from './bill-context';
+export { TILL_CLOSING, tillClosingInjector } from './till-context';
 export { REQUEST_QUEUE } from './request-queue';
 export type { QueuedRequest, QueueResult, RequestQueue } from './request-queue';
 export { LIVE_SOURCE, LIVE_URL, LiveService } from './live';

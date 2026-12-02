@@ -3,9 +3,16 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideLocationMocks } from '@angular/common/testing';
 import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { DIALOG_DATA, DIALOG_REF, DIALOG_SERVICE, provideClientModules } from '@mcrs/core-client';
+import {
+  DIALOG_DATA,
+  DIALOG_REF,
+  DIALOG_SERVICE,
+  TILL_CLOSING,
+  provideClientModules,
+} from '@mcrs/core-client';
 import type {
   BillLine,
+  TillClosing,
   CancelLogEntry,
   ConfirmOptions,
   DialogOptions,
@@ -14,6 +21,7 @@ import type {
 } from '@mcrs/shared';
 import orders from '../../orders/client/index';
 import { CancelDialog } from './cancel-dialog';
+import { ClosingFigures } from './closing-figures';
 import cancellations from './index';
 
 class FakeDialogs implements DialogService {
@@ -214,5 +222,101 @@ describe('the cancellations log', () => {
     expect(page.querySelector('.mcrs-cancel-log-sum')!.textContent).toBe('−7.00');
     expect(page.querySelector('.mcrs-cancel-log-reason')!.textContent).toBe('Wrong table');
     expect(page.querySelector('.mcrs-cancel-log-who')!.textContent).toContain('Bert');
+  });
+});
+
+describe('the cancellations log of a period', () => {
+  const FROM = '2026-11-29T22:00:00.000Z';
+  const TO = '2026-11-30T22:40:00.000Z';
+  async function openLog(url: string) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([cancellations]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      harness.detectChanges();
+    };
+    return { http, harness, settle, page: () => harness.routeNativeElement as HTMLElement };
+  }
+
+  it('asks for the period in the address, shows it, and Show all goes back', async () => {
+    const { http, settle, page } = await openLog(`/admin/cancellations?from=${FROM}&to=${TO}`);
+    http
+      .expectOne(
+        (r) =>
+          r.url === '/api/cancellations/log' &&
+          r.params.get('from') === FROM &&
+          r.params.get('to') === TO,
+      )
+      .flush({ entries: [] });
+    await settle();
+    expect(page().querySelector('.mcrs-cancel-log-period')).not.toBeNull();
+
+    (page().querySelector('.mcrs-cancel-log-all') as HTMLButtonElement).click();
+    await settle();
+    http
+      .expectOne((r) => r.url === '/api/cancellations/log' && r.params.keys().length === 0)
+      .flush({ entries: [] });
+    await settle();
+    expect(page().querySelector('.mcrs-cancel-log-period')).toBeNull();
+  });
+
+  it('takes a period without a start (the first closing): everything until then', async () => {
+    const { http, settle, page } = await openLog(`/admin/cancellations?to=${TO}`);
+    http
+      .expectOne(
+        (r) =>
+          r.url === '/api/cancellations/log' && !r.params.has('from') && r.params.get('to') === TO,
+      )
+      .flush({ entries: [] });
+    await settle();
+    expect(page().querySelector('.mcrs-cancel-log-period')).not.toBeNull();
+  });
+
+  it('ignores a broken period in the address', async () => {
+    const { http } = await openLog('/admin/cancellations?from=x&to=y');
+    http
+      .expectOne((r) => r.url === '/api/cancellations/log' && r.params.keys().length === 0)
+      .flush({ entries: [] });
+  });
+});
+
+describe('the cancellations figures of a closing', () => {
+  const closing = (figures: Record<string, unknown>): TillClosing => ({
+    id: 'c1',
+    from: null,
+    to: '2026-11-30T22:40:00.000Z',
+    closedBy: { id: '1', name: 'Anna' },
+    openBills: 0,
+    backup: null,
+    figures,
+  });
+  function show(value: TillClosing) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([cancellations]),
+        { provide: TILL_CLOSING, useValue: value },
+      ],
+    });
+    const fixture = TestBed.createComponent(ClosingFigures);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('shows pieces and value of the period', () => {
+    const element = show(closing({ cancellations: { count: 3, cents: 1250 } }));
+    expect(element.textContent).toContain('3');
+    expect(element.textContent).toContain('12.50');
+  });
+
+  it('shows nothing when the closing has no such figures', () => {
+    expect(show(closing({})).querySelector('.mcrs-cancel-figures')).toBeNull();
   });
 });

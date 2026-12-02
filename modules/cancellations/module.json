@@ -1,7 +1,7 @@
 {
   "id": "cancellations",
   "name": "Cancellations",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
   "requires": ["storage@1", "auth@1", "orders@1", "dialog@1"]

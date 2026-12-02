@@ -16,5 +16,9 @@
   "cancellations.error.failed": "Stornieren nicht möglich. Bitte versuchen Sie es erneut.",
   "cancellations.logTitle": "Stornos",
   "cancellations.logEmpty": "Es wurde noch nichts storniert.",
-  "cancellations.logFailed": "Die Stornos konnten nicht geladen werden."
+  "cancellations.logFailed": "Die Stornos konnten nicht geladen werden.",
+  "cancellations.showAll": "Alle anzeigen",
+  "cancellations.period": "Zeitraum: {from} – {to}",
+  "cancellations.periodUntil": "Bis {to}",
+  "cancellations.figures": "Stornos: {count} Stück, {value}"
 }

@@ -1,11 +1,13 @@
 import type { ServerModule } from '@mcrs/core-server';
 import {
+  ApiError,
   type AuthUser,
   type BaseRecord,
   type CancelLogEntry,
   type CollectionDef,
   type OrdersProvider,
   type StorageProvider,
+  type Tx,
 } from '@mcrs/shared';
 
 /** The audit log: one record per line that lost pieces (spec 13.7). Never changed afterwards. */
@@ -50,6 +52,19 @@ const view = (record: LogRecord): CancelLogEntry => ({
 /** How many log entries `GET /log` gives at most. */
 export const LOG_LIMIT = 200;
 
+/** An ISO 8601 time from the query, `undefined` when absent; anything else is a 400. */
+function timeParam(value: unknown): number | undefined {
+  if (value === undefined || value === '') return undefined;
+  const time = typeof value === 'string' ? Date.parse(value) : NaN;
+  if (Number.isNaN(time))
+    throw new ApiError(
+      400,
+      'cancellations.invalidPeriod',
+      '"from" and "to" have to be ISO 8601 times.',
+    );
+  return time;
+}
+
 /**
  * Cancellations (spec 13.7): sent lines of an open bill can be cancelled with a reason, by waiters
  * and admins. The bill is changed by `orders` (`orders@1` `cancelLines`, which runs the guards
@@ -57,7 +72,10 @@ export const LOG_LIMIT = 200;
  * in the same transaction.
  *
  * - `POST /api/cancellations` `{ lineIds, qty, reason }` → `{ cancelled }` (waiter, admin)
- * - `GET /api/cancellations/log?billId=` → `{ entries }`, newest first, at most 200 (admin)
+ * - `GET /api/cancellations/log?billId=&from=&to=` → `{ entries }`, newest first, at most 200
+ *   (admin); `from` (included) and `to` (excluded) are ISO 8601 times and can be used alone
+ * - with `till` installed, the guard `till.closing` adds the pieces and the value cancelled in the
+ *   period of the closing to the closing (`figures.cancellations`, spec 13.10)
  *
  * Without the module, sent lines stay read-only.
  */
@@ -107,18 +125,38 @@ const cancellations: ServerModule = {
       },
     });
 
+    context.hooks.guard('till.closing', async (check, transaction) => {
+      const from = check.period.from === null ? -Infinity : Date.parse(check.period.from);
+      const to = Date.parse(check.period.to);
+      const entries = await log().list({}, { tx: transaction as Tx });
+      let count = 0;
+      let cents = 0;
+      for (const entry of entries) {
+        const at = Date.parse(entry.cancelledAt);
+        if (at < from || at >= to) continue;
+        count += entry.qty;
+        cents += entry.qty * entry.priceCents;
+      }
+      check.figures['cancellations'] = { count, cents };
+    });
+
     context.routes.add({
       method: 'GET',
       path: '/log',
       access: { roles: ['admin'] },
       handler: async (request, response) => {
         const billId = typeof request.query['billId'] === 'string' ? request.query['billId'] : '';
+        const from = timeParam(request.query['from']);
+        const to = timeParam(request.query['to']);
         const entries = await log().list({
           ...(billId === '' ? {} : { where: { billId } }),
           orderBy: [['cancelledAt', 'desc']],
-          limit: LOG_LIMIT,
         });
-        response.json({ entries: entries.map(view) });
+        const inPeriod = entries.filter((entry) => {
+          const at = Date.parse(entry.cancelledAt);
+          return (from === undefined || at >= from) && (to === undefined || at < to);
+        });
+        response.json({ entries: inPeriod.slice(0, LOG_LIMIT).map(view) });
       },
     });
   },

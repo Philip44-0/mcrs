@@ -21,5 +21,6 @@
   "till.backup": "Sicherung: {file}",
   "till.noBackup": "Keine Sicherung",
   "till.report": "Bericht",
-  "till.until": "Bis {time}"
+  "till.until": "Bis {time}",
+  "till.cancellations": "Stornos"
 }

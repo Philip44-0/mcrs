@@ -17,14 +17,18 @@ The pieces leave the bill, its total and the reports. A paid bill cannot be chan
 says that the bill was paid meanwhile.
 
 Admins find the log on the admin home page under **Cancellations** (`/admin/cancellations`): what,
-how many, the amount, the reason, who and when, newest first.
+how many, the amount, the reason, who and when, newest first. With `?from&to` in the address it
+shows one period (**Show all** goes back); the till links to it from each closing.
+
+With the till module installed, each closing there also shows the pieces cancelled in its period and
+their value.
 
 ## Server
 
 | Request                                              | Roles             | Answer                                   |
 | ---------------------------------------------------- | ----------------- | ---------------------------------------- |
 | `POST /api/cancellations` `{ lineIds, qty, reason }` | `waiter`, `admin` | `{ cancelled }` (`OrderCancelled`)       |
-| `GET /api/cancellations/log?billId=`                 | `admin`           | `{ entries }`, newest first, at most 200 |
+| `GET /api/cancellations/log?billId=&from=&to=`       | `admin`           | `{ entries }`, newest first, at most 200 |
 
 The bill itself is changed by `orders` through `orders@1` `cancelLines`; this module writes the log
 in the same transaction. Errors come from there: 400 `orders.cancelInvalid`, 404
@@ -35,6 +39,8 @@ refused.
 
 - **Guard `orders.order.cancelling`** (`{ billId, tableId, lineIds, qty, reason, userId }`): another
   module can refuse a cancellation with a `Reject`, for example to require a manager.
+- **Guard `till.closing`** (with the `till` module): adds `figures.cancellations = { count, cents }`
+  for the period of the closing. It never refuses.
 - **Event `orders.order.cancelled`** (`OrderCancelled`): after the commit, with every line, the pieces
   cancelled and the pieces left. `stock` can restock with it.
 

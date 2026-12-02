@@ -15,14 +15,24 @@ export interface TillClosing {
   openBills: number;
   /** The backup made first (its file name), or `null` when the storage cannot make one. */
   backup: string | null;
+  /**
+   * What modules add for this period (guards on `till.closing` fill `TillClosingCheck.figures`),
+   * by module id, for example `{ cancellations: { count: 3, cents: 1250 } }`. Shown through the
+   * slot `till.closing.figures`.
+   */
+  figures: Record<string, unknown>;
 }
 
 /** Payload of the guard `till.closing`. A guard throws a `Reject` to refuse (see `force`). */
 export interface TillClosingCheck {
   /** The admin chose to close anyway: guards that only warn (open bills) let it pass. */
   force: boolean;
+  /** The period that ends now: from the closing before (`null`: the start) to the time of closing. */
+  period: { from: string | null; to: string };
   /** Counted by guards, for the record: open bills that stay open. */
   openBills: { count: number };
+  /** Guards add what they know about the period, under their module id (kept with the closing). */
+  figures: Record<string, unknown>;
 }
 
 /**

@@ -139,6 +139,31 @@ describe('closing the till', () => {
     expect(list.body.since).toBe(second.body.closing.to);
   });
 
+  it('gives the guards the period, and keeps the figures they add with the closing', async () => {
+    const { call, hooks } = await start();
+    const periods: Array<{ from: string | null; to: string }> = [];
+    hooks.scoped('cancellations').guard('till.closing', async (check) => {
+      periods.push({ ...check.period });
+      check.figures['cancellations'] = { count: periods.length, cents: 350 };
+    });
+
+    const first = await call('POST', '/closings', 'admin', {});
+    const second = await call('POST', '/closings', 'admin', {});
+
+    // The check and the closing itself see the same period; the second starts where the first ended.
+    expect(periods[0]).toEqual({ from: null, to: periods[1]!.to });
+    expect(periods[1]!.to).toBe(first.body.closing.to);
+    expect(periods[3]).toEqual({ from: first.body.closing.to, to: second.body.closing.to });
+    expect(first.body.closing.figures).toEqual({ cancellations: { count: 2, cents: 350 } });
+    const list = await call('GET', '/closings');
+    expect(list.body.closings[0].figures).toEqual({ cancellations: { count: 4, cents: 350 } });
+  });
+
+  it('keeps no figures when no module adds any', async () => {
+    const { call } = await start();
+    expect((await call('POST', '/closings', 'admin', {})).body.closing.figures).toEqual({});
+  });
+
   it('says when the period started: never closed yet is null', async () => {
     const { call } = await start();
     expect((await call('GET', '/closings')).body).toEqual({ closings: [], since: null });

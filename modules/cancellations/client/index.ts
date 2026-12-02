@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/core-client';
 import { CancelButton } from './cancel-button';
+import { ClosingFigures } from './closing-figures';
 import en from '../i18n/en.json';
 
 /** The entry on the admin home page (slot `area.menu.admin`). */
@@ -31,7 +32,8 @@ export class CancellationsMenuEntry {}
 
 /**
  * The client part of the cancellations module (spec 13.7): the cancel action on sent lines (slot
- * `bill.line.actions`) and the audit log at /admin/cancellations.
+ * `bill.line.actions`), the audit log at /admin/cancellations (also for one period) and, when the
+ * till module is installed, its figures on each closing (slot `till.closing.figures`).
  */
 const cancellations: ClientModule = {
   id: 'cancellations',
@@ -46,6 +48,7 @@ const cancellations: ClientModule = {
   slots: [
     { slot: 'bill.line.actions', component: CancelButton },
     { slot: 'area.menu.admin', component: CancellationsMenuEntry, order: 55 },
+    { slot: 'till.closing.figures', component: ClosingFigures },
   ],
   providers: [provideTranslations(en)],
 };
