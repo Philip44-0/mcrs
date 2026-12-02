@@ -1,6 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { DIALOG_DATA, DIALOG_REF, TranslatePipe, TranslateService } from '@mcrs/core-client';
+import {
+  DIALOG_DATA,
+  DIALOG_REF,
+  TranslatePipe,
+  TranslateService,
+  PasswordInput,
+} from '@mcrs/core-client';
 import type { DialogRef } from '@mcrs/shared';
 import type { SavingDialogData } from './user-dialog';
 import { USER_DIALOG_STYLES } from './users-admin.styles';
@@ -29,7 +35,7 @@ export interface PasswordDialogData extends SavingDialogData<PasswordForm> {
  */
 @Component({
   selector: 'mcrs-auth-password-dialog',
-  imports: [ReactiveFormsModule, TranslatePipe],
+  imports: [ReactiveFormsModule, TranslatePipe, PasswordInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" data-mcrs-module="auth">
@@ -49,7 +55,9 @@ export interface PasswordDialogData extends SavingDialogData<PasswordForm> {
       }
       <label>
         {{ 'auth.users.yourPassword' | t }}
-        <input formControlName="adminPassword" type="password" autocomplete="current-password" />
+        <mcrs-password-input>
+          <input formControlName="adminPassword" type="password" autocomplete="current-password" />
+        </mcrs-password-input>
       </label>
       @if (error(); as message) {
         <p role="alert">{{ message }}</p>

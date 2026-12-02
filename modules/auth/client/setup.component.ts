@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { TranslatePipe, TranslateService } from '@mcrs/core-client';
+import { TranslatePipe, TranslateService, PasswordInput } from '@mcrs/core-client';
 import type { AuthUser } from '@mcrs/shared';
 import { SetupService } from './setup.service';
 import { AUTH_FORM_STYLES } from './styles';
@@ -12,7 +12,7 @@ import { AUTH_FORM_STYLES } from './styles';
  */
 @Component({
   selector: 'mcrs-auth-setup',
-  imports: [ReactiveFormsModule, TranslatePipe],
+  imports: [ReactiveFormsModule, TranslatePipe, PasswordInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: AUTH_FORM_STYLES,
   template: `
@@ -36,11 +36,15 @@ import { AUTH_FORM_STYLES } from './styles';
       </label>
       <label>
         {{ 'auth.password' | t }}
-        <input formControlName="password" type="password" autocomplete="new-password" />
+        <mcrs-password-input>
+          <input formControlName="password" type="password" autocomplete="new-password" />
+        </mcrs-password-input>
       </label>
       <label>
         {{ 'auth.repeatPassword' | t }}
-        <input formControlName="repeat" type="password" autocomplete="new-password" />
+        <mcrs-password-input>
+          <input formControlName="repeat" type="password" autocomplete="new-password" />
+        </mcrs-password-input>
       </label>
 
       @if (error(); as message) {

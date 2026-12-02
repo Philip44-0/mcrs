@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { TranslatePipe } from '@mcrs/core-client';
+import { TranslatePipe, PasswordInput } from '@mcrs/core-client';
 import {
   EXPORT_FILE_EXTENSION,
   type ImportMode,
@@ -39,7 +39,7 @@ const WRITTEN: readonly ImportSectionStatus[] = ['compatible', 'needsMigration']
  */
 @Component({
   selector: 'mcrs-import-export-page',
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, PasswordInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mcrs-import-export" data-mcrs-module="import-export">
@@ -159,12 +159,14 @@ const WRITTEN: readonly ImportSectionStatus[] = ['compatible', 'needsMigration']
             }
             <label class="mcrs-import-export-password">
               <span>{{ 'import-export.password' | t }}</span>
-              <input
-                type="password"
-                autocomplete="current-password"
-                [value]="password()"
-                (input)="password.set($any($event.target).value)"
-              />
+              <mcrs-password-input>
+                <input
+                  type="password"
+                  autocomplete="current-password"
+                  [value]="password()"
+                  (input)="password.set($any($event.target).value)"
+                />
+              </mcrs-password-input>
             </label>
             <button
               type="button"

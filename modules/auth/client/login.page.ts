@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { TranslatePipe, TranslateService } from '@mcrs/core-client';
+import { TranslatePipe, TranslateService, PasswordInput } from '@mcrs/core-client';
 import { AuthService, areasOf, errorMessage, homeOf } from './auth.service';
 import { SetupComponent } from './setup.component';
 import { SetupService } from './setup.service';
@@ -23,7 +23,7 @@ type View = 'loading' | 'setup' | 'login' | 'choose';
  */
 @Component({
   selector: 'mcrs-auth-login',
-  imports: [ReactiveFormsModule, SetupComponent, TranslatePipe],
+  imports: [ReactiveFormsModule, SetupComponent, TranslatePipe, PasswordInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mcrs-auth" data-mcrs-module="auth">
@@ -50,12 +50,14 @@ type View = 'loading' | 'setup' | 'login' | 'choose';
             </label>
             <label>
               {{ 'auth.password' | t }}
-              <input
-                formControlName="password"
-                type="password"
-                autocomplete="current-password"
-                enterkeyhint="go"
-              />
+              <mcrs-password-input>
+                <input
+                  formControlName="password"
+                  type="password"
+                  autocomplete="current-password"
+                  enterkeyhint="go"
+                />
+              </mcrs-password-input>
             </label>
             @if (error(); as message) {
               <p class="mcrs-auth-error" role="alert">{{ message }}</p>
