@@ -229,7 +229,7 @@ export class Catalog {
   async getOrderable(itemId: string, tx?: Tx): Promise<Orderable | null> {
     const record = await this.items.get(itemId, { tx });
     if (record === null) return null;
-    return this.orderable(record, tx);
+    return orderable(record, await this.placeOf(record.categoryId, tx));
   }
 
   async listOrderables(subCategoryId: string, request?: unknown): Promise<Orderable[]> {
@@ -237,23 +237,18 @@ export class Catalog {
       where: { categoryId: subCategoryId },
       orderBy: [['sortOrder', 'asc']],
     });
-    const orderables: Orderable[] = [];
-    for (const record of records) orderables.push(await this.orderable(record));
+    // All items of the list stand in this sub-category: it and its parent are read once, not
+    // once per item.
+    const place = await this.placeOf(subCategoryId);
+    const orderables = records.map((record) => orderable(record, place));
     return this.hooks.applyFilters('catalog.items.list', orderables, request);
   }
 
-  private async orderable(record: ItemRecord, tx?: Tx): Promise<Orderable> {
-    const sub = await this.categories.get(record.categoryId, { tx });
+  /** The sub-category with this id and its parent (null where there is none). */
+  private async placeOf(categoryId: string, tx?: Tx): Promise<Place> {
+    const sub = await this.categories.get(categoryId, { tx });
     const top = sub?.parentId ? await this.categories.get(sub.parentId, { tx }) : null;
-    const available = record.active && sub?.active !== false && top?.active !== false;
-    return {
-      id: record.id,
-      name: record.name,
-      priceCents: record.priceCents,
-      available,
-      ...(available ? {} : { unavailableReason: 'inactive' }),
-      path: [top?.name, sub?.name].filter((name): name is string => typeof name === 'string'),
-    };
+    return { sub, top };
   }
 
   // ---------------------------------------------------------------- helpers
@@ -341,6 +336,25 @@ function checkRev(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1)
     throw new ApiError(400, 'request.invalid', '"ifRev" has to be a whole number.');
   return value;
+}
+
+/** Where an item stands: its sub-category and the parent of that. */
+interface Place {
+  sub: CategoryRecord | null;
+  top: CategoryRecord | null;
+}
+
+/** The item as `catalog@1` hands it out: available when it and both its categories are on. */
+function orderable(record: ItemRecord, { sub, top }: Place): Orderable {
+  const available = record.active && sub?.active !== false && top?.active !== false;
+  return {
+    id: record.id,
+    name: record.name,
+    priceCents: record.priceCents,
+    available,
+    ...(available ? {} : { unavailableReason: 'inactive' }),
+    path: [top?.name, sub?.name].filter((name): name is string => typeof name === 'string'),
+  };
 }
 
 /** A storage conflict (somebody changed the record meanwhile) becomes 409 `catalog.conflict`. */
