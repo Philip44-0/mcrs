@@ -185,17 +185,20 @@ listed in `.gitignore`).
   "version": "1.0.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
-  "provides": ["stock@1"],
-  "requires": ["storage@1", "catalog@1", "orders@1"],
-  "optional": ["live@1"],
+  "provides": ["stock@1", { "name": "export.section@1", "multi": true }],
+  "requires": ["storage@1", "auth@1", "catalog@1"],
+  "optional": ["live@1", "settings@1"],
   "schemaVersion": 1,
   "exportable": true,
   "configSchema": {
     "type": "object",
-    "properties": { "restockOnCancel": { "type": "boolean", "default": true } }
+    "properties": { "restockOnCancel": { "type": "boolean", "default": true } },
+    "additionalProperties": false
   }
 }
 ```
+
+This is `modules/stock/module.json`. Stock needs nothing of `orders`: it takes part in sending through the guard `orders.order.sending` and the events of orders (13.4), which simply never come without it.
 
 | Field             | Required | Description                                                                                                                                                |
 | ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -325,7 +328,7 @@ during the shutdown ends the process immediately.
 
 ## 7. Capabilities and contracts
 
-Contracts live in `packages/shared/contracts`. A module provides a contract by calling `ctx.capabilities.provide(name, impl)`.
+Contracts live in `packages/shared/src` (exported by `@mcrs/shared`; client contracts as Angular tokens in `@mcrs/core-client`). A module provides a contract by calling `ctx.capabilities.provide(name, impl)`.
 
 | Capability                 | Provided by (default) | Purpose                                             |
 | -------------------------- | --------------------- | --------------------------------------------------- |
@@ -340,7 +343,9 @@ Contracts live in `packages/shared/contracts`. A module provides a contract by c
 | `dialog@1`                 | `dialogs`             | Dialog service on the client                        |
 | `service-worker@1`         | `pwa`                 | The client registers a service worker (9, 13.8)     |
 | `output.target@1` (multi)  | output drivers        | Printers, displays, …                               |
+| `output.targets@1` (multi) | `escpos-printer`      | A changing list of output targets (13.5)            |
 | `export.section@1` (multi) | exportable modules    | A module's part of the export file (section 15)     |
+| `backup@1`                 | `storage-sqlite`      | A copy of the data, made while MCRS runs (12.3)     |
 
 ### 7.1 Storage contract
 
@@ -1017,24 +1022,30 @@ Modules that need popups declare `requires: ["dialog@1"]` and use `DialogService
 
 ## 13. Optional modules
 
-| Module            | Parts  | Provides        | Requires (optional)                                               | Notes                                 |
-| ----------------- | ------ | --------------- | ----------------------------------------------------------------- | ------------------------------------- |
-| `catalog`         | both   | `catalog@1`     | `storage`, `auth`, `dialog` (`live`)                              | Admin lists, waiter navigation        |
-| `tables`          | both   | `tables@1`      | `storage`, `auth`, `dialog` (`live`)                              | Admin defines table labels            |
-| `orders`          | both   | `orders@1`      | `storage`, `auth`, `catalog`, `tables`, `dialog` (`live`)         | Bills, sending, paying                |
-| `stock`           | both   | `stock@1`       | `storage`, `catalog`, `orders` (`live`)                           | Quantities and sold-out               |
-| `reorder`         | client | –               | –                                                                 | Move buttons, desktop drag and drop   |
-| `dialogs`         | client | `dialog@1`      | –                                                                 | Dialog implementation                 |
-| `back-button`     | client | –               | –                                                                 | Visible back button                   |
-| `theme`           | client | –               | `settings`                                                        | Light/dark/system                     |
-| `i18n`            | client | –               | `settings`                                                        | Other languages, language picker      |
-| `output`          | both   | –               | `auth`, `settings`, `tables`, `catalog` (`output.target`, `live`) | Routes jobs to printers/displays      |
-| `kitchen-display` | both   | `output.target` | `storage`, `auth` (`live`)                                        | Kitchen screen for the role `display` |
-| `escpos-printer`  | both   | `output.target` | `auth`, `settings`                                                | ESC/POS network printer               |
-| `reports`         | both   | –               | `orders`, `catalog`, `auth`                                       | Revenue reports, CSV/JSON export      |
-| `cancellations`   | both   | –               | `orders`, `auth`                                                  | Audit log, cancelling sent lines      |
-| `import-export`   | both   | –               | `storage`, `auth` (`export.section`, `live`)                      | JSON container (section 15)           |
-| `pwa`             | client | –               | –                                                                 | Service worker, offline queue         |
+What each module needs is what its `module.json` says; the table follows the files (checked again for 0.83). Capabilities are written without `@1`; all are major version 1.
+
+| Module            | Parts  | Provides                    | Requires (optional)                                                                 | Notes                                 |
+| ----------------- | ------ | --------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------- |
+| `catalog`         | both   | `catalog`, `export.section` | `storage`, `auth`, `dialog` (`live`)                                                | Admin lists, waiter navigation        |
+| `tables`          | both   | `tables`, `export.section`  | `storage`, `auth`, `dialog` (`live`)                                                | Admin defines table labels            |
+| `orders`          | both   | `orders`                    | `storage`, `auth`, `catalog`, `tables`, `dialog`                                    | Bills, sending, paying                |
+| `stock`           | both   | `stock`, `export.section`   | `storage`, `auth`, `catalog` (`live`, `settings`)                                   | Quantities and sold-out               |
+| `reorder`         | client | –                           | –                                                                                   | Move buttons, desktop drag and drop   |
+| `dialogs`         | client | `dialog`                    | –                                                                                   | Dialog implementation                 |
+| `back-button`     | client | –                           | –                                                                                   | Visible back button                   |
+| `theme`           | client | –                           | –                                                                                   | Light/dark/system                     |
+| `i18n`            | client | –                           | –                                                                                   | Other languages, language picker      |
+| `output`          | both   | –                           | `auth`, `settings`, `tables`, `catalog` (`output.target`, `output.targets`, `live`) | Routes jobs to printers/displays      |
+| `kitchen-display` | both   | `output.target`             | `storage`, `auth` (`live`)                                                          | Kitchen screen for the role `display` |
+| `escpos-printer`  | both   | `output.targets`            | `auth`, `settings`                                                                  | ESC/POS network printers              |
+| `reports`         | both   | –                           | `auth`, `orders`, `catalog`                                                         | Revenue reports, CSV/JSON export      |
+| `cancellations`   | both   | –                           | `storage`, `auth`, `orders`, `dialog`                                               | Audit log, cancelling sent lines      |
+| `import-export`   | both   | –                           | `storage`, `auth` (`export.section`, `live`)                                        | JSON container (section 15)           |
+| `pwa`             | client | `service-worker`            | –                                                                                   | Service worker, offline queue         |
+| `till`            | both   | –                           | `storage`, `auth` (`backup`, `live`)                                                | Close the till (13.10)                |
+| `daily-special`   | both   | –                           | `auth`, `settings`                                                                  | The handbook's example, not installed |
+
+`theme` and `i18n` put their sections into `settings.section` (12.2) without needing anything: without a settings module the sections are just not shown. `daily-special` is the example module of `docs/module-authors.md` and is not in the default `mcrs.config.json`.
 
 ### 13.1 `catalog`
 
