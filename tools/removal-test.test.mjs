@@ -3,7 +3,13 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { crossModuleImports, expectations, withDependents } from './removal-test.mjs';
+import {
+  clientWithout,
+  coreImports,
+  crossModuleImports,
+  expectations,
+  withDependents,
+} from './removal-test.mjs';
 
 const folders = [];
 afterEach(async () => {
@@ -89,6 +95,67 @@ describe('removal-test', () => {
     assert.deepEqual((await crossModuleImports(root)).sort(), [
       'orders/server/hammer.test.ts imports @mcrs/module-catalog/server/index',
       'orders/server/send.test.ts imports @mcrs/module-storage-sqlite/server/open-database',
+    ]);
+  });
+
+  it('finds imports of modules in the core: the apps and the packages, not the generated list', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'mcrs-removal-'));
+    folders.push(root);
+    const files = {
+      'apps/client/src/app/modules.generated.ts': "import module0 from '@mcrs/modules/theme';",
+      'apps/client/src/app/app.config.ts': "import theme from '@mcrs/modules/theme';",
+      'apps/server/src/main.ts': "import { ModuleHost } from '@mcrs/core-server';",
+      'packages/core-client/src/shell.ts':
+        "import { x } from '../../../modules/theme/client/theme';",
+      'packages/core-client/src/own.ts': "import { y } from './shell';",
+      'packages/core-server/node_modules/dep/index.js': "import o from '@mcrs/module-orders';",
+    };
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+      await writeFile(path.join(root, name), text);
+    }
+
+    assert.deepEqual((await coreImports(root)).sort(), [
+      'apps/client/src/app/app.config.ts imports @mcrs/modules/theme',
+      'packages/core-client/src/shell.ts imports ../../../modules/theme/client/theme',
+    ]);
+  });
+
+  it('generates the client without a module, and nothing of it is left', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'mcrs-removal-'));
+    folders.push(root);
+    const module = (id, parts) => ({ id, name: id, version: '1.0.0', mcrs: '^1.0.0', parts });
+    const files = {
+      'modules/theme/module.json': module('theme', ['client']),
+      'modules/theme/client/index.ts': 'export default { id: "theme" };',
+      'modules/theme/client/boot.js': "document.title = 'theme';",
+      'modules/theme/i18n/en.json': { 'theme.title': 'Theme' },
+      'modules/theme/public/logo.svg': '<svg/>',
+      'modules/catalog/module.json': module('catalog', ['server', 'client']),
+      'modules/catalog/client/index.ts': 'export default { id: "catalog" };',
+      'modules/store/module.json': module('store', ['server']),
+    };
+    for (const [name, content] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+      await writeFile(
+        path.join(root, name),
+        typeof content === 'string' ? content : JSON.stringify(content),
+      );
+    }
+    const config = {
+      modules: ['store', 'theme', 'catalog'].map((id) => ({ id, path: `modules/${id}` })),
+    };
+    const work = path.join(root, 'work');
+    await mkdir(work);
+
+    assert.deepEqual(await clientWithout('theme', config, root, work, root), {
+      left: [],
+      modules: ['catalog'],
+    });
+    const withTheme = path.join(root, 'with');
+    await mkdir(withTheme);
+    assert.deepEqual((await clientWithout('catalog', config, root, withTheme, root)).modules, [
+      'theme',
     ]);
   });
 
