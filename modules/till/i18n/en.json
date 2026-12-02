@@ -20,7 +20,5 @@
   "till.stayedOpen": "Bills that stayed open: {count}",
   "till.backup": "Backup: {file}",
   "till.noBackup": "No backup",
-  "till.report": "Report",
-  "till.until": "Until {time}",
-  "till.cancellations": "Cancellations"
+  "till.until": "Until {time}"
 }

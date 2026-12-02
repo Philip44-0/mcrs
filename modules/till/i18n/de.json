@@ -20,7 +20,5 @@
   "till.stayedOpen": "Rechnungen, die offen blieben: {count}",
   "till.backup": "Sicherung: {file}",
   "till.noBackup": "Keine Sicherung",
-  "till.report": "Bericht",
-  "till.until": "Bis {time}",
-  "till.cancellations": "Stornos"
+  "till.until": "Bis {time}"
 }

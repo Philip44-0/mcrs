@@ -24,5 +24,6 @@
   "reports.invalidRange": "Das Enddatum darf nicht vor dem Startdatum liegen.",
   "reports.loadFailed": "Der Bericht konnte nicht geladen werden.",
   "reports.period": "Zeitraum: {period}",
-  "reports.chooseDays": "Tage wählen"
+  "reports.chooseDays": "Tage wählen",
+  "reports.closingLink": "Bericht"
 }

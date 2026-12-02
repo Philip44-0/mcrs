@@ -22,6 +22,7 @@ import type {
 import orders from '../../orders/client/index';
 import { CancelDialog } from './cancel-dialog';
 import { ClosingFigures } from './closing-figures';
+import { ClosingLogLink } from './closing-link';
 import cancellations from './index';
 
 class FakeDialogs implements DialogService {
@@ -318,5 +319,48 @@ describe('the cancellations figures of a closing', () => {
 
   it('shows nothing when the closing has no such figures', () => {
     expect(show(closing({})).querySelector('.mcrs-cancel-figures')).toBeNull();
+  });
+});
+
+describe('the cancellations link on a closing of the till (slot till.closing.links)', () => {
+  function link(from: string | null, to: string): string {
+    const closing: TillClosing = {
+      id: 'c1',
+      from,
+      to,
+      closedBy: { id: '1', name: 'Anna' },
+      openBills: 0,
+      backup: null,
+      figures: {},
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([cancellations]),
+        { provide: TILL_CLOSING, useValue: closing },
+      ],
+    });
+    const fixture = TestBed.createComponent(ClosingLogLink);
+    fixture.detectChanges();
+    const anchor = (fixture.nativeElement as HTMLElement).querySelector('a')!;
+    expect(anchor.textContent!.trim()).toBe('Cancellations');
+    return anchor.getAttribute('href')!;
+  }
+
+  it('is what the module puts on every closing', () => {
+    expect(cancellations.slots).toContainEqual(
+      expect.objectContaining({ slot: 'till.closing.links', component: ClosingLogLink }),
+    );
+  });
+
+  it('opens the log of exactly the period of the closing', () => {
+    expect(link('2026-11-29T22:00:00.000Z', '2026-11-30T22:40:00.000Z')).toBe(
+      '/admin/cancellations?from=2026-11-29T22:00:00.000Z&to=2026-11-30T22:40:00.000Z',
+    );
+  });
+
+  it('opens everything until the first closing, which has no start', () => {
+    expect(link(null, '2026-11-29T22:00:00.000Z')).toBe(
+      '/admin/cancellations?to=2026-11-29T22:00:00.000Z',
+    );
   });
 });

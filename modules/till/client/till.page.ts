@@ -7,14 +7,11 @@ import {
   signal,
   type OnInit,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { CLIENT_MODULES, SlotOutlet, TranslatePipe, tillClosingInjector } from '@mcrs/core-client';
+import { SlotOutlet, TranslatePipe, tillClosingInjector } from '@mcrs/core-client';
 import type { TillClosing } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 
 const API = '/api/till/closings';
-/** The reports cover at most a year: the first closing's report starts a year before it. */
-const YEAR = 365 * 86_400_000;
 
 const time = (iso: string) =>
   new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -27,12 +24,13 @@ type Step =
 /**
  * `/admin/till` (spec 13.10): close the till (Kassenabschluss). Asks first, then closes; when
  * bills are still open it names their tables and offers to close anyway. Below, the closings,
- * newest first, each with its period, who closed, open bills, the backup and (with the reports
- * module) a link to its report.
+ * newest first, each with its period, who closed, open bills and the backup, and the slots
+ * `till.closing.figures` and `till.closing.links`, where other modules show what they know of the
+ * period (reports and cancellations link to theirs). The till knows no module that fills them.
  */
 @Component({
   selector: 'mcrs-till',
-  imports: [RouterLink, SlotOutlet, TranslatePipe],
+  imports: [SlotOutlet, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mcrs-till" data-mcrs-module="till">
@@ -127,23 +125,12 @@ type Step =
                   {{ 'till.noBackup' | t }}
                 }
               </span>
-              <mcrs-slot name="till.closing.figures" [injector]="figuresOf(closing)" />
-              @if (withCancellations) {
-                <a
-                  class="mcrs-till-report mcrs-till-cancellations"
-                  routerLink="/admin/cancellations"
-                  [queryParams]="cancellationsRange(closing)"
-                  >{{ 'till.cancellations' | t }}</a
-                >
-              }
-              @if (withReports) {
-                <a
-                  class="mcrs-till-report"
-                  routerLink="/admin/reports"
-                  [queryParams]="reportRange(closing)"
-                  >{{ 'till.report' | t }}</a
-                >
-              }
+              <mcrs-slot name="till.closing.figures" [injector]="injectorOf(closing)" />
+              <mcrs-slot
+                class="mcrs-till-links"
+                name="till.closing.links"
+                [injector]="injectorOf(closing)"
+              />
             </li>
           }
         </ul>
@@ -234,24 +221,22 @@ type Step =
     .mcrs-till-period {
       font-weight: 600;
     }
-    .mcrs-till-report {
-      display: inline-flex;
-      align-items: center;
-      align-self: flex-start;
-      min-height: var(--mcrs-tap-target);
-      color: var(--mcrs-color-accent);
-      font-weight: 600;
+    .mcrs-till-links {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: var(--mcrs-space-3);
+    }
+    .mcrs-till-links:empty {
+      display: none;
     }
   `,
 })
 export class TillPage implements OnInit {
   private readonly http = inject(HttpClient);
 
-  protected readonly withReports = inject(CLIENT_MODULES).some((module) => module.id === 'reports');
-  protected readonly withCancellations = inject(CLIENT_MODULES).some(
-    (module) => module.id === 'cancellations',
-  );
   private readonly injector = inject(Injector);
+  /** One injector per closing for both of its slots, so their components are made once. */
+  private readonly injectors = new WeakMap<TillClosing, Injector>();
   protected readonly closings = signal<TillClosing[]>([]);
   protected readonly since = signal<string | null>(null);
   protected readonly step = signal<Step>({ kind: 'idle' });
@@ -276,18 +261,14 @@ export class TillPage implements OnInit {
       : `${moment(from)} – ${moment(closing.to)}`;
   }
 
-  protected reportRange(closing: TillClosing): { from: string; to: string } {
-    const from = closing.from ?? new Date(new Date(closing.to).getTime() - YEAR).toISOString();
-    return { from, to: closing.to };
-  }
-
-  /** The period for the cancellations log: the first closing has no start (everything before). */
-  protected cancellationsRange(closing: TillClosing): { from?: string; to: string } {
-    return closing.from === null ? { to: closing.to } : { from: closing.from, to: closing.to };
-  }
-
-  protected figuresOf(closing: TillClosing): Injector {
-    return tillClosingInjector(closing, this.injector);
+  /** What the slots of a closing inject: `TILL_CLOSING` (spec 11.2). */
+  protected injectorOf(closing: TillClosing): Injector {
+    let injector = this.injectors.get(closing);
+    if (injector === undefined) {
+      injector = tillClosingInjector(closing, this.injector);
+      this.injectors.set(closing, injector);
+    }
+    return injector;
   }
 
   protected ask(): void {

@@ -20,5 +20,6 @@
   "cancellations.showAll": "Alle anzeigen",
   "cancellations.period": "Zeitraum: {from} – {to}",
   "cancellations.periodUntil": "Bis {to}",
-  "cancellations.figures": "Stornos: {count} Stück, {value}"
+  "cancellations.figures": "Stornos: {count} Stück, {value}",
+  "cancellations.closingLink": "Stornos"
 }

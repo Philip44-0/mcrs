@@ -10,16 +10,6 @@ import till from './index';
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const API = '/api/till/closings';
 
-@Component({ template: '<p>reports</p>' })
-class Reports {}
-/** A stand-in for the reports module: only its page. */
-const reports: ClientModule = {
-  id: 'reports',
-  routes: [{ area: 'admin', path: 'reports', loadComponent: () => Promise.resolve(Reports) }],
-};
-
-@Component({ template: '<p>cancellations</p>' })
-class CancellationsPage {}
 @Component({
   selector: 'mcrs-test-figures',
   template: '<b class="figures">{{ closing.id }}</b>',
@@ -27,17 +17,20 @@ class CancellationsPage {}
 class Figures {
   protected readonly closing = inject(TILL_CLOSING);
 }
-/** A stand-in for the cancellations module: its page and its figures in the slot. */
-const cancellations: ClientModule = {
-  id: 'cancellations',
-  routes: [
-    {
-      area: 'admin',
-      path: 'cancellations',
-      loadComponent: () => Promise.resolve(CancellationsPage),
-    },
+@Component({
+  selector: 'mcrs-test-link',
+  template: '<a class="link" href="#">{{ closing.from ?? "start" }} – {{ closing.to }}</a>',
+})
+class Link {
+  protected readonly closing = inject(TILL_CLOSING);
+}
+/** A stand-in for modules that take part (reports, cancellations): figures and a link per closing. */
+const period: ClientModule = {
+  id: 'period',
+  slots: [
+    { slot: 'till.closing.figures', component: Figures },
+    { slot: 'till.closing.links', component: Link },
   ],
-  slots: [{ slot: 'till.closing.figures', component: Figures }],
 };
 
 const closing = (
@@ -56,7 +49,7 @@ const closing = (
   ...extra,
 });
 
-async function open(modules: ClientModule[] = [till, reports]) {
+async function open(modules: ClientModule[] = [till]) {
   TestBed.configureTestingModule({
     providers: [provideClientModules(modules), provideHttpClient(), provideHttpClientTesting()],
   });
@@ -112,20 +105,14 @@ describe('the till page', () => {
         minute: '2-digit',
       }),
     );
-
-    // Each closing links to its report: the exact period (the first one: up to a year back).
-    const links = [...page().querySelectorAll<HTMLAnchorElement>('a.mcrs-till-report')];
-    const query = (link: HTMLAnchorElement) => new URL(link.href, 'http://x').searchParams;
-    expect(query(links[0]!).get('from')).toBe('2026-11-29T22:00:00.000Z');
-    expect(query(links[0]!).get('to')).toBe('2026-11-30T22:40:00.000Z');
-    const back = new Date('2026-11-29T22:00:00.000Z').getTime() - 365 * 86_400_000;
-    expect(query(links[1]!).get('from')).toBe(new Date(back).toISOString());
+    // Without a module that takes part, the closings link nowhere and show no figures.
+    expect(page().querySelector('.mcrs-till-closing a')).toBeNull();
+    expect(page().querySelector('.mcrs-till-links')!.children).toHaveLength(0);
   });
 
-  it('has no report links without the reports module, and says when nothing was closed yet', async () => {
-    const { page, list, text } = await open([till]);
+  it('says when nothing was closed yet', async () => {
+    const { list, text } = await open();
     await list([], null);
-    expect(page().querySelector('a.mcrs-till-report')).toBeNull();
     expect(text('.mcrs-till-since')).toBe('The till has not been closed yet.');
     expect(text('.mcrs-till-empty')).toBe('No closings yet.');
   });
@@ -207,8 +194,8 @@ describe('the till page', () => {
     );
   });
 
-  it('links each closing to its cancellations, and shows what modules add, only when installed', async () => {
-    const { page, list } = await open([till, reports, cancellations]);
+  it('shows on every closing what other modules add to its slots, for that closing', async () => {
+    const { page, list } = await open([till, period]);
     await list(
       [
         closing('c2', '2026-11-29T22:00:00.000Z', '2026-11-30T22:40:00.000Z'),
@@ -216,23 +203,15 @@ describe('the till page', () => {
       ],
       '2026-11-30T22:40:00.000Z',
     );
-    const links = [...page().querySelectorAll<HTMLAnchorElement>('a.mcrs-till-cancellations')];
-    expect(links).toHaveLength(2);
-    expect(links[0]!.getAttribute('href')).toBe(
-      '/admin/cancellations?from=2026-11-29T22:00:00.000Z&to=2026-11-30T22:40:00.000Z',
-    );
-    expect(links[1]!.getAttribute('href')).toBe(
-      '/admin/cancellations?to=2026-11-29T22:00:00.000Z', // the first closing has no start
-    );
+
     expect([...page().querySelectorAll('.figures')].map((e) => e.textContent)).toEqual([
       'c2',
       'c1',
     ]);
-  });
-
-  it('shows no cancellations link without the cancellations module', async () => {
-    const { page, list } = await open();
-    await list([closing('c1', null, '2026-11-29T22:00:00.000Z')], '2026-11-29T22:00:00.000Z');
-    expect(page().querySelector('a.mcrs-till-cancellations')).toBeNull();
+    const links = [...page().querySelectorAll('.mcrs-till-closing .mcrs-till-links a.link')];
+    expect(links.map((e) => e.textContent)).toEqual([
+      '2026-11-29T22:00:00.000Z – 2026-11-30T22:40:00.000Z',
+      'start – 2026-11-29T22:00:00.000Z', // the first closing has no start
+    ]);
   });
 });
