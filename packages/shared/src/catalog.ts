@@ -13,6 +13,10 @@ export interface Orderable {
   available: boolean;
   unavailableReason?: 'inactive' | 'sold-out' | string;
   /** Names of the category and the sub-category, for example ["Drinks", "Soft drinks"]. */
+  /** For a choice: the item it belongs to. What is counted per item (stock) is counted there. */
+  parentId?: string;
+  /** The choices of an item, in a list of orderables: one of them is ordered, not the item. */
+  choices?: Orderable[];
   path: string[];
 }
 
@@ -45,6 +49,8 @@ export interface CatalogItem {
   id: string;
   /** The sub-category it belongs to. */
   categoryId: string;
+  /** For a choice of an item: that item. */
+  parentId?: string;
   name: string;
   priceCents: number;
   active: boolean;

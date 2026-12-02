@@ -36,7 +36,11 @@ const catalog: ServerModule = {
     // Its part of the export file (spec 15).
     context.capabilities.provide(
       'export.section@1',
-      collectionSection(context.id, storage, [CATEGORIES, ITEMS]),
+      collectionSection(context.id, storage, [CATEGORIES, ITEMS], {
+        schema: 2,
+        // 1 had no choices: nothing to add to its records.
+        migrate: (data) => data,
+      }),
     );
     const store = new Catalog(storage, context.events, context.hooks);
     // Every change that succeeded is pushed as `catalog.changed` (spec 10): the open waiter screens

@@ -70,11 +70,13 @@ export interface OrderRecord extends BaseRecord {
 /** The lines of the orders, with a snapshot of the item's name and price. */
 export const LINES: CollectionDef = {
   name: 'orders_lines',
-  schemaVersion: 1,
+  schemaVersion: 2, // 2: parentId, the item of a choice (the storage adds the empty column)
+  migrations: { 2: async () => {} },
   fields: {
     orderId: 'string',
     billId: 'string',
     itemId: 'string',
+    parentId: 'string',
     name: 'string',
     priceCents: 'number',
     qty: 'number',
@@ -88,6 +90,8 @@ export interface LineRecord extends BaseRecord {
   orderId: string;
   billId: string;
   itemId: string;
+  /** For a choice: its item, as it was when the line was sent. */
+  parentId?: string | null;
   name: string;
   priceCents: number;
   qty: number;
@@ -100,6 +104,7 @@ export const lineView = (line: LineRecord): BillLine => ({
   id: line.id,
   orderId: line.orderId,
   itemId: line.itemId,
+  ...(line.parentId ? { parentId: line.parentId } : {}),
   name: line.name,
   priceCents: line.priceCents,
   qty: line.qty,

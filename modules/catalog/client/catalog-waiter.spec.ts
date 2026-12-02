@@ -14,6 +14,7 @@ import {
   type OrderDraft,
 } from '@mcrs/core-client';
 import { Subject, filter, map } from 'rxjs';
+import { afterEach, beforeEach } from 'vitest';
 import type { CatalogCategory, Orderable } from '@mcrs/shared';
 import catalog from './index';
 
@@ -306,5 +307,56 @@ describe('the waiter screens of the catalog', () => {
     } finally {
       API['GET /api/catalog/categories/s1/orderables'] = before;
     }
+  });
+});
+
+describe('choosing a choice of an item (#180)', () => {
+  const chips = orderable('v1', 'Schnitzel with chips', 1200, { parentId: 'i9' });
+  const salad = orderable('v2', 'Schnitzel with salad', 1100, { parentId: 'i9' });
+  const schnitzel = orderable('i9', 'Schnitzel', 900, { choices: [chips, salad] });
+  const url = '/waiter/t/t1/c/c1/s/s1';
+  beforeEach(() => {
+    API['GET /api/catalog/categories/s1/orderables'] = { orderables: [schnitzel, water] };
+  });
+  afterEach(() => {
+    API['GET /api/catalog/categories/s1/orderables'] = { orderables: [water, cola, lemonade] };
+  });
+
+  it('leads from the item to its choices, with their full names; one of them is added', async () => {
+    const app = await start(url);
+    expect(app.tiles()[0]).toEqual({ text: 'Schnitzel', tappable: true });
+
+    await app.tap('Schnitzel');
+
+    expect(app.url()).toBe(`${url}/i/i9`);
+    expect(app.page().querySelector('h1')!.textContent).toBe('Schnitzel');
+    expect(app.tiles()).toEqual([
+      { text: 'Schnitzel with chips 12.00', tappable: true },
+      { text: 'Schnitzel with salad 11.00', tappable: true },
+    ]);
+    await app.tap('Schnitzel with chips');
+    expect(app.draft.added).toEqual([
+      { tableId: 't1', item: { id: 'v1', name: 'Schnitzel with chips', priceCents: 1200 } },
+    ]);
+  });
+
+  it('counts the choices of the bill on the item', async () => {
+    const draft = new FakeDraft();
+    draft.add('t1', chips);
+    draft.add('t1', salad);
+
+    const app = await start(url, false, draft);
+
+    expect(app.page().querySelector('.mcrs-catalog-count')!.textContent!.trim()).toBe('2');
+  });
+
+  it('cannot be opened when the item is sold out', async () => {
+    API['GET /api/catalog/categories/s1/orderables'] = {
+      orderables: [{ ...schnitzel, available: false, unavailableReason: 'sold-out' }],
+    };
+
+    const app = await start(url);
+
+    expect(app.tiles()).toEqual([{ text: 'Schnitzel Sold out', tappable: false }]);
   });
 });

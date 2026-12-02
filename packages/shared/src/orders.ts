@@ -23,6 +23,8 @@ export interface BillLine {
   /** The order ("round") it was sent with. */
   orderId: string;
   itemId: string;
+  /** For a choice: the item it belongs to (spec 13.1). */
+  parentId?: string;
   name: string;
   priceCents: number;
   qty: number;
@@ -155,6 +157,8 @@ export interface CancelledLine {
   lineId: string;
   orderId: string;
   itemId: string;
+  /** For a choice: the item it belongs to. */
+  parentId?: string;
   name: string;
   priceCents: number;
   note: string | null;

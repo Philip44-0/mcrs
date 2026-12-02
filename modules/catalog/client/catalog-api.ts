@@ -38,9 +38,20 @@ export class CatalogApi {
     return answer.category;
   }
 
-  async createItem(categoryId: string, name: string, priceCents: number): Promise<CatalogItem> {
+  /** With `parentId`, a choice of that item. */
+  async createItem(
+    categoryId: string,
+    name: string,
+    priceCents: number,
+    parentId?: string,
+  ): Promise<CatalogItem> {
     const answer = await firstValueFrom(
-      this.http.post<{ item: CatalogItem }>('/api/catalog/items', { categoryId, name, priceCents }),
+      this.http.post<{ item: CatalogItem }>('/api/catalog/items', {
+        categoryId,
+        name,
+        priceCents,
+        ...(parentId === undefined ? {} : { parentId }),
+      }),
     );
     return answer.item;
   }

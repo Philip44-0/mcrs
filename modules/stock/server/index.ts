@@ -33,6 +33,9 @@ export interface LevelRecord extends BaseRecord {
 
 const admin = { roles: ['admin'] };
 
+/** Where a line is counted: the choices of an item share the stock of that item (#180). */
+const counted = (line: { itemId: string; parentId?: string }) => line.parentId ?? line.itemId;
+
 const view = (record: LevelRecord): StockLevel => ({
   itemId: record.itemId,
   quantity: record.quantity ?? null,
@@ -131,8 +134,14 @@ const stock: ServerModule = {
         const itemId = String(request.params.itemId);
         const quantity = parseQuantity(body(request).quantity);
         const level = await storage.transaction(async (tx) => {
-          if ((await catalog.getOrderable(itemId, tx)) === null)
+          const item = await catalog.getOrderable(itemId, tx);
+          if (item === null)
             throw new ApiError(404, 'stock.itemNotFound', 'There is no such item.', { itemId });
+          if (item.parentId)
+            throw new ApiError(400, 'stock.choice', 'A choice counts on the stock of its item.', {
+              itemId,
+              parentId: item.parentId,
+            });
           const existing = await levels().get(itemId, { tx });
           if (existing === null) await levels().insert({ id: itemId, itemId, quantity }, { tx });
           else await levels().update(itemId, { quantity }, { tx });
@@ -148,21 +157,29 @@ const stock: ServerModule = {
     // what was taken for the other lines. Unlimited items are left alone.
     context.hooks.guard('orders.order.sending', async (order, transaction) => {
       const tx = transaction as Tx;
-      const wanted = new Map<string, number>();
-      for (const line of order.lines)
-        wanted.set(line.itemId, (wanted.get(line.itemId) ?? 0) + line.qty);
-      for (const [itemId, qty] of wanted) {
-        const level = await levels().get(itemId, { tx });
+      // Per counted item; `itemId` is an ordered one, to name it in a refusal.
+      const wanted = new Map<string, { itemId: string; qty: number }>();
+      for (const line of order.lines) {
+        const entry = wanted.get(counted(line));
+        if (entry) entry.qty += line.qty;
+        else wanted.set(counted(line), { itemId: line.itemId, qty: line.qty });
+      }
+      for (const [id, { itemId, qty }] of wanted) {
+        const level = await levels().get(id, { tx });
         if (level === null || level.quantity === null) continue;
-        const taken = await levels().adjust(itemId, 'quantity', -qty, { min: 0, tx });
-        if (!taken.ok) throw new Reject('stock.soldOut', { itemId, remaining: taken.value });
+        const taken = await levels().adjust(id, 'quantity', -qty, { min: 0, tx });
+        if (taken.ok) continue;
+        // What is left of a choice is left of its item, so the refusal names that.
+        const shared = id === itemId ? null : await catalog.getOrderable(id, tx);
+        const name = shared === null ? {} : { name: shared.name };
+        throw new Reject('stock.soldOut', { itemId, ...name, remaining: taken.value });
       }
     });
 
     // Announce the new levels only after the order was committed: `orders.order.sent` comes after the
     // commit, and never for an order that was refused or rolled back.
     context.events.on('orders.order.sent', async (order) => {
-      const itemIds = new Set(order.lines.map((line) => line.itemId));
+      const itemIds = new Set(order.lines.map(counted));
       for (const itemId of itemIds) {
         const level = await getLevel(itemId);
         if (level.quantity !== null) changed(level);
@@ -177,7 +194,7 @@ const stock: ServerModule = {
       if (values['restockOnCancel'] === false) return;
       const back = new Map<string, number>();
       for (const line of cancelled.lines)
-        back.set(line.itemId, (back.get(line.itemId) ?? 0) + line.qty);
+        back.set(counted(line), (back.get(counted(line)) ?? 0) + line.qty);
       for (const [itemId, qty] of back) {
         const level = await storage.transaction(async (tx) => {
           const record = await levels().get(itemId, { tx });
@@ -193,7 +210,7 @@ const stock: ServerModule = {
     // that are unavailable for another reason keep that reason.
     context.hooks.filter('catalog.items.list', (items) =>
       items.map((item) =>
-        item.available && known.get(item.id) === 0
+        item.available && known.get(item.parentId ?? item.id) === 0
           ? { ...item, available: false, unavailableReason: 'sold-out' }
           : item,
       ),

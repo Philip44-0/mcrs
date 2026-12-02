@@ -527,3 +527,53 @@ describe('catalog admin: the tree of choices', () => {
     expect(app.tiles(page)).toEqual(['Food', 'Drinks', '+ New category']);
   });
 });
+
+describe('catalog admin: choices of an item (#180)', () => {
+  const chips: CatalogItem = { ...cola, id: 'v1', parentId: 'i1', name: 'Cola with ice' };
+  const answers = {
+    'GET /api/catalog/categories/c1': { category: drinks },
+    'GET /api/catalog/categories/s1': { category: soft },
+    'GET /api/catalog/categories/s1/items': { items: [cola, chips] },
+  };
+  const link = (page: HTMLElement) =>
+    page.querySelector<HTMLAnchorElement>('a.mcrs-catalog-choices')!;
+
+  it('lists them below their item, not next to it', async () => {
+    const app = await start();
+
+    const page = await app.open('/admin/catalog/c1/s1', answers);
+
+    expect(app.tiles(page)).toEqual(['Cola', '+ New item']);
+    expect(link(page).textContent!.trim()).toBe('Choices (1)');
+    expect(link(page).getAttribute('href')).toBe('/admin/catalog/c1/s1/i1');
+  });
+
+  it('has a page of its own for them, whose form starts with the name of the item', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1/i1', answers);
+    expect(page.querySelector('h1')?.textContent).toContain('Cola');
+    expect(app.tiles(page)).toEqual(['Cola with ice 3.50', '+ New choice']);
+    expect(link(page)).toBeNull(); // a choice has no choices
+    app.dialogs.next = { ...chips, id: 'v2', name: 'Cola with lemon' };
+
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-add')!.click();
+    await app.respond({});
+
+    expect(app.dialogs.opened[0]?.options).toMatchObject({
+      title: 'New choice',
+      data: { categoryId: 's1', parentId: 'i1', name: 'Cola ' },
+    });
+    expect(app.tiles(page)).toEqual(['Cola with ice 3.50', 'Cola with lemon 3.50', '+ New choice']);
+  });
+
+  it('warns that deleting the item deletes its choices', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1', answers);
+    app.dialogs.confirmAnswer = false;
+
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-delete')!.click();
+    await app.respond({});
+
+    expect(app.dialogs.confirmed[0]?.message).toBe('Its 1 choices are deleted with it.');
+  });
+});

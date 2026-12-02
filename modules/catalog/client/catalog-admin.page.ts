@@ -31,6 +31,8 @@ interface Tile {
   /** Where tapping leads; null for items. */
   link: string | null;
   price: string | null;
+  /** How many choices an item has; null where there can be none. */
+  choices: number | null;
   /** The entry's own switch. */
   active: boolean;
   /** Can be ordered: it and every category above it are switched on. */
@@ -42,7 +44,8 @@ interface Tile {
 /**
  * The admin catalog (spec 13.1), one page for the three levels:
  * `/admin/catalog` (categories), `/admin/catalog/:categoryId` (its sub-categories) and
- * `/admin/catalog/:categoryId/:subCategoryId` (the items). Tapping an entry opens the next level; the
+ * `/admin/catalog/:categoryId/:subCategoryId` (the items). The choices of an item ("Schnitzel with
+ * chips") have the same page at `…/:subCategoryId/:itemId`. Tapping an entry opens the next level; the
  * "+" tile, always the last, opens a dialog for a new entry. Big tiles in two columns on a phone, and
  * the dialogs are sheets at the bottom, so it works with one thumb.
  */
@@ -84,11 +87,20 @@ interface Tile {
               } @else {
                 <button type="button" class="mcrs-catalog-tile" (click)="edit(tile.id)">
                   <span class="mcrs-catalog-name">{{ tile.name }}</span>
-                  <span class="mcrs-catalog-price">{{ tile.price }}</span>
+                  @if (tile.price; as price) {
+                    <span class="mcrs-catalog-price">{{ price }}</span>
+                  }
                   @if (!tile.available) {
                     <span class="mcrs-catalog-note">{{ 'catalog.item.unavailable' | t }}</span>
                   }
                 </button>
+              }
+              @if (tile.choices !== null) {
+                <a class="mcrs-catalog-choices" [routerLink]="tile.id">{{
+                  tile.choices === 0
+                    ? ('catalog.addChoices' | t)
+                    : ('catalog.choices' | t: { count: tile.choices })
+                }}</a>
               }
               <!-- list.row.controls (spec 11.2): its own row, so it fits next to nothing on a phone -->
               <mcrs-slot
@@ -214,6 +226,18 @@ interface Tile {
       margin: 0;
       color: var(--mcrs-color-muted);
     }
+    .mcrs-catalog-choices {
+      display: flex;
+      align-items: center;
+      min-height: var(--mcrs-tap-target);
+      padding: 0 var(--mcrs-space-3);
+      border-top: 1px solid var(--mcrs-color-border);
+      color: var(--mcrs-color-accent);
+      font-size: 0.875rem;
+    }
+    .mcrs-catalog-name {
+      overflow-wrap: anywhere;
+    }
     .mcrs-catalog-actions {
       display: flex;
       border-top: 1px solid var(--mcrs-color-border);
@@ -337,6 +361,9 @@ export class CatalogAdminPage {
 
   private categoryId: string | null = null;
   private subCategoryId: string | null = null;
+  /** The item whose choices are shown, on the fourth level. */
+  private parent: CatalogItem | null = null;
+  private itemId: string | null = null;
 
   protected readonly title = signal('');
   protected readonly path = signal<Array<{ name: string; link: string }>>([]);
@@ -356,6 +383,7 @@ export class CatalogAdminPage {
       .subscribe((params) => {
         this.categoryId = params.get('categoryId');
         this.subCategoryId = params.get('subCategoryId');
+        this.itemId = params.get('itemId');
         void this.load();
       });
   }
@@ -363,6 +391,8 @@ export class CatalogAdminPage {
   private async load(): Promise<void> {
     this.tiles.set(null);
     this.failed.set(false);
+    this.parent = null;
+    this.items.clear();
     const catalog = this.translate.t('catalog.title');
     try {
       if (this.categoryId === null) {
@@ -387,14 +417,30 @@ export class CatalogAdminPage {
           this.api.category(this.subCategoryId),
           this.api.items(this.subCategoryId),
         ]);
-        this.title.set(sub.name);
-        this.setParents([category, sub]);
-        this.path.set([
+        const path = [
           { name: catalog, link: '/admin/catalog' },
           { name: category.name, link: `/admin/catalog/${category.id}` },
-        ]);
-        this.addKey.set('catalog.newItem');
-        this.tiles.set(items.map((item) => this.itemTile(item)));
+        ];
+        for (const item of items) this.items.set(item.id, item);
+        if (this.itemId === null) {
+          this.title.set(sub.name);
+          this.setParents([category, sub]);
+          this.path.set(path);
+          this.addKey.set('catalog.newItem');
+        } else {
+          const parent = this.items.get(this.itemId);
+          if (parent === undefined) throw new Error('no such item');
+          this.parent = parent;
+          this.title.set(parent.name);
+          this.setParents([category, sub, parent]);
+          this.path.set([
+            ...path,
+            { name: sub.name, link: `/admin/catalog/${category.id}/${sub.id}` },
+          ]);
+          this.addKey.set('catalog.newChoice');
+        }
+        const shown = items.filter((item) => (item.parentId ?? null) === this.itemId);
+        this.tiles.set(shown.map((item) => this.itemTile(item)));
       }
     } catch {
       this.failed.set(true);
@@ -408,7 +454,13 @@ export class CatalogAdminPage {
       const item = await this.dialogs.open<CatalogItem, ItemFormData>(ItemForm, {
         title,
         size: 'small',
-        data: { categoryId: this.subCategoryId },
+        data: {
+          categoryId: this.subCategoryId,
+          // The full name is what everybody reads, so it starts with the item's.
+          ...(this.parent === null
+            ? {}
+            : { parentId: this.parent.id, name: `${this.parent.name} ` }),
+        },
       }).closed;
       if (item === undefined) return;
       this.tiles.update((tiles) => [...(tiles ?? []), this.itemTile(item)]);
@@ -475,6 +527,8 @@ export class CatalogAdminPage {
     await this.guarded(async () => {
       let message: string | undefined;
       let withContents = false;
+      if (tile.choices)
+        message = this.translate.t('catalog.deleteChoices', { count: tile.choices });
       if (tile.kind === 'category') {
         const contents = await this.api.contents(tile.id);
         withContents = contents.subCategories > 0 || contents.items > 0;
@@ -528,7 +582,7 @@ export class CatalogAdminPage {
       from,
       to,
     );
-    const parentId = this.subCategoryId ?? this.categoryId;
+    const parentId = this.itemId ?? this.subCategoryId ?? this.categoryId;
     await this.guarded(async () => {
       await this.api.reorder(parentId, order);
       const byId = new Map(tiles.map((tile) => [tile.id, tile]));
@@ -563,7 +617,7 @@ export class CatalogAdminPage {
     }
   }
 
-  private setParents(parents: CatalogCategory[]): void {
+  private setParents(parents: Array<{ name: string; active: boolean }>): void {
     const off = parents.find((parent) => !parent.active);
     this.parentsOn = off === undefined;
     this.inheritedOff.set(off?.name ?? null);
@@ -580,6 +634,7 @@ export class CatalogAdminPage {
       name: category.name,
       link,
       price: null,
+      choices: null,
       active: category.active,
       available: category.active && this.parentsOn,
       rev: category.rev,
@@ -591,12 +646,17 @@ export class CatalogAdminPage {
 
   private itemTile(item: CatalogItem): Tile {
     this.items.set(item.id, item);
+    const choices = item.parentId
+      ? null
+      : [...this.items.values()].filter((other) => other.parentId === item.id).length;
     return {
       id: item.id,
       kind: 'item',
       name: item.name,
       link: null,
-      price: formatPrice(item.priceCents),
+      // An item with choices is not ordered by itself: its price counts for nobody.
+      price: choices ? null : formatPrice(item.priceCents),
+      choices,
       active: item.active,
       available: item.active && this.parentsOn,
       rev: item.rev,

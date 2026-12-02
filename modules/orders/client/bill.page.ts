@@ -452,7 +452,12 @@ export class BillPage implements BillContext {
   ): { key: string; params: Record<string, string> } {
     const code: unknown = body?.error?.code;
     const itemId: unknown = body?.error?.details?.itemId;
-    const name = lines.find((line) => line.itemId === itemId)?.name ?? '';
+    // `details.name`: what the refusal is about, when that is not the line itself (shared stock).
+    const named: unknown = body?.error?.details?.name;
+    const name =
+      typeof named === 'string'
+        ? named
+        : (lines.find((line) => line.itemId === itemId)?.name ?? '');
     const remaining: unknown = body?.error?.details?.remaining;
     if (code === 'stock.soldOut' && typeof remaining === 'number' && remaining > 0)
       return { key: 'orders.notEnough', params: { name, remaining: String(remaining) } };
