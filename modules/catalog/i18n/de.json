@@ -31,5 +31,9 @@
   "catalog.nameInvalid": "Ein Name darf höchstens 100 Zeichen lang sein.",
   "catalog.priceInvalid": "Bitte geben Sie einen Preis ein, z. B. 3,50.",
   "catalog.saveFailed": "Das Speichern ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
-  "catalog.fieldsFailed": "Der Eintrag wurde gespeichert, jedoch nicht alle zusätzlichen Felder. Bitte versuchen Sie es erneut."
+  "catalog.fieldsFailed": "Der Eintrag wurde gespeichert, jedoch nicht alle zusätzlichen Felder. Bitte versuchen Sie es erneut.",
+  "catalog.addChoices": "Auswahl hinzufügen",
+  "catalog.choices": "Auswahl ({count})",
+  "catalog.newChoice": "Neue Auswahl",
+  "catalog.deleteChoices": "Die zugehörigen Auswahlen ({count}) werden ebenfalls gelöscht."
 }

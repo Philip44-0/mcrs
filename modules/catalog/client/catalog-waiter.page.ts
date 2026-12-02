@@ -11,8 +11,10 @@ import { formatPrice } from './price';
 interface WaiterTile {
   id: string;
   name: string;
-  /** Where a category tile leads; null for items. */
+  /** Where a category tile or an item with choices leads; null for items to order. */
   link: string | null;
+  /** The ids of an item's choices. */
+  choiceIds?: string[];
   /** "3.50" for items. */
   price: string | null;
   priceCents: number;
@@ -26,7 +28,7 @@ type Step = { name: string; link: string };
 /**
  * The waiter screens of the catalog (spec 11.3, 13.1): the categories of a table at
  * `/waiter/t/:tableId`, a category's sub-categories at `…/c/:categoryId` and the items at
- * `…/c/:categoryId/s/:subId`. Every level is its own address, so the browser's back button goes one
+ * `…/c/:categoryId/s/:subId`; the choices of an item at `…/s/:subId/i/:itemId`. Every level is its own address, so the browser's back button goes one
  * level up and a refresh keeps the place. Switched-off entries are greyed out and cannot be tapped.
  */
 @Component({
@@ -82,12 +84,21 @@ type Step = { name: string; link: string };
               </button>
             } @else if (tile.available) {
               <a class="mcrs-catalog-tile" [routerLink]="tile.link">
+                @if (inChoices(tile); as count) {
+                  <span
+                    class="mcrs-catalog-count"
+                    [attr.aria-label]="'catalog.inDraft' | t: { count }"
+                    >{{ count }}</span
+                  >
+                }
                 <span class="mcrs-catalog-name">{{ tile.name }}</span>
               </a>
             } @else {
               <span class="mcrs-catalog-tile mcrs-catalog-off" aria-disabled="true">
                 <span class="mcrs-catalog-name">{{ tile.name }}</span>
-                <span class="mcrs-catalog-note">{{ 'catalog.item.unavailable' | t }}</span>
+                <span class="mcrs-catalog-note">{{
+                  tile.note ?? 'catalog.item.unavailable' | t
+                }}</span>
               </span>
             }
           }
@@ -236,6 +247,7 @@ export class CatalogWaiterPage {
   private tableId = '';
   private categoryId: string | null = null;
   private subId: string | null = null;
+  private itemId: string | null = null;
   /** Counts the loads, so an answer for an older address never replaces a newer one. */
   private loads = 0;
 
@@ -247,6 +259,7 @@ export class CatalogWaiterPage {
         this.tableId = params.get('tableId') ?? '';
         this.categoryId = params.get('categoryId');
         this.subId = params.get('subId');
+        this.itemId = params.get('itemId');
         void this.load();
       });
     // Live updates (spec 10): another phone sold the last piece, an admin switched something off. The
@@ -300,12 +313,20 @@ export class CatalogWaiterPage {
           { name: menu, link: base },
           { name: category.name, link: `${base}/c/${category.id}` },
         ];
-        this.show(
-          sub.name,
-          path,
-          off,
-          orderables.map((o) => this.itemTile(o)),
-        );
+        const subLink = `${base}/c/${category.id}/s/${sub.id}`;
+        if (this.itemId === null) {
+          const tiles = orderables.map((o) => this.itemTile(o, `${subLink}/i/${o.id}`));
+          this.show(sub.name, path, off, tiles);
+        } else {
+          // Gone or without choices meanwhile: nothing to choose here.
+          const item = orderables.find((o) => o.id === this.itemId);
+          this.show(
+            item?.name ?? sub.name,
+            [...path, { name: sub.name, link: subLink }],
+            off,
+            (item?.choices ?? []).map((o) => this.itemTile(o, '')),
+          );
+        }
       }
     } catch {
       if (load === this.loads && !quietly) this.failed.set(true);
@@ -320,6 +341,10 @@ export class CatalogWaiterPage {
     queueMicrotask(() => this.bumped.set(tile.id));
     clearTimeout(this.bumpTimer);
     this.bumpTimer = setTimeout(() => this.bumped.set(null), 300);
+  }
+
+  protected inChoices(tile: WaiterTile): number {
+    return (tile.choiceIds ?? []).reduce((sum, id) => sum + this.inDraft(id), 0);
   }
 
   /** How many of the item are in the table's draft (0 without the orders module). */
@@ -346,18 +371,21 @@ export class CatalogWaiterPage {
     };
   }
 
-  private itemTile(orderable: Orderable): WaiterTile {
+  /** `choicesLink`: where an item with choices leads. */
+  private itemTile(orderable: Orderable, choicesLink: string): WaiterTile {
     let note: string | null = null;
     if (!orderable.available)
       note =
         orderable.unavailableReason === 'sold-out'
           ? 'catalog.item.soldOut'
           : 'catalog.item.unavailable';
+    const choiceIds = orderable.choices?.map((choice) => choice.id);
     return {
       id: orderable.id,
       name: orderable.name,
-      link: null,
-      price: formatPrice(orderable.priceCents),
+      link: choiceIds ? choicesLink : null,
+      choiceIds,
+      price: choiceIds ? null : formatPrice(orderable.priceCents),
       priceCents: orderable.priceCents,
       available: orderable.available,
       note,

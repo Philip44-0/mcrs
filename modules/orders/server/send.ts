@@ -11,7 +11,7 @@ import {
   type TablesProvider,
   type Tx,
 } from '@mcrs/shared';
-import type { BillRecord, LineRecord, OrderRecord } from './index';
+import { lineView, type BillRecord, type LineRecord, type OrderRecord } from './index';
 
 export const MAX_LINES = 200;
 export const MAX_QTY = 999;
@@ -75,15 +75,7 @@ async function storedOrder(
     id: order.id,
     billId: order.billId,
     tableId: bill?.tableId ?? '',
-    lines: lines.map((line) => ({
-      id: line.id,
-      orderId: line.orderId,
-      itemId: line.itemId,
-      name: line.name,
-      priceCents: line.priceCents,
-      qty: line.qty,
-      note: line.note ?? null,
-    })),
+    lines: lines.map(lineView),
   };
 }
 
@@ -156,12 +148,17 @@ export async function sendOrder(
             itemId: line.itemId,
             reason: item === null ? 'unknown' : (item.unavailableReason ?? 'inactive'),
           });
-        snapshots.push({ ...line, name: item.name, priceCents: item.priceCents });
+        const parent = item.parentId ? { parentId: item.parentId } : {};
+        snapshots.push({ ...line, ...parent, name: item.name, priceCents: item.priceCents });
       }
 
       await hooks.runGuards(
         'orders.order.sending',
-        { orderId: order.id, tableId, lines: order.lines },
+        {
+          orderId: order.id,
+          tableId,
+          lines: snapshots.map(({ name: _name, priceCents: _price, ...line }) => line),
+        },
         tx,
       );
 
@@ -191,6 +188,7 @@ export async function sendOrder(
             orderId: order.id,
             billId: bill.id,
             itemId: line.itemId,
+            parentId: line.parentId ?? null,
             name: line.name,
             priceCents: line.priceCents,
             qty: line.qty,
@@ -199,15 +197,7 @@ export async function sendOrder(
           },
           { tx },
         );
-        stored.push({
-          id: record.id,
-          orderId: order.id,
-          itemId: record.itemId,
-          name: record.name,
-          priceCents: record.priceCents,
-          qty: record.qty,
-          note: record.note ?? null,
-        });
+        stored.push(lineView(record));
       }
       const result: SentOrder = { id: order.id, billId: bill.id, tableId, lines: stored };
       outbox.emit('orders.order.sent', result);

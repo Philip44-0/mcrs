@@ -15,7 +15,8 @@ import {
 
 /**
  * The catalog (spec 13.1): categories with sub-categories (two levels, through `parentId`) and items
- * in the sub-categories. Every list has its own order (`sortOrder`), which is the order waiters see.
+ * in the sub-categories. An item can have choices ("Schnitzel with chips"): items under it, with
+ * their own name and price (`parentId`). Every list has its own order (`sortOrder`), which is the order waiters see.
  */
 export const CATEGORIES: CollectionDef = {
   name: 'catalog_categories',
@@ -26,19 +27,24 @@ export const CATEGORIES: CollectionDef = {
 
 export const ITEMS: CollectionDef = {
   name: 'catalog_items',
-  schemaVersion: 1,
+  schemaVersion: 2, // 2: choices (the storage adds the empty column)
   fields: {
     categoryId: 'string',
+    parentId: 'string',
     name: 'string',
     priceCents: 'number',
     active: 'boolean',
     sortOrder: 'number',
   },
+  migrations: { 2: async () => {} },
   indexes: [['categoryId']],
 };
 
 interface CategoryRecord extends BaseRecord, Omit<CatalogCategory, 'id' | 'rev'> {}
-interface ItemRecord extends BaseRecord, Omit<CatalogItem, 'id' | 'rev'> {}
+interface ItemRecord extends BaseRecord, Omit<CatalogItem, 'id' | 'rev' | 'parentId'> {
+  /** Empty (null) for an item; for a choice, its item. */
+  parentId?: string | null;
+}
 
 const MAX_NAME = 100;
 /** 100,000.00 in the currency of the installation. */
@@ -109,13 +115,16 @@ export class Catalog {
     return category(await conflicts(() => this.categories.update(id, patch, { ifRev })));
   }
 
-  /** How many sub-categories and items a category contains (items of its sub-categories included). */
+  /**
+   * How many sub-categories and items a category contains (items of its sub-categories included;
+   * choices belong to their item and are not counted).
+   */
   async contents(id: string, options?: Options): Promise<CategoryContents> {
     await this.categoryRecord(id, options);
     const subs = await this.categories.list({ where: { parentId: id } }, options);
     const parents = [id, ...subs.map((sub) => sub.id)];
     const items = await this.items.list({ where: { categoryId: { in: parents } } }, options);
-    return { subCategories: subs.length, items: items.length };
+    return { subCategories: subs.length, items: items.filter((record) => !record.parentId).length };
   }
 
   /**
@@ -157,11 +166,23 @@ export class Catalog {
   async createItem(input: Record<string, unknown>): Promise<CatalogItem> {
     const name = checkName(input.name);
     const priceCents = checkPrice(input.priceCents);
-    const categoryId = String(input.categoryId ?? '');
+    const parentId =
+      input.parentId === undefined || input.parentId === null ? null : String(input.parentId);
     const created = await this.storage.transaction(async (tx) => {
+      // A choice stands where its item stands.
+      const parent = parentId === null ? null : await this.itemRecord(parentId, { tx });
+      if (parent?.parentId)
+        throw new ApiError(400, 'catalog.tooDeep', 'A choice cannot have choices of its own.');
+      const categoryId = parent?.categoryId ?? String(input.categoryId ?? '');
       await this.subCategory(categoryId, tx);
-      const sortOrder = await this.nextSortOrder('items', categoryId, tx);
-      return this.items.insert({ categoryId, name, priceCents, active: true, sortOrder }, { tx });
+      const siblings = await this.items.list({ where: { categoryId } }, { tx });
+      const sortOrder = after(
+        siblings.filter((sibling) => (sibling.parentId ?? null) === parentId),
+      );
+      return this.items.insert(
+        { categoryId, parentId, name, priceCents, active: true, sortOrder },
+        { tx },
+      );
     });
     this.events.emit('catalog.item.created', { itemId: created.id });
     return item(created);
@@ -177,10 +198,14 @@ export class Catalog {
     const updated = await this.storage.transaction(async (tx) => {
       const current = await this.itemRecord(id, { tx });
       if (change.categoryId !== undefined && change.categoryId !== current.categoryId) {
+        if (current.parentId)
+          throw new ApiError(400, 'request.invalid', 'A choice moves with its item.');
         const target = String(change.categoryId);
         await this.subCategory(target, tx);
         patch.categoryId = target;
         patch.sortOrder = await this.nextSortOrder('items', target, tx); // at the end of the new list
+        for (const choice of await this.choicesOf(current, tx))
+          await this.items.update(choice.id, { categoryId: target }, { tx });
       }
       return conflicts(() => this.items.update(id, patch, { tx, ifRev }));
     });
@@ -188,28 +213,41 @@ export class Catalog {
     return item(updated);
   }
 
+  /** Removes an item and its choices. */
   async removeItem(id: string): Promise<void> {
-    await this.itemRecord(id);
-    await this.items.remove(id);
-    this.events.emit('catalog.item.removed', { itemId: id });
+    const removed = await this.storage.transaction(async (tx) => {
+      const record = await this.itemRecord(id, { tx });
+      const ids = [id, ...(await this.choicesOf(record, tx)).map((choice) => choice.id)];
+      for (const itemId of ids) await this.items.remove(itemId, { tx });
+      return ids;
+    });
+    for (const itemId of removed) this.events.emit('catalog.item.removed', { itemId });
   }
 
   // ---------------------------------------------------------------- order
 
   /**
    * Puts the children of `parentId` in this order: null for the top-level categories, a category for
-   * its sub-categories, a sub-category for its items. `orderedIds` has to list exactly those children.
+   * its sub-categories, a sub-category for its items, an item for its choices. `orderedIds` has to
+   * list exactly those children.
    */
   async reorder(parentId: string | null, orderedIds: unknown): Promise<void> {
     if (!Array.isArray(orderedIds) || !orderedIds.every((id) => typeof id === 'string'))
       throw invalidOrder();
     await this.storage.transaction(async (tx) => {
-      const parent = parentId === null ? null : await this.categoryRecord(parentId, { tx });
-      const kind = parent !== null && parent.parentId !== null ? 'items' : 'categories';
+      const item = parentId === null ? null : await this.items.get(parentId, { tx });
+      const parent =
+        parentId === null || item !== null ? null : await this.categoryRecord(parentId, { tx });
+      const kind =
+        item !== null || (parent !== null && parent.parentId !== null) ? 'items' : 'categories';
       const children =
-        kind === 'items'
-          ? await this.items.list({ where: { categoryId: parentId } }, { tx })
-          : await this.categories.list({ where: { parentId } }, { tx });
+        item !== null
+          ? await this.choicesOf(item, tx)
+          : kind === 'items'
+            ? (await this.items.list({ where: { categoryId: parentId } }, { tx })).filter(
+                (child) => !child.parentId,
+              )
+            : await this.categories.list({ where: { parentId } }, { tx });
       const known = new Set(children.map((child) => child.id));
       if (
         orderedIds.length !== known.size ||
@@ -229,7 +267,16 @@ export class Catalog {
   async getOrderable(itemId: string, tx?: Tx): Promise<Orderable | null> {
     const record = await this.items.get(itemId, { tx });
     if (record === null) return null;
-    return orderable(record, await this.placeOf(record.categoryId, tx));
+    const place = await this.placeOf(record.categoryId, tx);
+    if (record.parentId) {
+      const parent = await this.items.get(record.parentId, { tx });
+      return orderable(record, place, parent);
+    }
+    const found = orderable(record, place);
+    // An item with choices is not ordered by itself: one of its choices is.
+    return (await this.choicesOf(record, tx)).length === 0
+      ? found
+      : { ...found, available: false, unavailableReason: 'has-choices' };
   }
 
   async listOrderables(subCategoryId: string, request?: unknown): Promise<Orderable[]> {
@@ -240,8 +287,36 @@ export class Catalog {
     // All items of the list stand in this sub-category: it and its parent are read once, not
     // once per item.
     const place = await this.placeOf(subCategoryId);
-    const orderables = records.map((record) => orderable(record, place));
-    return this.hooks.applyFilters('catalog.items.list', orderables, request);
+    const byId = new Map(records.map((record) => [record.id, record]));
+    // The filters see one flat list, choices too (with their `parentId`); nested afterwards.
+    const flat = await this.hooks.applyFilters(
+      'catalog.items.list',
+      records.map((record) =>
+        orderable(record, place, record.parentId ? (byId.get(record.parentId) ?? null) : undefined),
+      ),
+      request,
+    );
+    return flat
+      .filter((entry) => !entry.parentId)
+      .map((entry) => {
+        const choices = flat.filter((choice) => choice.parentId === entry.id);
+        if (choices.length === 0) return entry;
+        // With every choice switched off there is nothing to tap.
+        const some = choices.some((choice) => choice.available);
+        return {
+          ...entry,
+          choices,
+          ...(entry.available && !some ? { available: false, unavailableReason: 'inactive' } : {}),
+        };
+      });
+  }
+
+  private async choicesOf(record: ItemRecord, tx?: Tx): Promise<ItemRecord[]> {
+    const siblings = await this.items.list(
+      { where: { categoryId: record.categoryId }, orderBy: [['sortOrder', 'asc']] },
+      { tx },
+    );
+    return siblings.filter((sibling) => sibling.parentId === record.id);
   }
 
   /** The sub-category with this id and its parent (null where there is none). */
@@ -282,11 +357,17 @@ export class Catalog {
   private async nextSortOrder(kind: 'categories' | 'items', parentId: string | null, tx: Tx) {
     const siblings =
       kind === 'items'
-        ? await this.items.list({ where: { categoryId: parentId } }, { tx })
+        ? (await this.items.list({ where: { categoryId: parentId } }, { tx })).filter(
+            (sibling) => !sibling.parentId,
+          )
         : await this.categories.list({ where: { parentId } }, { tx });
-    return siblings.reduce((max, sibling) => Math.max(max, sibling.sortOrder + 1), 0);
+    return after(siblings);
   }
 }
+
+/** The place after the last of these. */
+const after = (siblings: Array<{ sortOrder: number }>): number =>
+  siblings.reduce((max, sibling) => Math.max(max, sibling.sortOrder + 1), 0);
 
 const category = (record: CategoryRecord): CatalogCategory => ({
   id: record.id,
@@ -300,6 +381,7 @@ const category = (record: CategoryRecord): CatalogCategory => ({
 const item = (record: ItemRecord): CatalogItem => ({
   id: record.id,
   categoryId: record.categoryId,
+  ...(record.parentId ? { parentId: record.parentId } : {}),
   name: record.name,
   priceCents: record.priceCents,
   active: record.active,
@@ -344,11 +426,19 @@ interface Place {
   top: CategoryRecord | null;
 }
 
-/** The item as `catalog@1` hands it out: available when it and both its categories are on. */
-function orderable(record: ItemRecord, { sub, top }: Place): Orderable {
-  const available = record.active && sub?.active !== false && top?.active !== false;
+/**
+ * The item as `catalog@1` hands it out: available when it and both its categories are on, and for a
+ * choice its item too (`parent`; null when that is gone).
+ */
+function orderable(record: ItemRecord, { sub, top }: Place, parent?: ItemRecord | null): Orderable {
+  const available =
+    record.active &&
+    sub?.active !== false &&
+    top?.active !== false &&
+    (parent === undefined || parent?.active === true);
   return {
     id: record.id,
+    ...(record.parentId ? { parentId: record.parentId } : {}),
     name: record.name,
     priceCents: record.priceCents,
     available,

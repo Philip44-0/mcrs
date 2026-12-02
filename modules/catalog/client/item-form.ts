@@ -14,10 +14,15 @@ import { CatalogApi } from './catalog-api';
 import { formatPrice, parsePrice } from './price';
 import { CATALOG_FORM_STYLES } from './styles';
 
-/** What the item form is opened with: the sub-category, and the item when it is edited. */
+/**
+ * What the item form is opened with: the sub-category, and the item when it is edited. For a new
+ * choice also its item and how its name starts.
+ */
 export interface ItemFormData {
   categoryId: string;
   item?: CatalogItem;
+  parentId?: string;
+  name?: string;
 }
 
 /** Server error codes and the translation key shown at a field. */
@@ -78,7 +83,10 @@ const MAX_NAME = 100;
         }
       </label>
 
-      <mcrs-slot class="mcrs-catalog-fields" name="catalog.item.form.field" />
+      <!-- A choice has no fields of other modules: they belong to its item (its stock). -->
+      @if (!choice) {
+        <mcrs-slot class="mcrs-catalog-fields" name="catalog.item.form.field" />
+      }
 
       @if (formError(); as key) {
         <p class="mcrs-catalog-error" role="alert">{{ key | t }}</p>
@@ -98,13 +106,15 @@ export class ItemForm {
   /** The item as the server has it: the edited one, or the new one once it was created. */
   protected saved: CatalogItem | null = this.data.item ?? null;
 
+  protected readonly choice = !!(this.data.parentId ?? this.data.item?.parentId);
+
   protected readonly nameError = signal<string | null>(null);
   protected readonly priceError = signal<string | null>(null);
   protected readonly formError = signal<string | null>(null);
   protected readonly busy = signal(false);
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    name: [this.data.item?.name ?? ''],
+    name: [this.data.item?.name ?? this.data.name ?? ''],
     price: [this.data.item === undefined ? '' : formatPrice(this.data.item.priceCents)],
   });
 
@@ -129,7 +139,7 @@ export class ItemForm {
       try {
         item =
           this.saved === null
-            ? await this.api.createItem(this.data.categoryId, name, priceCents)
+            ? await this.api.createItem(this.data.categoryId, name, priceCents, this.data.parentId)
             : await this.api.updateItem(this.saved.id, this.changes(this.saved, name, priceCents));
       } catch (failure) {
         this.showServerError(failure);

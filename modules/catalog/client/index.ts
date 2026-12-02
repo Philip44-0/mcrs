@@ -53,6 +53,12 @@ const catalog: ClientModule = {
       data: { parent: '/admin/catalog/:categoryId' },
     },
     {
+      area: 'admin',
+      path: 'catalog/:categoryId/:subCategoryId/:itemId',
+      loadComponent: page,
+      data: { parent: '/admin/catalog/:categoryId/:subCategoryId' },
+    },
+    {
       area: 'waiter',
       path: 't/:tableId',
       loadComponent: waiter,
@@ -69,6 +75,12 @@ const catalog: ClientModule = {
       path: 't/:tableId/c/:categoryId/s/:subId',
       loadComponent: waiter,
       data: { parent: '/waiter/t/:tableId/c/:categoryId' },
+    },
+    {
+      area: 'waiter',
+      path: 't/:tableId/c/:categoryId/s/:subId/i/:itemId',
+      loadComponent: waiter,
+      data: { parent: '/waiter/t/:tableId/c/:categoryId/s/:subId' },
     },
   ],
   slots: [{ slot: 'area.menu.admin', component: CatalogMenuEntry, order: 10 }],

@@ -95,6 +95,7 @@ export async function cancelLines(
           lineId: line.id,
           orderId: line.orderId,
           itemId: line.itemId,
+          ...(line.parentId ? { parentId: line.parentId } : {}),
           name: line.name,
           priceCents: line.priceCents,
           note: line.note ?? null,

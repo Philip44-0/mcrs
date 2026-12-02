@@ -19,6 +19,11 @@ order's transaction (`adjust` with `min: 0`; lines of the same item are added up
 few, the order is refused with `stock.soldOut` (`{ itemId, remaining }`) and nothing is taken for the
 other lines either. After the order was committed, `stock.changed` announces the new levels.
 
+## Choices
+
+The choices of an item (catalog) have no level of their own: every one of them counts on the item's.
+Sold out, the item and all its choices are marked. `PUT` for a choice answers 400 `stock.choice`.
+
 ## Sold out
 
 A filter on `catalog.items.list` marks items with nothing left as `available: false`,

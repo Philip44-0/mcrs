@@ -34,7 +34,8 @@ export interface GuardPayloads {
   'orders.order.sending': {
     orderId: string;
     tableId: string;
-    lines: SendOrderLine[];
+    /** As sent; `parentId` is what the server's catalog says about a choice. */
+    lines: Array<SendOrderLine & { parentId?: string }>;
   };
   /** Before a bill is closed (paid or noted); a guard may refuse (for example while something is still open). */
   'orders.bill.paying': { billId: string; tableId: string; totalCents: number };

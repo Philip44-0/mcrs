@@ -1,7 +1,7 @@
 {
   "id": "catalog",
   "name": "Catalog",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
   "provides": [
@@ -13,6 +13,6 @@
   ],
   "requires": ["storage@1", "auth@1", "dialog@1"],
   "optional": ["live@1"],
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "exportable": true
 }
