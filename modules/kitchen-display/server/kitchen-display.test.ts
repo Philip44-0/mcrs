@@ -2,9 +2,9 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EventBus, createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
-import type { AuthProvider, AuthUser, OutputJob, OutputTarget } from '@mcrs/shared';
+import type { AuthProvider, AuthUser, BaseRecord, OutputJob, OutputTarget } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
-import kitchenDisplay from './index';
+import kitchenDisplay, { TICKETS } from './index';
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 const servers: Server[] = [];
@@ -66,7 +66,12 @@ async function start() {
     const text = await response.text();
     return { status: response.status, body: text === '' ? null : JSON.parse(text) };
   };
-  return { target: target!, call, published, events };
+  /** Every stored ticket, also removed ones. */
+  const stored = () =>
+    storage
+      .collection<BaseRecord & { tableLabel: string }>(TICKETS.name)
+      .list({ includeDeleted: true });
+  return { target: target!, call, published, events, storage, context, stored };
 }
 
 const job = (label: string, createdAt: string, extra: Partial<OutputJob> = {}): OutputJob => ({
@@ -128,8 +133,42 @@ describe('the kitchen display', () => {
     expect(again.body.error.code).toBe('kitchen-display.notFound');
   });
 
+  it('keeps no ticket that is done, and answers two screens at the same moment once', async () => {
+    const { target, call, stored } = await start();
+    await target.send(job('B1', '2026-11-30T12:00:00.000Z'));
+    await target.send(job('B2', '2026-11-30T12:05:00.000Z'));
+    const [first, second] = (await call('GET', '/tickets')).body.tickets;
+
+    await call('POST', `/tickets/${first.id}/done`);
+    const both = await Promise.all([
+      call('POST', `/tickets/${second.id}/done`),
+      call('POST', `/tickets/${second.id}/done`),
+    ]);
+
+    expect(both.map((answer) => answer.status).sort()).toEqual([204, 404]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it('deletes the tickets that earlier versions only removed, when it starts', async () => {
+    const { target, call, storage, context, stored } = await start();
+    await target.send(job('B1', '2026-11-30T12:00:00.000Z'));
+    await target.send(job('B2', '2026-11-30T12:05:00.000Z'));
+    await target.send(job('B3', '2026-11-30T12:10:00.000Z'));
+    const [b1, b2] = (await call('GET', '/tickets')).body.tickets;
+    // What "Done" did up to version 1.1.0: a soft delete.
+    await storage.collection(TICKETS.name).remove(b1.id);
+    await storage.collection(TICKETS.name).remove(b2.id);
+
+    await kitchenDisplay.start!(context);
+
+    expect((await stored()).map((ticket) => ticket.tableLabel)).toEqual(['B3']);
+    expect((await call('GET', '/tickets')).body.tickets).toHaveLength(1);
+    await kitchenDisplay.start!(context); // nothing left to do
+    expect(await stored()).toHaveLength(1);
+  });
+
   it('starts empty after the till was closed (event till.closed)', async () => {
-    const { target, call, published, events } = await start();
+    const { target, call, published, events, stored } = await start();
     await target.send(job('B1', '2026-11-30T12:00:00.000Z'));
     await target.send(job('B2', '2026-11-30T12:05:00.000Z'));
     published.length = 0;
@@ -146,6 +185,7 @@ describe('the kitchen display', () => {
     await events.idle();
 
     expect((await call('GET', '/tickets')).body.tickets).toEqual([]);
+    expect(await stored()).toEqual([]);
     expect(published).toEqual([{ topic: 'kitchen-display.changed', roles: ['display', 'admin'] }]);
   });
 

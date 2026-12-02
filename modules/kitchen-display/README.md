@@ -27,14 +27,16 @@ display. It is an output target of the `output` module, so the routing rules dec
 | `GET /api/kitchen-display/tickets`           | `{ tickets }` |
 | `POST /api/kitchen-display/tickets/:id/done` | 204           |
 
-Roles `display` and `admin`. The tickets are kept in `kitchen-display_tickets` (a done ticket is
-removed), so a restart keeps the open ones. Every change is pushed as `kitchen-display.changed` to
-the roles `display` and `admin`.
+Roles `display` and `admin`. The tickets are kept in `kitchen-display_tickets`, so a restart keeps
+the open ones. A done ticket is deleted for good, so the collection never holds more than the screen
+shows; done tickets that versions up to 1.1.0 kept (soft delete) are deleted once at the start. Of
+two screens marking the same ticket done at once, the second gets 404. Every change is pushed as
+`kitchen-display.changed` to the roles `display` and `admin`.
 
 ## When the till is closed
 
-On the event `till.closed` (module `till`, closing the till) every ticket leaves the screen, so the
-next day starts empty. Without the till module nothing changes.
+On the event `till.closed` (module `till`, closing the till) every ticket is deleted, all in one
+transaction, so the next day starts empty. Without the till module nothing changes.
 
 ## Removing it
 

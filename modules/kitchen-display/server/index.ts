@@ -9,7 +9,10 @@ import {
   type StorageProvider,
 } from '@mcrs/shared';
 
-/** The open tickets. A ticket that is done is removed (soft delete). */
+/**
+ * The open tickets. A ticket that is done is deleted for good (`purge`), so the collection only ever
+ * holds the tickets on the screen.
+ */
 export const TICKETS: CollectionDef = {
   name: 'kitchen-display_tickets',
   schemaVersion: 1,
@@ -55,6 +58,24 @@ const screens = { roles: ['display', 'admin'] };
  * 13.10), all tickets leave the screen.
  */
 const kitchenDisplay: ServerModule = {
+  /**
+   * Up to version 1.1.0 a ticket that was done was only removed (soft delete) and stayed in the
+   * collection for ever. Those are deleted now, all in one transaction; afterwards this reads only
+   * the open tickets.
+   */
+  async start(context) {
+    const storage = context.capabilities.get<StorageProvider>('storage@1');
+    const tickets = storage.collection<TicketRecord>(TICKETS.name);
+    const removed = (await tickets.list({ includeDeleted: true })).filter(
+      (ticket) => ticket.deletedAt !== null,
+    );
+    if (removed.length === 0) return;
+    await storage.transaction(async (tx) => {
+      for (const ticket of removed) await tickets.purge(ticket.id, { tx });
+    });
+    context.log.info(`deleted ${removed.length} tickets that were done before`);
+  },
+
   async register(context) {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     const live = context.capabilities.tryGet<LiveProvider>('live@1');
@@ -79,8 +100,10 @@ const kitchenDisplay: ServerModule = {
     });
 
     context.events.on('till.closed', async () => {
-      const open = await tickets().list();
-      for (const ticket of open) await tickets().remove(ticket.id);
+      await storage.transaction(async (tx) => {
+        for (const ticket of await tickets().list({}, { tx }))
+          await tickets().purge(ticket.id, { tx });
+      });
       changed();
     });
 
@@ -100,9 +123,14 @@ const kitchenDisplay: ServerModule = {
       access: screens,
       handler: async (request, response) => {
         const id = String(request.params.id);
-        if ((await tickets().get(id)) === null)
+        // In one transaction, so of two screens marking the same ticket done one gets 404.
+        const done = await storage.transaction(async (tx) => {
+          if ((await tickets().get(id, { tx })) === null) return false;
+          await tickets().purge(id, { tx });
+          return true;
+        });
+        if (!done)
           throw new ApiError(404, 'kitchen-display.notFound', 'There is no such open ticket.');
-        await tickets().remove(id);
         changed();
         response.status(204).end();
       },
