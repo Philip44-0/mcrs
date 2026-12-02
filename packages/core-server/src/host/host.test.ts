@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { CollectionDef, StorageProvider } from '@mcrs/shared';
+import { createMemoryStorage } from '@mcrs/shared/conformance';
 import type { LoadedModule } from '../blueprint';
 import type { ModuleContext, ServerModule } from '../module-api';
 import { ModuleError, ModuleHost, type HostOptions } from './host';
@@ -423,6 +425,50 @@ describe('ModuleHost capabilities', () => {
     await h.start();
 
     expect(received).toBe('impl');
+  });
+
+  it('keeps every module to its own collections of storage@1 (spec 7.1)', async () => {
+    const storage = createMemoryStorage();
+    const items: CollectionDef = { name: 'catalog_items', schemaVersion: 1, fields: {} };
+    const modules = [
+      mod('storage', { provides: ['storage@1'] }),
+      mod('catalog', { requires: ['storage@1'] }),
+      mod('stock', { requires: ['storage@1'] }),
+    ];
+    const implementations = (stock: ServerModule): Record<string, ServerModule> => ({
+      storage: { register: (context) => context.capabilities.provide('storage@1', storage) },
+      catalog: {
+        register: (context) =>
+          context.capabilities.get<StorageProvider>('storage@1').defineCollection(items),
+      },
+      stock,
+    });
+
+    const reader = host(
+      modules,
+      implementations({
+        register: () => {},
+        start: async (context) => {
+          await context.capabilities
+            .get<StorageProvider>('storage@1')
+            .collection('catalog_items')
+            .list();
+        },
+      }),
+      { migrate: () => storage.migrate() },
+    );
+    await expect(reader.start()).rejects.toThrow(
+      'module "stock" failed in start(): module "stock" may only define and use its own collections ("stock_<name>"), not "catalog_items"',
+    );
+
+    const definer = host(
+      modules,
+      implementations({
+        register: (context) =>
+          context.capabilities.get<StorageProvider>('storage@1').defineCollection(items),
+      }),
+    );
+    await expect(definer.start()).rejects.toThrow('module "stock" failed in register()');
   });
 
   it('refuses a capability the module did not declare', async () => {

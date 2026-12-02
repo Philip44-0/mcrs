@@ -214,7 +214,7 @@ Rules:
 
 - Dependencies are on **capabilities**, never on module ids. Any module providing `storage@1` satisfies a `storage@1` requirement.
 - Contract major versions only change on breaking changes.
-- A module may only register routes under `/api/<id>/…` and only create collections prefixed `<id>_`.
+- A module may only register routes under `/api/<id>/…` and only create collections prefixed `<id>_`. The core enforces both: a module adds routes through its own view of the route registry (10.1), and it gets its own view of `storage@1` (7.1).
 
 ---
 
@@ -379,6 +379,15 @@ that are not given are stored as null. `json` fields cannot be searched, sorted 
 `_` is the owner, which cannot contain a `_` itself. A module may only define and use its own
 collections. `validateCollectionDef` in `@mcrs/shared` checks a definition (names, types, `unique` and
 `indexes` that only use declared fields, `schemaVersion`, `migrations`); every storage module uses it.
+
+**Ownership is enforced** (0.83). `capabilities.get('storage@1')` (and `tryGet`, `getAll`) gives every
+module its own view of the provider: its `defineCollection` and `collection` refuse a name whose owner
+(`ownerOfCollection` in `@mcrs/shared`) is not the module's id, or that has none, with
+`StorageError('invalid-collection')`; `transaction`, `migrate` and everything else are the provider's
+own, so one transaction can carry the work of several modules (the import, section 15, runs every
+module's section in one). The view is the same object on every call. The core (which runs `migrate()`)
+and the storage module see the provider itself. Like the scoped routes, events and hooks, the view keeps
+modules to their own part; it is not a security boundary (4.1).
 
 **Operations.**
 
@@ -1207,7 +1216,7 @@ Closing the till (Kassenabschluss, 0.80): an admin ends the current period, for 
 - **Time:** ISO 8601 in UTC.
 - **Money:** integer cents; currency code from `mcrs.config.json`.
 - **Names:** collections and tables are prefixed `<moduleId>_`; routes live under `/api/<moduleId>/`.
-- **Ownership:** a module only reads and writes its own collections. Other data is reached through contracts.
+- **Ownership:** a module only reads and writes its own collections (the core enforces it, 7.1). Other data is reached through contracts.
 - **Deleting:** `remove` is a soft delete; lists hide deleted records; `purge` is explicit, admin only, and asks for the password again.
 - **Uniqueness** (such as table labels) applies to non-deleted records only.
 
@@ -1245,17 +1254,17 @@ Container format:
 
 ## 16. Security summary
 
-| Topic         | Decision                                                                 |
-| ------------- | ------------------------------------------------------------------------ |
-| Passwords     | argon2id, configurable minimum length                                    |
-| Session       | JWT in `HttpOnly` cookie, 12 h sliding, revocable through `tokenVersion` |
-| CSRF          | Double-submit token header plus Origin check                             |
-| Brute force   | Rate limit per IP and user, also re-entered passwords; generic errors    |
-| Authorization | Mandatory `access` on every route, enforced on the server                |
-| Transport     | `Secure` cookie flag configurable for plain-HTTP local networks          |
-| Headers       | `helmet`, CSP, body size limit                                           |
-| Data          | Soft delete by default, purge needs password                             |
-| Modules       | Namespaced routes and collections, locked registry while running         |
+| Topic         | Decision                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| Passwords     | argon2id, configurable minimum length                                                                  |
+| Session       | JWT in `HttpOnly` cookie, 12 h sliding, revocable through `tokenVersion`                               |
+| CSRF          | Double-submit token header plus Origin check                                                           |
+| Brute force   | Rate limit per IP and user, also re-entered passwords; generic errors                                  |
+| Authorization | Mandatory `access` on every route, enforced on the server                                              |
+| Transport     | `Secure` cookie flag configurable for plain-HTTP local networks                                        |
+| Headers       | `helmet`, CSP, body size limit                                                                         |
+| Data          | Soft delete by default, purge needs password                                                           |
+| Modules       | Namespaced routes, events, hooks and collections (enforced by the core), locked registry while running |
 
 ---
 

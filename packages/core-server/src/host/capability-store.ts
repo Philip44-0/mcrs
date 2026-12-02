@@ -1,15 +1,32 @@
 import type { LoadedModule } from '../blueprint';
 import type { CapabilityAccess } from '../module-api';
+import { storageViewFor } from './storage-view';
 
 interface Entry {
   moduleId: string;
   implementation: unknown;
 }
 
+/** Makes the view of a capability that one module gets. */
+type ViewMaker = (moduleId: string, implementation: unknown) => unknown;
+
+/**
+ * Capabilities that every module gets its own view of, so that the core can keep it to its own part
+ * (spec 7.1): `storage@1` only takes the module's own collections. The core itself (`find()`) and
+ * the provider see the implementation as it is.
+ */
+export const MODULE_VIEWS: Readonly<Record<string, ViewMaker>> = { 'storage@1': storageViewFor };
+
 /** The capabilities that modules offered while they registered, and the rules for using them. */
 export class CapabilityStore {
   private readonly provided = new Map<string, Entry[]>();
+  private readonly views: Readonly<Record<string, ViewMaker>>;
   private registering: string | null = null;
+
+  /** `views`: the capabilities that each module gets its own view of. Default `MODULE_VIEWS`. */
+  constructor(views: Readonly<Record<string, ViewMaker>> = MODULE_VIEWS) {
+    this.views = views;
+  }
 
   /** Names the module that is allowed to provide capabilities right now (null: nobody). */
   setRegistering(moduleId: string | null): void {
@@ -33,7 +50,10 @@ export class CapabilityStore {
     return this.provided.get(name)?.[0]?.implementation as T | undefined;
   }
 
-  /** The view of the store that one module gets. It only allows what the module declared. */
+  /**
+   * The view of the store that one module gets. It only allows what the module declared, and gives
+   * the module its own view of the capabilities in `MODULE_VIEWS` (storage@1: its own collections).
+   */
   accessFor(module: LoadedModule): CapabilityAccess {
     const id = module.id;
     const declared = new Set(
@@ -42,6 +62,18 @@ export class CapabilityStore {
     const required = new Set(module.manifest.requires ?? []);
     const optional = new Set(module.manifest.optional ?? []);
     const entriesOf = (name: string): Entry[] => this.provided.get(name) ?? [];
+
+    // This module's views (MODULE_VIEWS), made once: every call gives the same object.
+    const made = new Map<string, Map<unknown, unknown>>();
+    const viewOf = (name: string, entry: Entry): unknown => {
+      const make = this.views[name];
+      if (make === undefined) return entry.implementation;
+      let views = made.get(name);
+      if (views === undefined) made.set(name, (views = new Map()));
+      if (!views.has(entry.implementation))
+        views.set(entry.implementation, make(id, entry.implementation));
+      return views.get(entry.implementation);
+    };
 
     const mustBeListed = (name: string, lists: Array<Set<string>>, where: string): void => {
       if (!lists.some((list) => list.has(name))) {
@@ -77,7 +109,7 @@ export class CapabilityStore {
             `"${name}" has several providers (${entries.map((entry) => entry.moduleId).join(', ')}); use getAll()`,
           );
         }
-        return (entries[0] as Entry).implementation as T;
+        return viewOf(name, entries[0] as Entry) as T;
       },
 
       tryGet: <T>(name: string): T | undefined => {
@@ -88,12 +120,13 @@ export class CapabilityStore {
             `"${name}" has several providers (${entries.map((entry) => entry.moduleId).join(', ')}); use getAll()`,
           );
         }
-        return entries[0]?.implementation as T | undefined;
+        const entry = entries[0];
+        return entry === undefined ? undefined : (viewOf(name, entry) as T);
       },
 
       getAll: <T>(name: string): T[] => {
         mustBeListed(name, [required, optional], '"requires" or "optional"');
-        return entriesOf(name).map((entry) => entry.implementation as T);
+        return entriesOf(name).map((entry) => viewOf(name, entry) as T);
       },
     };
   }

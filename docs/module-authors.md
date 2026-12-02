@@ -116,7 +116,9 @@ const history = storage.collection('daily-special_history');
 ```
 
 Records get `id`, `createdAt`, `updatedAt`, `rev`; `remove` is a soft delete; `transaction(tx => …)`
-keeps several writes together. The full contract: [spec 7, storage@1](specification.md#7-capabilities-and-contracts).
+keeps several writes together. Your `storage@1` only takes your own collections: another module's
+name (`orders_bills`) throws `StorageError('invalid-collection')`; reach other modules' data through
+their capabilities. The full contract: [spec 7, storage@1](specification.md#7-capabilities-and-contracts).
 
 ### Contracts: using and offering capabilities
 

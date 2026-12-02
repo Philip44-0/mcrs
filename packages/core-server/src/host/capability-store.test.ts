@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { CollectionDef, StorageProvider } from '@mcrs/shared';
+import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { fakeModule } from '../testing';
 import { CapabilityStore } from './capability-store';
 
@@ -107,5 +109,45 @@ describe('CapabilityStore', () => {
 
     expect(store.accessFor(fakeModule('user', { optional: ['o@1'] })).getAll('o@1')).toEqual([]);
     expect(() => store.accessFor(fakeModule('user')).getAll('o@1')).toThrow('does not list it');
+  });
+});
+
+describe('CapabilityStore: storage@1 for each module (spec 7.1)', () => {
+  const things: CollectionDef = { name: 'stock_things', schemaVersion: 1, fields: {} };
+
+  it("gives each module a view that keeps it to its own collections; the core gets the provider's", async () => {
+    const storage = createMemoryStorage();
+    const { store } = provided('storage@1', storage);
+    const stock = store.accessFor(fakeModule('stock', { requires: ['storage@1'] }));
+    const orders = store.accessFor(fakeModule('orders', { optional: ['storage@1'] }));
+
+    const view = stock.get<StorageProvider>('storage@1');
+    expect(view).not.toBe(storage);
+    await view.defineCollection(things);
+    await expect(
+      orders.tryGet<StorageProvider>('storage@1')!.defineCollection(things),
+    ).rejects.toMatchObject({ code: 'invalid-collection' });
+    expect(() =>
+      orders.getAll<StorageProvider>('storage@1')[0]!.collection('stock_things'),
+    ).toThrow('module "orders" may only define and use its own collections');
+    expect(store.find('storage@1')).toBe(storage);
+  });
+
+  it('gives a module the same view every time', () => {
+    const { store } = provided('storage@1', createMemoryStorage());
+    const access = store.accessFor(fakeModule('stock', { requires: ['storage@1'] }));
+
+    expect(access.get('storage@1')).toBe(access.get('storage@1'));
+    expect(access.tryGet('storage@1')).toBe(access.get('storage@1'));
+    expect(access.getAll('storage@1')).toEqual([access.get('storage@1')]);
+  });
+
+  it('hands out other capabilities as they were provided', () => {
+    const implementation = { collection: () => 'anything' };
+    const { store } = provided('x@1', implementation);
+
+    expect(store.accessFor(fakeModule('user', { requires: ['x@1'] })).get('x@1')).toBe(
+      implementation,
+    );
   });
 });
