@@ -2,8 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { provideClientModules } from '@mcrs/core-client';
-import type { Report } from '@mcrs/shared';
+import { TILL_CLOSING, provideClientModules } from '@mcrs/core-client';
+import type { Report, TillClosing } from '@mcrs/shared';
+import { ClosingReportLink } from './closing-link';
 import reports from './index';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -151,5 +152,49 @@ describe('the reports page', () => {
     const { page, answer } = await open('/admin/reports?from=nonsense&to=2026-11-30T22:40:00.000Z');
     await answer(report);
     expect(page().querySelector('input[name="from"]')).not.toBeNull();
+  });
+});
+
+describe('the report link on a closing of the till (slot till.closing.links)', () => {
+  function link(from: string | null, to: string): URL {
+    const closing: TillClosing = {
+      id: 'c1',
+      from,
+      to,
+      closedBy: { id: '1', name: 'Anna' },
+      openBills: 0,
+      backup: null,
+      figures: {},
+    };
+    TestBed.configureTestingModule({
+      providers: [provideClientModules([reports]), { provide: TILL_CLOSING, useValue: closing }],
+    });
+    const fixture = TestBed.createComponent(ClosingReportLink);
+    fixture.detectChanges();
+    const anchor = (fixture.nativeElement as HTMLElement).querySelector('a')!;
+    expect(anchor.textContent!.trim()).toBe('Report');
+    return new URL(anchor.getAttribute('href')!, 'http://x');
+  }
+
+  it('is what the module puts on every closing', () => {
+    expect(reports.slots).toContainEqual(
+      expect.objectContaining({ slot: 'till.closing.links', component: ClosingReportLink }),
+    );
+  });
+
+  it('opens the report of exactly the period of the closing', () => {
+    const url = link('2026-11-29T22:00:00.000Z', '2026-11-30T22:40:00.000Z');
+
+    expect(url.pathname).toBe('/admin/reports');
+    expect(url.searchParams.get('from')).toBe('2026-11-29T22:00:00.000Z');
+    expect(url.searchParams.get('to')).toBe('2026-11-30T22:40:00.000Z');
+  });
+
+  it('covers the year before the first closing, which has no start', () => {
+    const url = link(null, '2026-11-29T22:00:00.000Z');
+
+    const back = new Date('2026-11-29T22:00:00.000Z').getTime() - 365 * 86_400_000;
+    expect(url.searchParams.get('from')).toBe(new Date(back).toISOString());
+    expect(url.searchParams.get('to')).toBe('2026-11-29T22:00:00.000Z');
   });
 });

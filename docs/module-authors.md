@@ -116,7 +116,9 @@ const history = storage.collection('daily-special_history');
 ```
 
 Records get `id`, `createdAt`, `updatedAt`, `rev`; `remove` is a soft delete; `transaction(tx => …)`
-keeps several writes together. The full contract: [spec 7, storage@1](specification.md#7-capabilities-and-contracts).
+keeps several writes together. Your `storage@1` only takes your own collections: another module's
+name (`orders_bills`) throws `StorageError('invalid-collection')`; reach other modules' data through
+their capabilities. The full contract: [spec 7, storage@1](specification.md#7-capabilities-and-contracts).
 
 ### Contracts: using and offering capabilities
 
@@ -254,6 +256,10 @@ see the next section.
 - **Client:** `client/*.spec.ts` in `modules/<id>/` run in the Angular test runner of `apps/client`
   (Vitest): `TestBed` with `provideClientModules([yourModule])` and `HttpTestingController`. Example:
   [`client/daily-special.spec.ts`](../modules/daily-special/client/daily-special.spec.ts).
+- **Other modules:** tests do not import them either. Play their part with a stand-in: run the
+  guards and emit the events they would (`hooks.scoped('orders').runGuards(…)`), or render the slot
+  your component goes into with the context they would give it (`BILL_LINE`, `LIST_ROW`).
+  `npm run test:removal` refuses such imports, in tests too.
 - **Removal:** `npm run test:removal` starts the server without each installed module in turn. Your
   module must not break when another one is missing (use `tryGet` for what is `optional`), and the
   system must keep working without yours.

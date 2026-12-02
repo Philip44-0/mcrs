@@ -18,10 +18,11 @@ says that the bill was paid meanwhile.
 
 Admins find the log on the admin home page under **Cancellations** (`/admin/cancellations`): what,
 how many, the amount, the reason, who and when, newest first. With `?from&to` in the address it
-shows one period (**Show all** goes back); the till links to it from each closing.
+shows one period (**Show all** goes back).
 
 With the till module installed, each closing there also shows the pieces cancelled in its period and
-their value.
+their value, and a link **Cancellations** to the log of that period (slots `till.closing.figures`
+and `till.closing.links`).
 
 ## Server
 

@@ -3,7 +3,7 @@ import { provideClientModules } from '@mcrs/core-client';
 // The Angular build reads files as text this way (esbuild's text loader). TypeScript sees a .js
 // file without types; it is text here.
 // @ts-expect-error TS7016: no declaration for a plain script imported as text
-import boot from '../../../apps/client/public/theme-boot.js' with { loader: 'text' };
+import boot from './boot.js' with { loader: 'text' };
 import theme from './index';
 import { ThemeSection, ThemeService } from './theme';
 

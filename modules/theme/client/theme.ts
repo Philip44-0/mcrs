@@ -10,7 +10,8 @@ const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 /**
  * The appearance chosen on this device (spec 11.4): kept in the device settings of the module `theme`
  * (`mcrs.settings.theme`, `{ mode }`) and applied as `data-theme` on `<html>`, which the design tokens
- * read. `public/theme-boot.js` applies the saved choice before the app starts.
+ * read. The module's boot script (`client/boot.js`, in `/boot.js`) applies the saved choice before
+ * the app starts.
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {

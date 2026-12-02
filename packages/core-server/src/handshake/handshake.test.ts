@@ -10,12 +10,13 @@ function mod(
   id: string,
   version = '1.0.0',
   parts: Array<'server' | 'client'> = ['server', 'client'],
+  provides?: Array<string | { name: string; multi?: boolean }>,
 ): LoadedModule {
   return {
     id,
     dir: `/modules/${id}`,
     manifestFile: `/modules/${id}/module.json`,
-    manifest: { id, name: id, version, mcrs: '^1.0.0', parts },
+    manifest: { id, name: id, version, mcrs: '^1.0.0', parts, ...(provides ? { provides } : {}) },
     config: {},
     source: { kind: 'path', specifier: `modules/${id}` },
   };
@@ -161,11 +162,15 @@ describe('performHandshake', () => {
     expect(result.diff.missingOnClient).toEqual(['auth@1.0.0', 'catalog@1.2.0']);
   });
 
-  it('says whether the module with the service worker (pwa) is installed', () => {
+  it('says whether a client module provides service-worker@1, whatever its id', () => {
+    const answer = (...modules: LoadedModule[]) =>
+      performHandshake(registryOf(...modules), 'block', request([])).serviceWorker;
+
     expect(performHandshake(registry, 'block', request(clientList)).serviceWorker).toBe(false);
-    const withPwa = registryOf(mod('pwa', '1.0.0', ['client']));
-    expect(
-      performHandshake(withPwa, 'block', request([{ id: 'pwa', version: '1.0.0' }])).serviceWorker,
-    ).toBe(true);
+    expect(answer(mod('pwa', '1.0.0', ['client'], ['service-worker@1']))).toBe(true);
+    expect(answer(mod('offline', '1.0.0', ['client'], [{ name: 'service-worker@1' }]))).toBe(true);
+    // The id alone means nothing, and a server-only module cannot register a worker in the client.
+    expect(answer(mod('pwa', '1.0.0', ['client']))).toBe(false);
+    expect(answer(mod('odd', '1.0.0', ['server'], ['service-worker@1']))).toBe(false);
   });
 });

@@ -1,13 +1,88 @@
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, Injector, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
-import catalog from '@mcrs/modules/catalog';
-import { DIALOG_SERVICE, LIST_ROW, provideClientModules, type ListRow } from '@mcrs/core-client';
-import type { CatalogCategory } from '@mcrs/shared';
+import {
+  LIST_ROW,
+  SlotOutlet,
+  listRowInjector,
+  moved,
+  provideClientModules,
+  type ClientModule,
+  type ListRow,
+} from '@mcrs/core-client';
 import { CAN_DRAG, DragLists } from './drag-lists';
 import reorder from './index';
 import { MoveButtons } from './move-buttons';
+
+/** The whole new order of every move the stand-in list saved. */
+let saved: string[][] = [];
+
+/**
+ * A stand-in for an admin list of another module (catalog, tables), which this module never
+ * imports: tiles in a grid, each with the slot `list.row.controls` and its own `LIST_ROW` (spec
+ * 11.2). `move()` saves the whole new order, as the list's own module does, and shows it.
+ */
+@Component({
+  selector: 'mcrs-test-things',
+  imports: [SlotOutlet],
+  template: `
+    <div class="things">
+      @for (thing of things(); track thing; let index = $index) {
+        <div class="thing">
+          <span class="name">{{ thing }}</span>
+          <mcrs-slot
+            name="list.row.controls"
+            [injector]="rowInjector(thing, index, things().length)"
+          />
+        </div>
+      }
+    </div>
+  `,
+})
+class ThingsPage {
+  protected readonly things = signal(['Drinks', 'Food', 'Wine']);
+  private readonly parent = inject(Injector);
+  private readonly injectors = new Map<string, Injector>();
+
+  /** One injector per row and place, so the contributed components are made once. */
+  protected rowInjector(id: string, index: number, count: number): Injector {
+    const key = `${id}:${index}:${count}`;
+    let injector = this.injectors.get(key);
+    if (injector === undefined) {
+      const move = async (to: number) => {
+        const next = moved(this.things(), index, to);
+        saved.push(next);
+        this.things.set(next);
+      };
+      injector = listRowInjector({ id, index, count, move }, this.parent);
+      this.injectors.set(key, injector);
+    }
+    return injector;
+  }
+}
+
+/** The module of the stand-in list: its page at /admin/things. */
+const things: ClientModule = {
+  id: 'things',
+  routes: [{ area: 'admin', path: 'things', loadComponent: () => Promise.resolve(ThingsPage) }],
+};
+
+async function openList(canDrag?: boolean) {
+  saved = [];
+  TestBed.configureTestingModule({
+    providers: [
+      provideClientModules([things, reorder]),
+      ...(canDrag === undefined ? [] : [{ provide: CAN_DRAG, useValue: canDrag }]),
+    ],
+  });
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl('/admin/things');
+  harness.detectChanges();
+  await new Promise((resolve) => setTimeout(resolve)); // afterNextRender
+  const page = harness.routeNativeElement as HTMLElement;
+  const names = () => [...page.querySelectorAll('.thing .name')].map((e) => e.textContent!.trim());
+  return { harness, page, names };
+}
 
 function render(row: Partial<ListRow>) {
   const moves: number[] = [];
@@ -74,87 +149,24 @@ describe('the reorder buttons', () => {
   });
 });
 
-describe('the reorder buttons in the catalog', () => {
-  const category = (id: string, name: string): CatalogCategory => ({
-    id,
-    name,
-    parentId: null,
-    active: true,
-    sortOrder: 0,
-    rev: 1,
-  });
+describe('the reorder buttons in a list', () => {
+  it('save the new order through the list and show it', async () => {
+    const { page, harness, names } = await openList();
 
-  it('save the new order through the catalog and show it', async () => {
-    TestBed.configureTestingModule({
-      providers: [
-        provideClientModules([catalog, reorder]),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: DIALOG_SERVICE, useValue: {} },
-      ],
-    });
-    const http = TestBed.inject(HttpTestingController);
-    const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/admin/catalog');
-    http
-      .expectOne('/api/catalog/categories')
-      .flush({ categories: [category('c1', 'Drinks'), category('c2', 'Food')] });
-    await new Promise((resolve) => setTimeout(resolve));
-    harness.detectChanges();
-    const page = harness.routeNativeElement as HTMLElement;
-    const names = () =>
-      [...page.querySelectorAll('.mcrs-catalog-entry .mcrs-catalog-name')].map((e) =>
-        e.textContent!.trim(),
-      );
-    expect(page.querySelectorAll('.mcrs-catalog-row-controls .mcrs-reorder-later')).toHaveLength(2);
-
+    expect(page.querySelectorAll('.thing mcrs-slot .mcrs-reorder-later')).toHaveLength(3);
     page.querySelector<HTMLButtonElement>('.mcrs-reorder-later')!.click(); // Drinks one later
     await new Promise((resolve) => setTimeout(resolve));
-    const request = http.expectOne('/api/catalog/reorder');
-    expect(request.request.body).toEqual({ parentId: null, orderedIds: ['c2', 'c1'] });
-    request.flush(null, { status: 204, statusText: 'No Content' });
-    await new Promise((resolve) => setTimeout(resolve));
     harness.detectChanges();
 
-    expect(names()).toEqual(['Food', 'Drinks']);
+    expect(saved).toEqual([['Food', 'Drinks', 'Wine']]);
+    expect(names()).toEqual(['Food', 'Drinks', 'Wine']);
   });
 });
 
-describe('dragging in the catalog (mouse)', () => {
-  const category = (id: string, name: string): CatalogCategory => ({
-    id,
-    name,
-    parentId: null,
-    active: true,
-    sortOrder: 0,
-    rev: 1,
-  });
-
-  async function open(canDrag: boolean) {
-    TestBed.configureTestingModule({
-      providers: [
-        provideClientModules([catalog, reorder]),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: DIALOG_SERVICE, useValue: {} },
-        { provide: CAN_DRAG, useValue: canDrag },
-      ],
-    });
-    const http = TestBed.inject(HttpTestingController);
-    const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/admin/catalog');
-    http.expectOne('/api/catalog/categories').flush({
-      categories: [category('c1', 'Drinks'), category('c2', 'Food'), category('c3', 'Wine')],
-    });
-    await new Promise((resolve) => setTimeout(resolve));
-    harness.detectChanges();
-    await new Promise((resolve) => setTimeout(resolve)); // afterNextRender
-    return { http, harness, page: harness.routeNativeElement as HTMLElement };
-  }
-
+describe('dragging in a list (mouse)', () => {
   it('gives every tile a grip and connects the tiles to one drop list', async () => {
-    const { page } = await open(true);
-    const tiles = [...page.querySelectorAll<HTMLElement>('.mcrs-catalog-entry')];
+    const { page } = await openList(true);
+    const tiles = [...page.querySelectorAll<HTMLElement>('.thing')];
     const lists = TestBed.inject(DragLists);
 
     expect(page.querySelectorAll('.mcrs-reorder-grip')).toHaveLength(3);
@@ -164,9 +176,9 @@ describe('dragging in the catalog (mouse)', () => {
     expect(page.querySelectorAll('.mcrs-reorder-later')).toHaveLength(3);
   });
 
-  it('saves a drop in one request with the whole new order', async () => {
-    const { page, http } = await open(true);
-    const tiles = [...page.querySelectorAll<HTMLElement>('.mcrs-catalog-entry')];
+  it('saves a drop at once with the whole new order', async () => {
+    const { page } = await openList(true);
+    const tiles = [...page.querySelectorAll<HTMLElement>('.thing')];
     const lists = TestBed.inject(DragLists);
     const drop = lists.dropListOf(tiles[0]!.parentElement!)!;
 
@@ -184,21 +196,19 @@ describe('dragging in the catalog (mouse)', () => {
     });
     await new Promise((resolve) => setTimeout(resolve));
 
-    const request = http.expectOne('/api/catalog/reorder');
-    expect(request.request.body).toEqual({ parentId: null, orderedIds: ['c3', 'c1', 'c2'] });
-    request.flush(null, { status: 204, statusText: 'No Content' });
+    expect(saved).toEqual([['Wine', 'Drinks', 'Food']]);
   });
 
   it('has no grip on touch screens, only the buttons', async () => {
-    const { page } = await open(false);
+    const { page } = await openList(false);
 
     expect(page.querySelector('.mcrs-reorder-grip')).toBeNull();
     expect(page.querySelectorAll('.mcrs-reorder-earlier')).toHaveLength(3);
   });
 
   it('lets go of the list when the page closes', async () => {
-    const { page, harness } = await open(true);
-    const container = page.querySelector<HTMLElement>('.mcrs-catalog-entry')!.parentElement!;
+    const { page, harness } = await openList(true);
+    const container = page.querySelector<HTMLElement>('.thing')!.parentElement!;
     const lists = TestBed.inject(DragLists);
 
     await harness.navigateByUrl('/admin');

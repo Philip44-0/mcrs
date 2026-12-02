@@ -1,27 +1,31 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideLocationMocks } from '@angular/common/testing';
+import { Component, Injector, computed, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
+  BILL_CONTEXT,
   DIALOG_DATA,
   DIALOG_REF,
   DIALOG_SERVICE,
+  SlotOutlet,
   TILL_CLOSING,
+  billLineInjector,
   provideClientModules,
+  type BillContext,
 } from '@mcrs/core-client';
-import type {
-  BillLine,
-  TillClosing,
-  CancelLogEntry,
-  ConfirmOptions,
-  DialogOptions,
-  DialogService,
-  TableBill,
+import {
+  mergeLines,
+  type BillLine,
+  type TillClosing,
+  type CancelLogEntry,
+  type ConfirmOptions,
+  type DialogOptions,
+  type DialogService,
 } from '@mcrs/shared';
-import orders from '../../orders/client/index';
 import { CancelDialog } from './cancel-dialog';
 import { ClosingFigures } from './closing-figures';
+import { ClosingLogLink } from './closing-link';
 import cancellations from './index';
 
 class FakeDialogs implements DialogService {
@@ -47,56 +51,97 @@ const line = (id: string, orderId: string, extra: Partial<BillLine> = {}): BillL
   note: null,
   ...extra,
 });
-const bill = (lines: BillLine[]): TableBill => ({
-  table: { id: 't1', label: 'B1' },
-  bill: { id: 'b1', status: 'open', lines },
-});
+/** The bill on screen (`BILL_CONTEXT`), as the bill view of the orders module provides it. */
+class FakeBill implements BillContext {
+  readonly tableId = signal('t1');
+  readonly tableLabel = signal('B1');
+  readonly billId = signal<string | null>('b1');
+  readonly sentCents = signal(0);
+  readonly newCount = signal(0);
+  readonly pending = signal(false);
+  readonly lines = signal<BillLine[]>([]);
+  /** What reload() loads; null keeps the lines. */
+  next: BillLine[] | null = null;
+  reloads = 0;
+  async reload(): Promise<void> {
+    this.reloads++;
+    if (this.next !== null) this.lines.set(this.next);
+  }
+}
 
-async function openBill(answer: TableBill) {
+/**
+ * A stand-in for the bill view of the orders module (spec 13.3, 13.7), which this module never
+ * imports: the sent lines merged into rows (`mergeLines`), each row with the slot
+ * `bill.line.actions` and its own `BILL_LINE` naming all its lines.
+ */
+@Component({
+  selector: 'mcrs-test-bill',
+  imports: [SlotOutlet],
+  template: `
+    @for (row of rows(); track row.key) {
+      <p class="row">
+        <span class="name">{{ row.qty }} × {{ row.name }}</span>
+        <mcrs-slot name="bill.line.actions" [injector]="row.injector" />
+      </p>
+    }
+  `,
+})
+class BillView {
+  private readonly bill = inject(BILL_CONTEXT) as FakeBill;
+  private readonly injector = inject(Injector);
+  protected readonly rows = computed(() =>
+    mergeLines(this.bill.lines().map((line) => ({ ...line, lineIds: [line.id] }))).map((line) => ({
+      key: line.lineIds.join(),
+      qty: line.qty,
+      name: line.name,
+      injector: billLineInjector(
+        {
+          lineIds: line.lineIds,
+          itemId: line.itemId,
+          name: line.name,
+          qty: line.qty,
+          priceCents: line.priceCents,
+          note: line.note,
+        },
+        this.injector,
+      ),
+    })),
+  );
+}
+
+function openBill(lines: BillLine[]) {
   const dialogs = new FakeDialogs();
-  localStorage.clear();
+  const bill = new FakeBill();
+  bill.lines.set(lines);
   TestBed.configureTestingModule({
     providers: [
-      provideClientModules([orders, cancellations]),
+      provideClientModules([cancellations]),
       provideHttpClient(),
       provideHttpClientTesting(),
-      provideLocationMocks(),
       { provide: DIALOG_SERVICE, useValue: dialogs },
+      { provide: BILL_CONTEXT, useValue: bill },
     ],
   });
   const http = TestBed.inject(HttpTestingController);
-  const harness = await RouterTestingHarness.create();
-  const settle = async (next: TableBill = answer) => {
-    for (let round = 0; round < 3; round++) {
-      await new Promise((resolve) => setTimeout(resolve));
-      for (const request of http.match(
-        (r) => r.method === 'GET' && r.url.startsWith('/api/orders/bills/'),
-      ))
-        request.flush(next);
-    }
-    await harness.fixture.whenStable();
-    harness.detectChanges();
+  const fixture = TestBed.createComponent(BillView);
+  fixture.detectChanges();
+  const settle = async () => {
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    fixture.detectChanges();
   };
-  const navigation = harness.navigateByUrl('/waiter/t/t1/bill');
-  await settle();
-  await navigation;
-  await settle();
-  const page = () => harness.routeNativeElement as HTMLElement;
+  const page = () => fixture.nativeElement as HTMLElement;
   const buttons = () => [...page().querySelectorAll<HTMLButtonElement>('.mcrs-cancel-button')];
-  return { http, dialogs, settle, page, buttons };
+  return { http, dialogs, bill, settle, page, buttons };
 }
 
 describe('cancelling sent lines', () => {
-  afterEach(() => localStorage.clear());
-
   it('offers Cancel on every sent row, for all lines behind a merged row', async () => {
-    const { http, dialogs, settle, page, buttons } = await openBill(
-      bill([
-        line('l1', 'o1'),
-        line('l2', 'o1', { itemId: 'beer', name: 'Beer' }),
-        line('l3', 'o2', { qty: 2 }),
-      ]),
-    );
+    const { http, dialogs, bill, settle, page, buttons } = openBill([
+      line('l1', 'o1'),
+      line('l2', 'o1', { itemId: 'beer', name: 'Beer' }),
+      line('l3', 'o2', { qty: 2 }),
+    ]);
 
     expect(buttons().map((b) => b.getAttribute('aria-label'))).toEqual([
       'Cancel Cola',
@@ -113,15 +158,18 @@ describe('cancelling sent lines', () => {
     });
     const post = http.expectOne('/api/cancellations');
     expect(post.request.body).toEqual({ lineIds: ['l1', 'l3'], qty: 2, reason: 'Wrong table' });
+    bill.next = [line('l1', 'o1'), line('l2', 'o1', { itemId: 'beer', name: 'Beer' })];
     post.flush({ cancelled: {} });
-    await settle(bill([line('l1', 'o1'), line('l2', 'o1', { itemId: 'beer', name: 'Beer' })]));
+    await settle();
 
-    const rows = [...page().querySelectorAll('.mcrs-orders-sent-line .mcrs-orders-line-name')];
+    // The bill is loaded again and shows what is left.
+    expect(bill.reloads).toBe(1);
+    const rows = [...page().querySelectorAll('.row .name')];
     expect(rows.map((r) => r.textContent!.trim())).toEqual(['1 × Cola', '1 × Beer']);
   });
 
   it('does nothing when the dialog is closed, and says when the bill was paid meanwhile', async () => {
-    const { http, dialogs, settle, page, buttons } = await openBill(bill([line('l1', 'o1')]));
+    const { http, dialogs, bill, settle, page, buttons } = openBill([line('l1', 'o1')]);
 
     dialogs.next = undefined;
     buttons()[0]!.click();
@@ -141,6 +189,7 @@ describe('cancelling sent lines', () => {
     expect(page().querySelector('.mcrs-cancel-error')?.textContent).toContain(
       'The bill was paid meanwhile.',
     );
+    expect(bill.reloads).toBe(0); // the message stays; the bill shows the news when opened again
   });
 });
 
@@ -318,5 +367,48 @@ describe('the cancellations figures of a closing', () => {
 
   it('shows nothing when the closing has no such figures', () => {
     expect(show(closing({})).querySelector('.mcrs-cancel-figures')).toBeNull();
+  });
+});
+
+describe('the cancellations link on a closing of the till (slot till.closing.links)', () => {
+  function link(from: string | null, to: string): string {
+    const closing: TillClosing = {
+      id: 'c1',
+      from,
+      to,
+      closedBy: { id: '1', name: 'Anna' },
+      openBills: 0,
+      backup: null,
+      figures: {},
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([cancellations]),
+        { provide: TILL_CLOSING, useValue: closing },
+      ],
+    });
+    const fixture = TestBed.createComponent(ClosingLogLink);
+    fixture.detectChanges();
+    const anchor = (fixture.nativeElement as HTMLElement).querySelector('a')!;
+    expect(anchor.textContent!.trim()).toBe('Cancellations');
+    return anchor.getAttribute('href')!;
+  }
+
+  it('is what the module puts on every closing', () => {
+    expect(cancellations.slots).toContainEqual(
+      expect.objectContaining({ slot: 'till.closing.links', component: ClosingLogLink }),
+    );
+  });
+
+  it('opens the log of exactly the period of the closing', () => {
+    expect(link('2026-11-29T22:00:00.000Z', '2026-11-30T22:40:00.000Z')).toBe(
+      '/admin/cancellations?from=2026-11-29T22:00:00.000Z&to=2026-11-30T22:40:00.000Z',
+    );
+  });
+
+  it('opens everything until the first closing, which has no start', () => {
+    expect(link(null, '2026-11-29T22:00:00.000Z')).toBe(
+      '/admin/cancellations?to=2026-11-29T22:00:00.000Z',
+    );
   });
 });

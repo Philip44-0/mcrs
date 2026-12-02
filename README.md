@@ -135,7 +135,7 @@ npm run lint            # ESLint
 npm run typecheck       # TypeScript, including test files (tsc --noEmit)
 npm run format:check    # Prettier (use `npm run format` to fix)
 npm test                # unit tests (run once, no watch mode), tool tests and the language check
-npm run test:removal    # starts the server once without each module (about a minute)
+npm run test:removal    # the server and the client's module list without each module (about a minute)
 npm run check:i18n      # only the language check: every language has every text
 ```
 

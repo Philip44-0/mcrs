@@ -20,5 +20,6 @@
   "cancellations.showAll": "Show all",
   "cancellations.period": "Period: {from} – {to}",
   "cancellations.periodUntil": "Until {to}",
-  "cancellations.figures": "Cancellations: {count} pieces, {value}"
+  "cancellations.figures": "Cancellations: {count} pieces, {value}",
+  "cancellations.closingLink": "Cancellations"
 }

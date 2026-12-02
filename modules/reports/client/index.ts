@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import { ClosingReportLink } from './closing-link';
 import en from '../i18n/en.json';
 
 /** The entry on the admin home page (slot `area.menu.admin`). */
@@ -28,7 +29,10 @@ import en from '../i18n/en.json';
 })
 export class ReportsMenuEntry {}
 
-/** The client part of the reports module: the page at /admin/reports (spec 13.6). */
+/**
+ * The client part of the reports module: the page at /admin/reports (spec 13.6) and, when the till
+ * module is installed, a link to the report of each closing (slot `till.closing.links`).
+ */
 const reports: ClientModule = {
   id: 'reports',
   routes: [
@@ -39,7 +43,10 @@ const reports: ClientModule = {
       data: { parent: '/admin' },
     },
   ],
-  slots: [{ slot: 'area.menu.admin', component: ReportsMenuEntry, order: 50 }],
+  slots: [
+    { slot: 'area.menu.admin', component: ReportsMenuEntry, order: 50 },
+    { slot: 'till.closing.links', component: ClosingReportLink, order: 20 },
+  ],
   providers: [provideTranslations(en)],
 };
 
