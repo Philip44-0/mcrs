@@ -21,5 +21,6 @@
   "till.backup": "Backup: {file}",
   "till.noBackup": "No backup",
   "till.report": "Report",
-  "till.until": "Until {time}"
+  "till.until": "Until {time}",
+  "till.cancellations": "Cancellations"
 }

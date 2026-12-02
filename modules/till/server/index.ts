@@ -14,7 +14,8 @@ import {
 /** The closings of the till (spec 13.10), one record each. Never changed afterwards. */
 export const CLOSINGS: CollectionDef = {
   name: 'till_closings',
-  schemaVersion: 1,
+  schemaVersion: 2,
+  migrations: { 2: async () => {} }, // 2: the field `figures` (empty for earlier closings)
   fields: {
     from: 'datetime',
     to: 'datetime',
@@ -22,6 +23,7 @@ export const CLOSINGS: CollectionDef = {
     closedByName: 'string',
     openBills: 'number',
     backup: 'string',
+    figures: 'json',
   },
   indexes: [['to']],
 };
@@ -33,6 +35,7 @@ interface ClosingRecord extends BaseRecord {
   closedByName: string;
   openBills: number;
   backup: string | null;
+  figures: Record<string, unknown> | null;
 }
 
 const view = (record: ClosingRecord): TillClosing => ({
@@ -42,6 +45,7 @@ const view = (record: ClosingRecord): TillClosing => ({
   closedBy: { id: record.closedById, name: record.closedByName },
   openBills: record.openBills,
   backup: record.backup,
+  figures: record.figures ?? {},
 });
 
 /** How many closings `GET /closings` gives at most. */
@@ -54,11 +58,13 @@ const admin = { roles: ['admin'] };
  * until then belong to it, the reports can show it, and the next period starts.
  *
  * `POST /api/till/closings` `{ force? }`:
- * 1. runs the guards `till.closing` (a check, nothing is written yet): `orders` refuses while bills
- *    are open (409 `orders.openBills` with the tables), unless `force`;
+ * 1. runs the guards `till.closing` (a check, nothing is written yet; they get the period that ends
+ *    now): `orders` refuses while bills are open (409 `orders.openBills` with the tables), unless
+ *    `force`;
  * 2. backs up the database (`backup@1`, optional; a failure is 502 `till.backupFailed` and nothing
  *    is closed; without it the closing records `backup: null`);
- * 3. runs the guards again and stores the closing in one transaction, then announces `till.closed`
+ * 3. runs the guards again and stores the closing in one transaction, with the `figures` they added
+ *    (for example the cancellations of the period), then announces `till.closed`
  *    (the kitchen display clears its tickets) and, with `live@1`, `till.changed` to admins.
  *
  * `GET /api/till/closings` → `{ closings, since }`: the latest closings, newest first, and when
@@ -93,10 +99,19 @@ const till: ServerModule = {
         const force = body.force === true;
         const user = response.locals.user as AuthUser;
 
+        // The period that ends now: from the closing before. A closing at the same time (two admins)
+        // is noticed below, inside the transaction.
+        const before = (await closings().list({ orderBy: [['to', 'desc']], limit: 1 }))[0];
+        const period = { from: before?.to ?? null, to: new Date().toISOString() };
+        const checkOf = (): TillClosingCheck => ({
+          force,
+          period,
+          openBills: { count: 0 },
+          figures: {},
+        });
+
         // A check first, so no backup is made for a closing that is refused.
-        await storage.transaction((tx) =>
-          context.hooks.runGuards('till.closing', { force, openBills: { count: 0 } }, tx),
-        );
+        await storage.transaction((tx) => context.hooks.runGuards('till.closing', checkOf(), tx));
 
         let file: string | null = null;
         if (backup !== undefined) {
@@ -111,19 +126,26 @@ const till: ServerModule = {
 
         const outbox = context.events.outbox();
         const record = await storage.transaction(async (tx) => {
-          const check: TillClosingCheck = { force, openBills: { count: 0 } };
-          await context.hooks.runGuards('till.closing', check, tx);
-          const before = (
+          const latest = (
             await closings().list({ orderBy: [['to', 'desc']], limit: 1 }, { tx })
           )[0];
+          if (latest?.id !== before?.id)
+            throw new ApiError(
+              409,
+              'till.changed',
+              'The till was closed just now by someone else. Reload the page.',
+            );
+          const check = checkOf();
+          await context.hooks.runGuards('till.closing', check, tx);
           const closed = await closings().insert(
             {
-              from: before?.to ?? null,
-              to: new Date().toISOString(),
+              from: period.from,
+              to: period.to,
               closedById: user.id,
               closedByName: user.displayName,
               openBills: check.openBills.count,
               backup: file,
+              figures: check.figures,
             },
             { tx },
           );

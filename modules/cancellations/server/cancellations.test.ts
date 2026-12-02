@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
+import { HookRegistry, createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
 import {
   ApiError,
   type AuthProvider,
@@ -9,6 +9,7 @@ import {
   type CancelRequest,
   type OrderCancelled,
   type OrdersProvider,
+  type TillClosingCheck,
 } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import cancellations from './index';
@@ -67,6 +68,7 @@ async function start() {
   };
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
+  const hooks = new HookRegistry(log);
   const capabilities: Record<string, unknown> = { 'storage@1': storage, 'orders@1': orders };
   const context = {
     id: 'cancellations',
@@ -74,6 +76,7 @@ async function start() {
     dataDir: '/data',
     log: silent,
     routes: http.routes.scoped('cancellations'),
+    hooks: hooks.scoped('cancellations'),
     modules: [],
     capabilities: { get: (name: string) => capabilities[name], tryGet: () => undefined },
   } as unknown as ModuleContext;
@@ -98,7 +101,18 @@ async function start() {
     const text = await response.text();
     return { status: response.status, body: text === '' ? null : JSON.parse(text) };
   };
-  return { call, asked };
+  /** What the module adds to a closing of the till for a period (guard `till.closing`). */
+  const closing = async (period: TillClosingCheck['period']) => {
+    const check: TillClosingCheck = {
+      force: false,
+      period,
+      openBills: { count: 0 },
+      figures: {},
+    };
+    await storage.transaction((tx) => hooks.scoped('till').runGuards('till.closing', check, tx));
+    return check.figures;
+  };
+  return { call, asked, closing };
 }
 
 describe('cancellations', () => {
@@ -134,6 +148,43 @@ describe('cancellations', () => {
     expect(answer.status).toBe(409);
     expect(answer.body.error.code).toBe('orders.billPaid');
     expect((await call('GET', '/log', 'admin')).body.entries).toEqual([]);
+  });
+
+  it('lists only a period of the log when asked (from included, to excluded, from optional)', async () => {
+    const { call } = await start();
+    for (const reason of ['a', 'b', 'c'])
+      await call('POST', '', 'waiter', { lineIds: ['l1'], qty: 1, reason }); // 12:00, 12:01, 12:02
+
+    const reasons = async (query: string) =>
+      (await call('GET', `/log${query}`, 'admin')).body.entries.map(
+        (e: { reason: string }) => e.reason,
+      );
+    const at = (minute: number) =>
+      encodeURIComponent(new Date(Date.UTC(2026, 10, 30, 12, minute)).toISOString());
+    expect(await reasons(`?from=${at(1)}&to=${at(2)}`)).toEqual(['b']);
+    expect(await reasons(`?to=${at(2)}`)).toEqual(['b', 'a']);
+    expect(await reasons(`?from=${at(1)}`)).toEqual(['c', 'b']);
+    const bad = await call('GET', '/log?from=nonsense', 'admin');
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('cancellations.invalidPeriod');
+  });
+
+  it('adds the pieces and the value cancelled in the period to a closing of the till', async () => {
+    const { call, closing } = await start();
+    for (const reason of ['a', 'b', 'c'])
+      await call('POST', '', 'waiter', { lineIds: ['l1', 'l2'], qty: 1, reason }); // 2 lines each
+
+    const at = (minute: number) => new Date(Date.UTC(2026, 10, 30, 12, minute)).toISOString();
+    // Two lines of 350 per cancellation, at 12:00, 12:01 and 12:02.
+    expect(await closing({ from: at(1), to: at(2) })).toEqual({
+      cancellations: { count: 2, cents: 700 },
+    });
+    expect(await closing({ from: null, to: at(3) })).toEqual({
+      cancellations: { count: 6, cents: 2100 },
+    });
+    expect(await closing({ from: at(5), to: at(6) })).toEqual({
+      cancellations: { count: 0, cents: 0 },
+    });
   });
 
   it('lists the log newest first, for one bill if asked, for admins only', async () => {

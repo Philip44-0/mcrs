@@ -1,10 +1,28 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe } from '@mcrs/core-client';
 import type { CancelLogEntry } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 
-/** `/admin/cancellations` (spec 13.7): the audit log, newest first: what, how many, why, who, when. */
+/**
+ * A period from the address (`?from&to`, ISO 8601, for example a closing of the till), or `null`
+ * when there is none or it is broken. `from` can be left out: everything until `to`.
+ */
+function periodOf(params: Record<string, unknown>): { from: string | null; to: string } | null {
+  const { from, to } = params;
+  if (typeof to !== 'string' || Number.isNaN(Date.parse(to))) return null;
+  if (from === undefined) return { from: null, to: new Date(to).toISOString() };
+  if (typeof from !== 'string' || Number.isNaN(Date.parse(from))) return null;
+  if (Date.parse(to) <= Date.parse(from)) return null;
+  return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+}
+
+/**
+ * `/admin/cancellations` (spec 13.7): the audit log, newest first: what, how many, why, who, when.
+ * With a period in the address (from a closing of the till) it shows only that period, with **Show
+ * all** to go back.
+ */
 @Component({
   selector: 'mcrs-cancellations-log',
   imports: [TranslatePipe],
@@ -12,6 +30,16 @@ import { firstValueFrom } from 'rxjs';
   template: `
     <div class="mcrs-cancel-log" data-mcrs-module="cancellations">
       <h1>{{ 'cancellations.logTitle' | t }}</h1>
+      @if (period(); as period) {
+        <div class="mcrs-cancel-log-period">
+          <span>{{
+            periodKey(period) | t: { from: moment(period.from), to: moment(period.to) }
+          }}</span>
+          <button type="button" class="mcrs-cancel-log-all" (click)="showAll()">
+            {{ 'cancellations.showAll' | t }}
+          </button>
+        </div>
+      }
       @if (failed()) {
         <p class="mcrs-cancel-log-error" role="alert">{{ 'cancellations.logFailed' | t }}</p>
       } @else if (entries().length === 0) {
@@ -40,6 +68,23 @@ import { firstValueFrom } from 'rxjs';
     }
     .mcrs-cancel-log h1 {
       margin: 0;
+    }
+    .mcrs-cancel-log-period {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--mcrs-space-2);
+      font-weight: 600;
+    }
+    .mcrs-cancel-log-all {
+      min-height: var(--mcrs-tap-target);
+      padding: 0 var(--mcrs-space-3);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+      color: var(--mcrs-color-text);
+      font: inherit;
+      cursor: pointer;
     }
     .mcrs-cancel-log-error {
       margin: 0;
@@ -81,13 +126,42 @@ import { firstValueFrom } from 'rxjs';
 })
 export class CancellationsLogPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly period = signal(periodOf(this.route.snapshot.queryParams));
   protected readonly entries = signal<CancelLogEntry[]>([]);
   protected readonly failed = signal(false);
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): Promise<void> {
+    return this.load();
+  }
+
+  protected periodKey(period: { from: string | null }): string {
+    return period.from === null ? 'cancellations.periodUntil' : 'cancellations.period';
+  }
+
+  protected moment(iso: string | null): string {
+    return iso === null ? '' : this.time(iso);
+  }
+
+  /** Leaves the period: the whole log, and the address without it. */
+  protected async showAll(): Promise<void> {
+    this.period.set(null);
+    await this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    return this.load();
+  }
+
+  private async load(): Promise<void> {
+    const period = this.period();
+    let params = new HttpParams();
+    if (period !== null) {
+      if (period.from !== null) params = params.set('from', period.from);
+      params = params.set('to', period.to);
+    }
+    this.failed.set(false);
     try {
       const answer = await firstValueFrom(
-        this.http.get<{ entries: CancelLogEntry[] }>('/api/cancellations/log'),
+        this.http.get<{ entries: CancelLogEntry[] }>('/api/cancellations/log', { params }),
       );
       this.entries.set(answer.entries);
     } catch {

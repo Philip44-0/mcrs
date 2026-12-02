@@ -11,6 +11,8 @@ import { startOrders, stopAll } from './testing';
 
 afterEach(stopAll);
 
+const period = { from: null, to: '2026-12-02T12:00:00.000Z' };
+
 const table = (id: string, label: string): TableInfo => ({
   id,
   label,
@@ -38,7 +40,7 @@ async function start() {
     ).body.order as { billId: string };
   /** Runs the guard as the till module would, inside a transaction. */
   const closing = async (force: boolean) => {
-    const check: TillClosingCheck = { force, openBills: { count: 0 } };
+    const check: TillClosingCheck = { force, period, openBills: { count: 0 }, figures: {} };
     try {
       await storage.transaction((tx) =>
         app.hooks.scoped('till').runGuards('till.closing', check, tx),
@@ -56,7 +58,7 @@ describe('closing the till (guard till.closing)', () => {
   it('lets the till close when no bill is open', async () => {
     const { closing } = await start();
     expect(await closing(false)).toEqual({
-      check: { force: false, openBills: { count: 0 } },
+      check: { force: false, period, openBills: { count: 0 }, figures: {} },
       refused: null,
     });
   });
@@ -93,7 +95,7 @@ describe('closing the till (guard till.closing)', () => {
     await send('t1');
     await send('t2');
     expect(await closing(true)).toEqual({
-      check: { force: true, openBills: { count: 2 } },
+      check: { force: true, period, openBills: { count: 2 }, figures: {} },
       refused: null,
     });
   });

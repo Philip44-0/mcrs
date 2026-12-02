@@ -1,7 +1,14 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  inject,
+  signal,
+  type OnInit,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CLIENT_MODULES, TranslatePipe } from '@mcrs/core-client';
+import { CLIENT_MODULES, SlotOutlet, TranslatePipe, tillClosingInjector } from '@mcrs/core-client';
 import type { TillClosing } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 
@@ -25,7 +32,7 @@ type Step =
  */
 @Component({
   selector: 'mcrs-till',
-  imports: [RouterLink, TranslatePipe],
+  imports: [RouterLink, SlotOutlet, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mcrs-till" data-mcrs-module="till">
@@ -120,6 +127,15 @@ type Step =
                   {{ 'till.noBackup' | t }}
                 }
               </span>
+              <mcrs-slot name="till.closing.figures" [injector]="figuresOf(closing)" />
+              @if (withCancellations) {
+                <a
+                  class="mcrs-till-report mcrs-till-cancellations"
+                  routerLink="/admin/cancellations"
+                  [queryParams]="cancellationsRange(closing)"
+                  >{{ 'till.cancellations' | t }}</a
+                >
+              }
               @if (withReports) {
                 <a
                   class="mcrs-till-report"
@@ -232,6 +248,10 @@ export class TillPage implements OnInit {
   private readonly http = inject(HttpClient);
 
   protected readonly withReports = inject(CLIENT_MODULES).some((module) => module.id === 'reports');
+  protected readonly withCancellations = inject(CLIENT_MODULES).some(
+    (module) => module.id === 'cancellations',
+  );
+  private readonly injector = inject(Injector);
   protected readonly closings = signal<TillClosing[]>([]);
   protected readonly since = signal<string | null>(null);
   protected readonly step = signal<Step>({ kind: 'idle' });
@@ -259,6 +279,15 @@ export class TillPage implements OnInit {
   protected reportRange(closing: TillClosing): { from: string; to: string } {
     const from = closing.from ?? new Date(new Date(closing.to).getTime() - YEAR).toISOString();
     return { from, to: closing.to };
+  }
+
+  /** The period for the cancellations log: the first closing has no start (everything before). */
+  protected cancellationsRange(closing: TillClosing): { from?: string; to: string } {
+    return closing.from === null ? { to: closing.to } : { from: closing.from, to: closing.to };
+  }
+
+  protected figuresOf(closing: TillClosing): Injector {
+    return tillClosingInjector(closing, this.injector);
   }
 
   protected ask(): void {
