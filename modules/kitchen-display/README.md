@@ -20,6 +20,13 @@ display. It is an output target of the `output` module, so the routing rules dec
 - Large type and big buttons, readable from a distance and usable with a touch screen. The page uses the
   whole width of the screen (the other pages stay narrow).
 
+## Cancellations
+
+When sent lines are cancelled (event `orders.order.cancelled`, module `cancellations`), the open
+ticket keeps them, crossed out and marked **Cancelled**, next to what is still to make, and is marked
+**Changed**. A ticket whose lines were all cancelled stays until **Done**. A ticket that is done stays
+done. Printers print nothing for a cancellation: the waiter tells the kitchen.
+
 ## Server
 
 | Request                                      | Answer        |

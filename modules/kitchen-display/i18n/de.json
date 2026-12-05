@@ -7,5 +7,7 @@
   "kitchen-display.done": "Fertig",
   "kitchen-display.doneLabel": "Tisch {label}: fertig",
   "kitchen-display.loadFailed": "Die Bestellungen konnten nicht geladen werden. Neuer Versuch…",
-  "kitchen-display.open": "{count} offen"
+  "kitchen-display.open": "{count} offen",
+  "kitchen-display.changed": "Geändert",
+  "kitchen-display.cancelled": "Storniert"
 }

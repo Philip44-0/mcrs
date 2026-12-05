@@ -11,6 +11,8 @@ export const OUTPUT_JOB_TYPES: readonly OutputJobType[] = ['order-ticket', 'rece
 
 /** One line of a job: what was ordered, with the names of its category and sub-category. */
 export interface OutputLine {
+  /** The stored order line, so a target can follow a cancellation (`orders.order.cancelled`). */
+  lineId?: string;
   itemId: string;
   name: string;
   qty: number;
@@ -96,7 +98,14 @@ export interface KitchenTicket {
   id: string;
   table: { id: string; label: string };
   orderId: string | null;
-  lines: Array<{ name: string; qty: number; note: string | null }>;
+  /** `qty` is what was ordered; `cancelled` how many of those were cancelled since. */
+  lines: Array<{
+    name: string;
+    qty: number;
+    note: string | null;
+    lineId?: string;
+    cancelled?: number;
+  }>;
   /** When the order was sent (ISO 8601, UTC). */
   createdAt: string;
 }

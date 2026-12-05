@@ -62,6 +62,7 @@ const output: ServerModule = {
         paths.set(itemId, item?.path ?? []);
       }
       return lines.map((line) => ({
+        lineId: line.id,
         itemId: line.itemId,
         name: line.name,
         qty: line.qty,
