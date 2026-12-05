@@ -6,6 +6,9 @@ import type { Tx } from './storage';
  */
 export type BillStatus = 'open' | 'noted' | 'paid';
 
+/** The largest tip of one payment, in cents: a guard against typing mistakes. */
+export const MAX_TIP_CENTS = 1_000_000;
+
 /** The longest name of who will pay a noted bill. */
 export const MAX_NOTE_NAME = 100;
 
@@ -69,6 +72,8 @@ export interface PaidBill {
   paidAt: string;
   /** The id of the user who closed it. */
   paidBy: string;
+  /** The tip in cents, when one was given. It is not part of the total and is no revenue. */
+  tipCents?: number;
   /** Its sent lines in the order they were sent (for receipts, spec 13.5). */
   lines: BillLine[];
 }
@@ -114,6 +119,8 @@ export interface PaidBillSummary {
   totalCents: number;
   paidAt: string;
   paidBy: string;
+  /** The tip in cents, for whoever took the payment (`paidBy`); not part of `totalCents`. */
+  tipCents?: number;
   /** Who paid it later, when it was noted first (it then counts for no waiter). */
   payer?: string;
   /** Its lines in the order they were sent. */

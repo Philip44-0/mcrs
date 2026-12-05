@@ -3,7 +3,7 @@ import { ApiError, Reject, type Tx } from '@mcrs/shared';
 import { cancelLines } from './cancel';
 import { paidBills } from './paid-bills';
 import { listNoted, noteBill, parseName, settleBill } from './note';
-import { payBill } from './pay';
+import { parseTip, payBill } from './pay';
 import { parseOrder, sendOrder } from './send';
 import type {
   AuthUser,
@@ -25,8 +25,8 @@ import type {
  */
 export const BILLS: CollectionDef = {
   name: 'orders_bills',
-  schemaVersion: 3,
-  // 2: paidAt and paidBy; 3: noted bills (the storage adds the empty columns)
+  schemaVersion: 4,
+  // 2: paidAt and paidBy; 3: noted bills; 4: tips (the storage adds the empty columns)
   fields: {
     tableId: 'string',
     status: 'string',
@@ -35,8 +35,9 @@ export const BILLS: CollectionDef = {
     notedAt: 'datetime',
     notedBy: 'string',
     noteName: 'string',
+    tipCents: 'number',
   },
-  migrations: { 2: async () => {}, 3: async () => {} },
+  migrations: { 2: async () => {}, 3: async () => {}, 4: async () => {} },
   indexes: [['status'], ['tableId']],
 };
 
@@ -51,6 +52,8 @@ export interface BillRecord extends BaseRecord {
   notedAt?: string | null;
   notedBy?: string | null;
   noteName?: string | null;
+  /** The tip given with the payment; null or 0 without one. */
+  tipCents?: number | null;
 }
 
 /** The orders ("rounds") sent for a bill. Their ids are chosen by the client (spec 13.3). */
@@ -214,7 +217,12 @@ const orders: ServerModule = {
       access: staff,
       handler: async (request, response) => {
         const user = response.locals.user as AuthUser;
-        const bill = await payBill(deps, String(request.params.billId), user.id);
+        const bill = await payBill(
+          deps,
+          String(request.params.billId),
+          user.id,
+          parseTip(request.body),
+        );
         response.json({ bill });
       },
     });

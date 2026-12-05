@@ -55,11 +55,21 @@ confirmation takes the sent lines off the draft; lines added meanwhile stay.
 
 ## Paying
 
-"Pay" (slot `bill.footer.actions`) asks for a confirmation with the total and closes the bill. Unsent
-new pieces are named in the confirmation and discarded. The bill becomes read-only (`status: 'paid'`,
-`paidAt`, `paidBy`), the guards `orders.bill.paying` may refuse first, and `orders.bill.paid` follows
-the commit, with the bill's lines (for receipts). The waiter returns to the table selection, where the table is free; its next order opens
-a fresh bill.
+**Pay** (slot `bill.footer.actions`) opens a panel with the total. Both fields are optional, so the
+exact amount is one more tap (**Paid**):
+
+- **Guest pays, with tip:** what the guest agrees to pay. The tip is this minus the total.
+- **Received:** the money handed over, typed or with **Exact**, 20, 50, 100. The change is shown at
+  once.
+
+Amounts that are too small cannot be confirmed. When there is change, it stays on screen after paying
+until **Finished**. Unsent new pieces are named in the panel and discarded.
+
+The bill becomes read-only (`status: 'paid'`, `paidAt`, `paidBy`, `tipCents`), the guards
+`orders.bill.paying` may refuse first, and `orders.bill.paid` follows the commit, with the bill's lines
+(for receipts). The waiter returns to the table selection, where the table is free; its next order
+opens a fresh bill. The tip is never part of the total; it belongs to who took the payment and shows
+in the reports.
 
 ## Noting instead of paying
 
@@ -110,7 +120,7 @@ and paying while orders arrive.
 
 ## Data
 
-- `orders_bills`: `tableId`, `status` (`open` or `paid`), `paidAt`, `paidBy`. One open bill per
+- `orders_bills`: `tableId`, `status` (`open` or `paid`), `paidAt`, `paidBy`, `tipCents`. One open bill per
   table.
 - `orders_orders`: `billId`, `sentBy` (user id). The id is chosen by the client: 1 to 64 letters,
   digits, `-` and `_` (a UUID); any other id is 400 `orders.invalidOrder`.
@@ -128,7 +138,7 @@ and paying while orders arrive.
 | `POST /api/orders/bills/:billId/note`    | `waiter`, `admin` | `{ bill }` (`NotedBill`); body `{ name }`                                                     |
 | `GET /api/orders/noted`                  | `admin`           | `{ bills }`: noted and not paid yet                                                           |
 | `POST /api/orders/noted/:billId/settle`  | `admin`           | `{ bill }`: `{ id, totalCents, paidAt }`                                                      |
-| `POST /api/orders/bills/:billId/pay`     | `waiter`, `admin` | `{ bill }`: `{ id, tableId, totalCents, paidAt, paidBy }`                                     |
+| `POST /api/orders/bills/:billId/pay`     | `waiter`, `admin` | body `{ tipCents? }`; `{ bill }`: `{ id, tableId, totalCents, paidAt, paidBy, tipCents? }`    |
 
 `tables` holds only active tables, in the order of `tables@1`. `openBillId` is null when the table
 has no open bill.

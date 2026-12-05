@@ -52,7 +52,8 @@ class Rows {
 /**
  * A report of paid bills (spec 13.6): revenue and pieces per day (in the given time zone, by when
  * the bill was paid), item, category, waiter (who sent the line) and table. A bill that was noted
- * and paid later counts for no waiter. `noted` are the bills still waiting to be paid.
+ * and paid later counts for no waiter. Tips are no revenue and are summed apart, for the waiter who
+ * took the payment. `noted` are the bills still waiting to be paid.
  */
 export function buildReport(
   bills: readonly PaidBillSummary[],
@@ -65,6 +66,7 @@ export function buildReport(
     month: '2-digit',
     day: '2-digit',
   });
+  const tips = new Map<string, number>();
   const groups: Record<ReportGroup, Rows> = {
     days: new Rows(),
     items: new Rows(),
@@ -76,6 +78,7 @@ export function buildReport(
   let revenueCents = 0;
 
   for (const bill of bills) {
+    if (bill.tipCents) tips.set(bill.paidBy, (tips.get(bill.paidBy) ?? 0) + bill.tipCents);
     const day = dayOf.format(new Date(bill.paidAt));
     for (const line of bill.lines) {
       const cents = line.qty * line.priceCents;
@@ -99,6 +102,12 @@ export function buildReport(
     pieces,
     revenueCents,
     noted: notedRows(noted),
+    tips: {
+      totalCents: [...tips.values()].reduce((sum, cents) => sum + cents, 0),
+      waiters: [...tips]
+        .map(([key, tipCents]) => ({ key, name: options.userName(key), tipCents }))
+        .sort((a, b) => b.tipCents - a.tipCents || (a.name ?? '').localeCompare(b.name ?? '')),
+    },
   } as Report;
   for (const group of REPORT_GROUPS)
     report[group] = groups[group].list(group === 'days' ? 'key' : 'revenue');
@@ -129,7 +138,7 @@ function cell(value: string | number): string {
 
 /**
  * The report as CSV (RFC 4180, comma, UTF-8 with BOM so spreadsheets read umlauts): one row per
- * group entry, with a first row for the total, and at the end the noted bills per name. Amounts with a decimal point and two places.
+ * group entry, with a first row for the total, and at the end the tips (sum and per waiter) and the noted bills per name. Amounts with a decimal point and two places.
  */
 export function toCsv(report: Report): string {
   const rows: Array<Array<string | number>> = [
@@ -139,6 +148,10 @@ export function toCsv(report: Report): string {
   for (const group of REPORT_GROUPS)
     for (const row of report[group])
       rows.push([group, row.key, row.name ?? '', row.pieces, row.bills, money(row.revenueCents)]);
+  if (report.tips.totalCents > 0)
+    rows.push(['tip-total', '', '', '', '', money(report.tips.totalCents)]);
+  for (const row of report.tips.waiters)
+    rows.push(['tip', row.key, row.name ?? '', '', '', money(row.tipCents)]);
   for (const row of report.noted)
     rows.push(['noted', row.name, row.name, '', row.bills, money(row.totalCents)]);
   return '﻿' + rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';

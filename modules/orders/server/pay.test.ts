@@ -36,6 +36,32 @@ async function start() {
 }
 
 describe('POST /api/orders/bills/:billId/pay', () => {
+  it('stores a tip beside the total, never in it (#188)', async () => {
+    const { send, call, storage, events, paid } = await start();
+    const { billId } = await send('t1', [{ itemId: 'cola', qty: 2 }]);
+
+    const answer = await call('POST', `/bills/${billId}/pay`, 'waiter', { tipCents: 300 });
+    await events.idle();
+
+    expect(answer.body.bill).toMatchObject({ totalCents: 700, tipCents: 300 });
+    expect(paid[0]).toMatchObject({ totalCents: 700, tipCents: 300 });
+    const stored = await storage.collection<BillRecord>(BILLS.name).get(billId);
+    expect(stored!.tipCents).toBe(300);
+  });
+
+  it('refuses a tip that is no amount, and leaves the bill open (#188)', async () => {
+    const { send, call, storage } = await start();
+    const { billId } = await send('t1', [{ itemId: 'cola', qty: 1 }]);
+
+    for (const tipCents of [-1, 1.5, '3', 100_000_000]) {
+      const answer = await call('POST', `/bills/${billId}/pay`, 'waiter', { tipCents });
+      expect(answer.status).toBe(400);
+      expect(answer.body.error.code).toBe('orders.invalidTip');
+    }
+    const stored = await storage.collection<BillRecord>(BILLS.name).get(billId);
+    expect(stored!.status).toBe('open');
+  });
+
   it('closes the bill with its total, time and user, and announces it after the commit', async () => {
     const { send, pay, storage, events, paid } = await start();
     const { billId } = await send('t1', [

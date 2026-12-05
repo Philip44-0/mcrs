@@ -1,5 +1,11 @@
 import type { EventOutbox, ModuleHooks } from '@mcrs/core-server';
-import { ApiError, type BillLine, type PaidBill, type StorageProvider } from '@mcrs/shared';
+import {
+  ApiError,
+  MAX_TIP_CENTS,
+  type BillLine,
+  type PaidBill,
+  type StorageProvider,
+} from '@mcrs/shared';
 import { lineView, type BillRecord, type LineRecord } from './index';
 
 export interface Deps {
@@ -70,15 +76,29 @@ export async function closeBill<T>(
   }
 }
 
+/** The `tipCents` of the body of paying: absent means none. */
+export function parseTip(body: unknown): number {
+  const tip = (body as { tipCents?: unknown } | null | undefined)?.tipCents ?? 0;
+  if (typeof tip !== 'number' || !Number.isInteger(tip) || tip < 0 || tip > MAX_TIP_CENTS)
+    throw new ApiError(400, 'orders.invalidTip', 'The tip has to be an amount in cents.');
+  return tip;
+}
+
 /**
  * Pays a bill (spec 13.3, step 6): it is marked paid with the time and the user, and after the commit
  * `orders.bill.paid` is announced. A paid bill is read-only: the next order of the table opens a new
- * bill, because sending only ever looks for an open one.
+ * bill, because sending only ever looks for an open one. A tip is stored beside it, never in the total.
  */
-export function payBill(deps: Deps, billId: string, paidBy: string): Promise<PaidBill> {
+export function payBill(
+  deps: Deps,
+  billId: string,
+  paidBy: string,
+  tipCents = 0,
+): Promise<PaidBill> {
   return closeBill(deps, billId, ({ at, ...bill }, outbox) => {
-    const result: PaidBill = { ...bill, paidAt: at, paidBy };
+    const tip = tipCents > 0 ? { tipCents } : {};
+    const result: PaidBill = { ...bill, paidAt: at, paidBy, ...tip };
     outbox.emit('orders.bill.paid', result);
-    return { patch: { status: 'paid', paidAt: at, paidBy }, result };
+    return { patch: { status: 'paid', paidAt: at, paidBy, ...tip }, result };
   });
 }
