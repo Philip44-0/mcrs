@@ -42,7 +42,11 @@ export const TICK_MS = 30_000;
       } @else {
         <ol class="mcrs-kitchen-tickets">
           @for (ticket of tickets(); track ticket.id) {
-            <li class="mcrs-kitchen-ticket" [class.mcrs-kitchen-late]="age(ticket) >= 15">
+            <li
+              class="mcrs-kitchen-ticket"
+              [class.mcrs-kitchen-late]="age(ticket) >= 15"
+              [class.mcrs-kitchen-changed]="changed(ticket)"
+            >
               <div class="mcrs-kitchen-ticket-head">
                 <span class="mcrs-kitchen-table">{{
                   'kitchen-display.table' | t: { label: ticket.table.label }
@@ -53,15 +57,27 @@ export const TICK_MS = 30_000;
                     : ('kitchen-display.minutes' | t: { minutes: age(ticket) })
                 }}</span>
               </div>
+              @if (changed(ticket)) {
+                <strong class="mcrs-kitchen-badge">{{ 'kitchen-display.changed' | t }}</strong>
+              }
               <ul class="mcrs-kitchen-lines">
                 @for (line of ticket.lines; track $index) {
-                  <li>
-                    <span class="mcrs-kitchen-qty">{{ line.qty }}×</span>
-                    <span class="mcrs-kitchen-name">{{ line.name }}</span>
-                    @if (line.note) {
-                      <span class="mcrs-kitchen-note">{{ line.note }}</span>
-                    }
-                  </li>
+                  @if (line.qty > (line.cancelled ?? 0)) {
+                    <li>
+                      <span class="mcrs-kitchen-qty">{{ line.qty - (line.cancelled ?? 0) }}×</span>
+                      <span class="mcrs-kitchen-name">{{ line.name }}</span>
+                      @if (line.note) {
+                        <span class="mcrs-kitchen-note">{{ line.note }}</span>
+                      }
+                    </li>
+                  }
+                  @if (line.cancelled) {
+                    <li class="mcrs-kitchen-cancelled">
+                      <s class="mcrs-kitchen-qty">{{ line.cancelled }}×</s>
+                      <s class="mcrs-kitchen-name">{{ line.name }}</s>
+                      <span class="mcrs-kitchen-word">{{ 'kitchen-display.cancelled' | t }}</span>
+                    </li>
+                  }
                 }
               </ul>
               <button
@@ -174,6 +190,25 @@ export const TICK_MS = 30_000;
       font-size: 1.25rem;
       font-style: italic;
     }
+    .mcrs-kitchen-changed {
+      border-style: dashed;
+      border-color: var(--mcrs-color-danger);
+    }
+    .mcrs-kitchen-badge {
+      align-self: flex-start;
+      padding: 0 var(--mcrs-space-2);
+      border: 2px solid var(--mcrs-color-danger);
+      border-radius: var(--mcrs-radius);
+      color: var(--mcrs-color-danger);
+      font-size: 1.25rem;
+    }
+    .mcrs-kitchen-cancelled {
+      color: var(--mcrs-color-muted);
+    }
+    .mcrs-kitchen-word {
+      color: var(--mcrs-color-danger);
+      font-weight: 700;
+    }
     .mcrs-kitchen-done {
       min-height: calc(var(--mcrs-tap-target) * 1.5);
       border: 0;
@@ -218,6 +253,11 @@ export class KitchenBoardPage implements OnInit {
   /** Whole minutes since the ticket came in. */
   protected age(ticket: KitchenTicket): number {
     return Math.max(0, Math.floor((this.now() - Date.parse(ticket.createdAt)) / 60_000));
+  }
+
+  /** Whether pieces were cancelled since the ticket came in. */
+  protected changed(ticket: KitchenTicket): boolean {
+    return ticket.lines.some((line) => !!line.cancelled);
   }
 
   protected async done(ticket: KitchenTicket): Promise<void> {

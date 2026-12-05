@@ -55,7 +55,8 @@ const screens = { roles: ['display', 'admin'] };
  *
  * With `live@1` every change is pushed as `kitchen-display.changed` to the roles `display` and
  * `admin`, so the screen updates by itself. When the till is closed (event `till.closed`, spec
- * 13.10), all tickets leave the screen.
+ * 13.10), all tickets leave the screen. Cancelled pieces (event `orders.order.cancelled`) are marked
+ * on their ticket.
  */
 const kitchenDisplay: ServerModule = {
   /**
@@ -92,11 +93,38 @@ const kitchenDisplay: ServerModule = {
           tableId: job.table.id,
           tableLabel: job.table.label,
           orderId: job.orderId ?? null,
-          lines: job.lines.map((line) => ({ name: line.name, qty: line.qty, note: line.note })),
+          lines: job.lines.map((line) => ({
+            lineId: line.lineId,
+            name: line.name,
+            qty: line.qty,
+            note: line.note,
+          })),
           sentAt: job.createdAt,
         });
         changed();
       },
+    });
+
+    // Cancelled pieces stay on their ticket, crossed out (spec 13.5a). A ticket that is done is gone
+    // and stays gone.
+    context.events.on('orders.order.cancelled', async (cancelled) => {
+      const gone = new Map(cancelled.lines.map((line) => [line.lineId, line.qty]));
+      const orderIds = [...new Set(cancelled.lines.map((line) => line.orderId))];
+      const marked = await storage.transaction(async (tx) => {
+        let any = false;
+        const found = await tickets().list({ where: { orderId: { in: orderIds } } }, { tx });
+        for (const ticket of found) {
+          if (!ticket.lines.some((line) => gone.has(line.lineId ?? ''))) continue;
+          const lines = ticket.lines.map((line) => {
+            const qty = gone.get(line.lineId ?? '');
+            return qty === undefined ? line : { ...line, cancelled: (line.cancelled ?? 0) + qty };
+          });
+          await tickets().update(ticket.id, { lines }, { tx });
+          any = true;
+        }
+        return any;
+      });
+      if (marked) changed();
     });
 
     context.events.on('till.closed', async () => {

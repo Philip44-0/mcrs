@@ -75,6 +75,32 @@ describe('the kitchen display board', () => {
     expect(text(page.querySelector('.mcrs-kitchen-count')!)).toBe('2 open');
   });
 
+  it('crosses out cancelled pieces and marks the ticket as changed (#185)', async () => {
+    const { page, text } = await open([
+      ticket('k1', 'B1', minutesAgo(1), {
+        lines: [
+          { name: 'Soup', qty: 3, note: 'hot', cancelled: 1 },
+          { name: 'Bread', qty: 1, note: null, cancelled: 1 },
+        ],
+      }),
+      ticket('k2', '7', minutesAgo(0)),
+    ]);
+
+    const [changed, other] = [...page.querySelectorAll('.mcrs-kitchen-ticket')];
+    const rows = [...changed!.querySelectorAll('.mcrs-kitchen-lines li')].map((li) => ({
+      text: [...li.children].map(text).join(' '),
+      struck: li.classList.contains('mcrs-kitchen-cancelled'),
+    }));
+    expect(rows).toEqual([
+      { text: '2× Soup hot', struck: false },
+      { text: '1× Soup Cancelled', struck: true },
+      { text: '1× Bread Cancelled', struck: true },
+    ]);
+    expect(changed!.classList).toContain('mcrs-kitchen-changed');
+    expect(text(changed!.querySelector('.mcrs-kitchen-badge')!)).toBe('Changed');
+    expect(other!.classList).not.toContain('mcrs-kitchen-changed');
+  });
+
   it('takes a ticket off with Done', async () => {
     const { http, harness, page } = await open([ticket('k1', 'B1', minutesAgo(2))]);
 

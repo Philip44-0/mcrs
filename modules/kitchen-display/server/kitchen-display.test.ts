@@ -189,6 +189,49 @@ describe('the kitchen display', () => {
     expect(published).toEqual([{ topic: 'kitchen-display.changed', roles: ['display', 'admin'] }]);
   });
 
+  it('marks cancelled pieces on the open ticket, and says so live (#185)', async () => {
+    const { target, call, published, events } = await start();
+    const line = { priceCents: 550, note: null, path: ['Food'] };
+    await target.send(
+      job('B1', '2026-11-30T12:00:00.000Z', {
+        lines: [
+          { ...line, lineId: 'l1', itemId: 'soup', name: 'Soup', qty: 3 },
+          { ...line, lineId: 'l2', itemId: 'bread', name: 'Bread', qty: 1 },
+        ],
+      }),
+    );
+    published.length = 0;
+    const cancel = async (lineId: string, qty: number, orderId = 'o-B1') => {
+      events.scoped('orders').emit('orders.order.cancelled', {
+        billId: 'b1',
+        tableId: 't-B1',
+        reason: 'wrong',
+        userId: '2',
+        cancelledAt: '2026-11-30T12:01:00.000Z',
+        lines: [
+          { lineId, orderId, itemId: 'x', name: 'x', priceCents: 1, note: null, qty, left: 0 },
+        ],
+      });
+      await events.idle();
+    };
+    const lines = async () => (await call('GET', '/tickets')).body.tickets[0].lines;
+
+    await cancel('l1', 1);
+    await cancel('l1', 1);
+    await cancel('l2', 1);
+
+    expect(await lines()).toMatchObject([
+      { name: 'Soup', qty: 3, cancelled: 2 },
+      { name: 'Bread', qty: 1, cancelled: 1 },
+    ]);
+    expect(published).toHaveLength(3);
+
+    // A line that is not on a ticket (done already, or routed elsewhere) changes nothing.
+    await cancel('l9', 1);
+    await cancel('l1', 1, 'another order');
+    expect(published).toHaveLength(3);
+  });
+
   it('is for display screens and admins only', async () => {
     const { call } = await start();
     expect((await call('GET', '/tickets', 'admin')).status).toBe(200);

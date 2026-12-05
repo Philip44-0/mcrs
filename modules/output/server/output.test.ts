@@ -158,6 +158,7 @@ describe('the output module', () => {
     });
     expect(kitchen.jobs[0]!.lines).toEqual([
       {
+        lineId: 'l-soup',
         itemId: 'soup',
         name: 'Soup',
         qty: 1,
