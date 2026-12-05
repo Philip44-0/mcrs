@@ -62,7 +62,12 @@ const reports: ServerModule = {
       const bills = await orders.listPaidBills(range);
       const noted = await orders.listNotedBills(range);
       const itemIds = new Set(bills.flatMap((bill) => bill.lines.map((line) => line.itemId)));
-      const userIds = new Set(bills.flatMap((bill) => bill.lines.map((line) => line.sentBy)));
+      const userIds = new Set(
+        bills.flatMap((bill) => [
+          ...bill.lines.map((line) => line.sentBy),
+          ...(bill.tipCents ? [bill.paidBy] : []),
+        ]),
+      );
       const categories = new Map<string, string | null>();
       for (const itemId of itemIds) {
         const item = await catalog.getOrderable(itemId).catch(() => null);

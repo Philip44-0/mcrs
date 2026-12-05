@@ -25,6 +25,9 @@ pieces sold, and below that one grouping at a time: per day, item, category, wai
 Bills that were noted and are not paid yet are not part of the revenue; they are listed below as
 **Noted, not paid yet**, per name. Once marked paid, they count on that day, but for no waiter.
 
+**Tips** are no revenue. They are listed apart with their sum, per waiter who took the payment (also
+in the CSV, rows `tip-total` and `tip`).
+
 ## Server
 
 | Request                                               | Answer               |

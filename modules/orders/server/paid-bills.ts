@@ -97,6 +97,7 @@ export function paidBills(
           totalCents: billLines.reduce((sum, line) => sum + line.qty * line.priceCents, 0),
           paidAt: bill.paidAt!,
           paidBy: bill.paidBy ?? '',
+          ...(bill.tipCents ? { tipCents: bill.tipCents } : {}),
           ...(bill.noteName ? { payer: bill.noteName } : {}),
           lines: billLines,
         };
