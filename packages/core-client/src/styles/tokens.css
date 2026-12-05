@@ -32,6 +32,14 @@
   --mcrs-tap-target: 44px;
 }
 
+/*
+ * A forced theme also holds for what the browser draws itself (dropdown lists, scrollbars), which
+ * would otherwise follow the device.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --mcrs-color-bg: #111418;
@@ -49,6 +57,8 @@
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
+
   --mcrs-color-bg: #111418;
   --mcrs-color-surface: #1b2027;
   --mcrs-color-text: #e7eaee;

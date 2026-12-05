@@ -151,6 +151,16 @@ describe('the design tokens', () => {
     expect(colours(dark)).toEqual(colours(light));
   });
 
+  it('tell the browser which palette is forced, for the controls it draws itself (#190)', () => {
+    // Without this, dropdown lists follow the device and not the chosen theme.
+    for (const mode of ['light', 'dark']) {
+      const blocks = [
+        ...css.matchAll(new RegExp(`:root\\[data-theme='${mode}'\\] \\{([^}]*)\\}`, 'g')),
+      ];
+      expect(blocks.map((b) => b[1]).join('')).toMatch(new RegExp(`color-scheme:\\s*${mode};`));
+    }
+  });
+
   it('make tap targets at least 44 px', () => {
     expect(css).toMatch(/--mcrs-tap-target:\s*44px/);
   });
