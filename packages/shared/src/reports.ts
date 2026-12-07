@@ -16,6 +16,14 @@ export interface ReportRow {
   revenueCents: number;
 }
 
+/** The tips of one waiter (who took the payments). */
+export interface TipRow {
+  key: string;
+  /** The waiter's name; null when unknown. */
+  name: string | null;
+  tipCents: number;
+}
+
 /** The noted bills of one name that are not paid yet (not part of the revenue). */
 export interface NotedRow {
   name: string;
@@ -41,6 +49,8 @@ export interface Report {
   tables: ReportRow[];
   /** Noted in the range and not paid yet, per name, highest amount first. */
   noted: NotedRow[];
+  /** The tips of the paid bills, apart from the revenue: the sum and per waiter, highest first. */
+  tips: { totalCents: number; waiters: TipRow[] };
 }
 
 /** The groups of a report, in the order they are shown and exported. */

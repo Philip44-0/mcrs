@@ -133,6 +133,20 @@ const UNKNOWN: Record<ReportGroup, string> = {
           </div>
         </dl>
 
+        @if (report.tips.totalCents > 0) {
+          <section class="mcrs-reports-noted mcrs-reports-tips">
+            <h2>{{ 'reports.tips' | t }}: {{ money(report.tips.totalCents) }}</h2>
+            <ul class="mcrs-reports-noted-list">
+              @for (row of report.tips.waiters; track row.key) {
+                <li>
+                  <span>{{ row.name ?? ('reports.unknownWaiter' | t) }}</span>
+                  <span class="mcrs-reports-number">{{ money(row.tipCents) }}</span>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
         <div class="mcrs-reports-groups" role="tablist" [attr.aria-label]="'reports.groups' | t">
           @for (group of groups; track group) {
             <button

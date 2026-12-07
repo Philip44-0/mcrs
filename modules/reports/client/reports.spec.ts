@@ -25,6 +25,7 @@ const report: Report = {
   waiters: [{ key: 'u9', name: null, pieces: 5, bills: 2, revenueCents: 2500 }],
   noted: [{ name: 'Fire brigade', bills: 1, totalCents: 700 }],
   tables: [],
+  tips: { totalCents: 450, waiters: [{ key: 'u9', name: 'Bert', tipCents: 450 }] },
 };
 
 async function open(url = '/admin/reports') {
@@ -54,6 +55,15 @@ async function open(url = '/admin/reports') {
 }
 
 describe('the reports page', () => {
+  it('shows the tips with their sum and per waiter (#188)', async () => {
+    const { page, answer } = await open();
+    await answer(report);
+
+    const tips = page().querySelector('.mcrs-reports-tips')!;
+    expect(tips.querySelector('h2')!.textContent).toContain('4.50');
+    expect(tips.querySelector('li')!.textContent!.replace(/\s+/g, ' ')).toContain('Bert');
+  });
+
   it('shows today with totals and the items, from local midnight to the next', async () => {
     const { page, answer, rows } = await open();
     const params = await answer(report);

@@ -533,40 +533,109 @@ describe('paying', () => {
     expect(payButton(page())!.textContent!.trim()).toBe('Pay');
   });
 
-  it('asks with the total, closes the bill and returns to the table selection', async () => {
-    const { go, page, http, settle, dialogs, url } = await start();
-    await go('/waiter/t/t1/bill');
+  const inFooter = <T extends HTMLElement>(page: HTMLElement, selector: string) =>
+    page.querySelector<T>(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
 
-    payButton(page())!.click();
-    await new Promise((resolve) => setTimeout(resolve));
-    expect(dialogs.confirmed[0]).toMatchObject({
-      title: 'Pay table B1?',
-      message: 'Total 8.00.',
-      confirmLabel: 'Paid',
-      danger: false,
-    });
+  async function openPay() {
+    const app = await start();
+    await app.go('/waiter/t/t1/bill');
+    payButton(app.page())!.click();
+    await app.settle();
+    const get = <T extends HTMLElement>(selector: string) => inFooter<T>(app.page(), selector)!;
+    const type = async (selector: string, value: string) => {
+      const input = get<HTMLInputElement>(selector);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await app.settle();
+    };
+    const confirm = () => get<HTMLButtonElement>('.mcrs-orders-pay-confirm');
+    const text = (selector: string) =>
+      inFooter(app.page(), selector)?.textContent!.replace(/\s+/g, ' ').trim() ?? null;
+    const quick = async (label: string) => {
+      [...app.page().querySelectorAll<HTMLButtonElement>('.mcrs-orders-quick button')]
+        .find((button) => button.textContent!.trim() === label)!
+        .click();
+      await app.settle();
+    };
+    const leave = async () => {
+      app.http.match('/api/orders/tables').forEach((r) => r.flush({ tables: [] }));
+      await app.settle();
+    };
+    return { ...app, get, type, confirm, text, quick, leave };
+  }
+
+  it('shows the total, pays the exact amount with one more tap and returns', async () => {
+    const { confirm, text, http, settle, leave, url } = await openPay();
+    expect(text('.mcrs-orders-pay-total')).toContain('8.00');
+    expect(text('.mcrs-orders-pay-change')).toBeNull();
+
+    confirm().click();
     const request = http.expectOne('/api/orders/bills/b1/pay');
-    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({});
     request.flush({ bill: { id: 'b1' } });
     await settle();
-    http.match('/api/orders/tables').forEach((r) => r.flush({ tables: [] }));
-    await settle();
+    await leave();
 
     expect(url()).toBe('/waiter/tables');
   });
 
+  it('shows tip and change before paying, and the change until Done (#188)', async () => {
+    const { type, confirm, text, get, http, settle, leave, url } = await openPay();
+
+    await type('.mcrs-orders-pay-agreed', '10');
+    await type('.mcrs-orders-pay-received', '20');
+    expect(text('.mcrs-orders-pay-tip')).toContain('2.00');
+    expect(text('.mcrs-orders-pay-change')).toContain('10.00');
+
+    confirm().click();
+    const request = http.expectOne('/api/orders/bills/b1/pay');
+    expect(request.request.body).toEqual({ tipCents: 200 });
+    request.flush({ bill: { id: 'b1' } });
+    await settle({ table: sent.table, bill: null });
+
+    expect(url()).toBe('/waiter/t/t1/bill');
+    expect(text('.mcrs-orders-pay-done')).toContain('10.00');
+
+    get<HTMLButtonElement>('.mcrs-orders-pay-finish').click();
+    await settle();
+    await leave();
+    expect(url()).toBe('/waiter/tables');
+  });
+
+  it('offers quick amounts, reads a comma, and takes no amount that is too small (#188)', async () => {
+    const { type, confirm, text, quick } = await openPay();
+
+    await quick('20');
+    expect(text('.mcrs-orders-pay-change')).toContain('12.00');
+    await quick('Exact');
+    expect(text('.mcrs-orders-pay-change')).toContain('0.00');
+    await type('.mcrs-orders-pay-received', '8,50');
+    expect(text('.mcrs-orders-pay-change')).toContain('0.50');
+
+    for (const [agreed, received] of [
+      ['7', ''],
+      ['', '5'],
+      ['10', '9'],
+      ['abc', ''],
+    ]) {
+      await type('.mcrs-orders-pay-agreed', agreed!);
+      await type('.mcrs-orders-pay-received', received!);
+      expect(confirm().disabled).toBe(true);
+    }
+  });
+
   it('names new pieces that were not sent, and discards them after paying', async () => {
-    const { go, page, http, settle, dialogs, draft } = await start();
+    const { go, page, http, settle, draft } = await start();
     draft.add('t1', cola);
     draft.add('t1', water);
     await go('/waiter/t/t1/bill');
 
     payButton(page())!.click();
-    await new Promise((resolve) => setTimeout(resolve));
-    expect(dialogs.confirmed[0]!.message).toBe(
-      'Total 8.00. 2 new pieces were not sent; they will be discarded.',
+    await settle();
+    expect(inFooter(page(), '.mcrs-orders-pay-panel')!.textContent).toContain(
+      '2 new pieces were not sent; they will be discarded.',
     );
-    expect(dialogs.confirmed[0]!.danger).toBe(true);
+    inFooter(page(), '.mcrs-orders-pay-confirm')!.click();
     http.expectOne('/api/orders/bills/b1/pay').flush({ bill: { id: 'b1' } });
     await settle();
 
@@ -574,14 +643,13 @@ describe('paying', () => {
   });
 
   it('does nothing when the waiter cancels', async () => {
-    const { go, page, http, settle, dialogs } = await start();
-    await go('/waiter/t/t1/bill');
-    dialogs.confirmAnswer = false;
+    const { get, http, settle, page } = await openPay();
 
-    payButton(page())!.click();
+    get<HTMLButtonElement>('.mcrs-orders-pay-cancel').click();
     await settle();
 
     http.expectNone('/api/orders/bills/b1/pay');
+    expect(inFooter(page(), '.mcrs-orders-pay-panel')).toBeNull();
   });
 
   it('waits while an order is not confirmed yet', async () => {
@@ -595,11 +663,9 @@ describe('paying', () => {
   });
 
   it('says so when the bill was paid meanwhile, and loads it again', async () => {
-    const { go, page, http, settle } = await start();
-    await go('/waiter/t/t1/bill');
+    const { page, http, settle, confirm } = await openPay();
 
-    payButton(page())!.click();
-    await new Promise((resolve) => setTimeout(resolve));
+    confirm().click();
     http
       .expectOne('/api/orders/bills/b1/pay')
       .flush(

@@ -26,5 +26,6 @@
   "reports.period": "Period: {period}",
   "reports.chooseDays": "Choose days",
   "reports.closingLink": "Report",
-  "reports.noted": "Noted, not paid yet"
+  "reports.noted": "Noted, not paid yet",
+  "reports.tips": "Tips"
 }

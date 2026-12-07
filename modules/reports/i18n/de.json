@@ -26,5 +26,6 @@
   "reports.period": "Zeitraum: {period}",
   "reports.chooseDays": "Tage wählen",
   "reports.closingLink": "Bericht",
-  "reports.noted": "Notiert, noch nicht bezahlt"
+  "reports.noted": "Notiert, noch nicht bezahlt",
+  "reports.tips": "Trinkgeld"
 }

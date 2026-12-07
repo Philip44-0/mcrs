@@ -279,3 +279,42 @@ describe('the reports routes', () => {
     expect(await bad(`${range}x`)).toEqual(invalid); // tz Europe/Berlinx
   });
 });
+
+describe('tips (#188)', () => {
+  const options = {
+    from: '2026-11-29T00:00:00.000Z',
+    to: '2026-12-01T00:00:00.000Z',
+    timeZone: 'UTC',
+    categoryOf: () => null,
+    userName: (id: string) => (id === 'u1' ? 'Anna' : 'Bert'),
+  };
+  const tipped = (id: string, paidBy: string, tipCents?: number): PaidBillSummary => ({
+    ...bill(id, 't1', 'B1', '2026-11-30T10:00:00.000Z', [line('cola', 'Cola', 1, 350, 'u1')]),
+    paidBy,
+    ...(tipCents ? { tipCents } : {}),
+  });
+
+  it('are summed per waiter who took the payment, and are no revenue', () => {
+    const report = buildReport(
+      [
+        tipped('b1', 'u1', 50),
+        tipped('b2', 'u2', 300),
+        tipped('b3', 'u1', 100),
+        tipped('b4', 'u2'),
+      ],
+      options,
+    );
+
+    expect(report.revenueCents).toBe(1400);
+    expect(report.tips).toEqual({
+      totalCents: 450,
+      waiters: [
+        { key: 'u2', name: 'Bert', tipCents: 300 },
+        { key: 'u1', name: 'Anna', tipCents: 150 },
+      ],
+    });
+    const csv = toCsv(report);
+    expect(csv).toContain('tip-total,,,,,4.50');
+    expect(csv).toContain('tip,u2,Bert,,,3.00');
+  });
+});
