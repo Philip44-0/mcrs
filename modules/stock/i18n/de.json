@@ -1,5 +1,8 @@
 {
   "stock.quantity": "Restmenge",
+  "stock.uses": "Verbraucht außerdem",
+  "stock.usesNothing": "Nichts weiter",
+  "stock.usesHint": "Jedes Stück nimmt zusätzlich eines dieses Artikels. Zur Auswahl stehen nur Artikel mit einer Restmenge.",
   "stock.unlimited": "Unbegrenzt",
   "stock.quantityHint": "Für eine unbegrenzte Menge das Feld leer lassen. 0 bedeutet ausverkauft.",
   "stock.quantityInvalid": "Die Menge muss eine ganze Zahl ab 0 oder mehr sein oder leer bleiben.",
