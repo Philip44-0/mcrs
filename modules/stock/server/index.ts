@@ -31,6 +31,39 @@ export interface LevelRecord extends BaseRecord {
   quantity: number | null;
 }
 
+/**
+ * What an item (or choice) also uses (#189): ordering a piece of `itemId` takes one of `usesId` too,
+ * for example "Schnitzel with chips" and "Chips". One record per item; its id is the item's id.
+ */
+export const USES: CollectionDef = {
+  name: 'stock_uses',
+  schemaVersion: 1,
+  fields: { itemId: 'string', usesId: 'string' },
+  unique: [['itemId']],
+};
+
+interface UsesRecord extends BaseRecord {
+  itemId: string;
+  usesId: string | null;
+}
+
+/**
+ * What a sent order took besides its own items, so a cancellation gives back exactly that, also when
+ * the setting was changed meanwhile. One record per order and item.
+ */
+export const TAKEN: CollectionDef = {
+  name: 'stock_taken',
+  schemaVersion: 1,
+  fields: { orderId: 'string', itemId: 'string', usesId: 'string' },
+  indexes: [['orderId']],
+};
+
+interface TakenRecord extends BaseRecord {
+  orderId: string;
+  itemId: string;
+  usesId: string;
+}
+
 const admin = { roles: ['admin'] };
 
 /** Where a line is counted: the choices of an item share the stock of that item (#180). */
@@ -66,13 +99,16 @@ function body(request: ApiRequest): Record<string, unknown> {
  * change. The guard never uses it: it counts down in the storage itself, inside the transaction.
  */
 let known = new Map<string, number>();
+/** The same copy of what items also use: item to used item. */
+let knownUses = new Map<string, string>();
 let loadKnown: () => Promise<void> = async () => {};
 
 /**
  * The stock module: remaining quantities per item at /api/stock/levels and the capability `stock@1`.
  * Logged-in users read; admins set. Sending an order reserves its quantities (guard
  * `orders.order.sending`); items with nothing left are shown as sold out (filter
- * `catalog.items.list`). Every change is announced with `stock.changed`.
+ * `catalog.items.list`). Every change is announced with `stock.changed`. An item can also use the
+ * stock of another one (`/uses`, #189).
  */
 const stock: ServerModule = {
   async start() {
@@ -83,11 +119,18 @@ const stock: ServerModule = {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
     await storage.defineCollection(LEVELS);
+    await storage.defineCollection(USES);
+    await storage.defineCollection(TAKEN);
     // Its part of the export file (spec 15).
     context.capabilities.provide(
       'export.section@1',
       // After an import the filter's copy of the levels is loaded again.
-      collectionSection(context.id, storage, [LEVELS], { afterImport: () => loadKnown() }),
+      collectionSection(context.id, storage, [LEVELS, USES], {
+        schema: 2,
+        // 1 had no "also uses": nothing to add to its records.
+        migrate: (data) => data,
+        afterImport: () => loadKnown(),
+      }),
     );
     const levels = () => storage.collection<LevelRecord>(LEVELS.name);
 
@@ -99,9 +142,27 @@ const stock: ServerModule = {
     const limited = async (): Promise<StockLevel[]> =>
       (await levels().list({})).filter((record) => record.quantity !== null).map(view);
 
+    const uses = () => storage.collection<UsesRecord>(USES.name);
+    const taken = () => storage.collection<TakenRecord>(TAKEN.name);
+    /** What an order took besides this item, or null. */
+    const takenFor = async (orderId: string, itemId: string, tx?: Tx) =>
+      (await taken().list({ where: { orderId, itemId }, limit: 1 }, { tx }))[0] ?? null;
+    /** What an ordered piece takes besides its own item: its own setting, else its item's. */
+    const usedBy = async (line: { itemId: string; parentId?: string }, tx: Tx) => {
+      const own = (await uses().get(line.itemId, { tx }))?.usesId;
+      if (own) return own;
+      return line.parentId ? ((await uses().get(line.parentId, { tx }))?.usesId ?? null) : null;
+    };
+
     known = new Map();
+    knownUses = new Map();
     loadKnown = async () => {
       known = new Map((await limited()).map((level) => [level.itemId, level.quantity!]));
+      knownUses = new Map(
+        (await uses().list({}))
+          .filter((record) => record.usesId)
+          .map((record) => [record.itemId, record.usesId!]),
+      );
     };
     /** A committed change: remember it for the filter and announce it. */
     const live = context.capabilities.tryGet<LiveProvider>('live@1');
@@ -152,6 +213,66 @@ const stock: ServerModule = {
       },
     });
 
+    // What an item also uses (#189).
+    context.routes.add({
+      method: 'GET',
+      path: '/uses/:itemId',
+      access: admin,
+      handler: async (request, response) => {
+        const record = await uses().get(String(request.params.itemId));
+        response.json({ usesId: record?.usesId ?? null });
+      },
+    });
+    // What can be chosen: the items with a limited quantity, with their names.
+    context.routes.add({
+      method: 'GET',
+      path: '/targets',
+      access: admin,
+      handler: async (_request, response) => {
+        const targets: Array<{ id: string; name: string }> = [];
+        for (const level of await limited()) {
+          const item = await catalog.getOrderable(level.itemId);
+          if (item !== null) targets.push({ id: item.id, name: item.name });
+        }
+        response.json({ targets });
+      },
+    });
+    context.routes.add({
+      method: 'PUT',
+      path: '/uses/:itemId',
+      access: admin,
+      handler: async (request, response) => {
+        const itemId = String(request.params.itemId);
+        const value = body(request).usesId;
+        if (value !== null && typeof value !== 'string')
+          throw new ApiError(400, 'request.invalid', '"usesId" has to be an item id or null.');
+        const usesId = value || null;
+        await storage.transaction(async (tx) => {
+          const item = await catalog.getOrderable(itemId, tx);
+          const target = usesId === null ? null : await catalog.getOrderable(usesId, tx);
+          if (item === null || (usesId !== null && target === null))
+            throw new ApiError(404, 'stock.itemNotFound', 'There is no such item.', { itemId });
+          // Not itself, not its own item (counted already), and not a choice (it has no stock).
+          if (
+            usesId !== null &&
+            (usesId === itemId || usesId === item.parentId || target!.parentId)
+          )
+            throw new ApiError(400, 'stock.invalidUses', 'This item cannot be used here.', {
+              itemId,
+              usesId,
+            });
+          const existing = await uses().get(itemId, { tx });
+          if (existing === null) await uses().insert({ id: itemId, itemId, usesId }, { tx });
+          else await uses().update(itemId, { usesId }, { tx });
+        });
+        if (usesId === null) knownUses.delete(itemId);
+        else knownUses.set(itemId, usesId);
+        // The open waiter screens load again: something may be sold out now, or no longer.
+        live?.publish('stock.changed', await getLevel(usesId ?? itemId));
+        response.json({ usesId });
+      },
+    });
+
     // Reserve at the last second (spec 13.4): inside the sending transaction, every limited item is
     // counted down; one that has too few refuses the whole order, and the transaction rolls back
     // what was taken for the other lines. Unlimited items are left alone.
@@ -159,10 +280,20 @@ const stock: ServerModule = {
       const tx = transaction as Tx;
       // Per counted item; `itemId` is an ordered one, to name it in a refusal.
       const wanted = new Map<string, { itemId: string; qty: number }>();
+      const want = (id: string, itemId: string, qty: number) => {
+        const entry = wanted.get(id);
+        if (entry) entry.qty += qty;
+        else wanted.set(id, { itemId, qty });
+      };
       for (const line of order.lines) {
-        const entry = wanted.get(counted(line));
-        if (entry) entry.qty += line.qty;
-        else wanted.set(counted(line), { itemId: line.itemId, qty: line.qty });
+        want(counted(line), line.itemId, line.qty);
+        const usesId = await usedBy(line, tx);
+        // A used item that was removed from the catalog limits nothing.
+        if (usesId === null || (await catalog.getOrderable(usesId, tx)) === null) continue;
+        want(usesId, line.itemId, line.qty);
+        const { itemId } = line;
+        if ((await takenFor(order.orderId, itemId, tx)) === null)
+          await taken().insert({ orderId: order.orderId, itemId, usesId }, { tx });
       }
       for (const [id, { itemId, qty }] of wanted) {
         const level = await levels().get(id, { tx });
@@ -180,6 +311,10 @@ const stock: ServerModule = {
     // commit, and never for an order that was refused or rolled back.
     context.events.on('orders.order.sent', async (order) => {
       const itemIds = new Set(order.lines.map(counted));
+      for (const line of order.lines) {
+        const record = await takenFor(order.id, line.itemId);
+        if (record !== null) itemIds.add(record.usesId);
+      }
       for (const itemId of itemIds) {
         const level = await getLevel(itemId);
         if (level.quantity !== null) changed(level);
@@ -193,8 +328,12 @@ const stock: ServerModule = {
       const values = (await settings?.get(context.id).catch(() => null)) ?? context.config;
       if (values['restockOnCancel'] === false) return;
       const back = new Map<string, number>();
-      for (const line of cancelled.lines)
-        back.set(counted(line), (back.get(counted(line)) ?? 0) + line.qty);
+      const add = (id: string, qty: number) => back.set(id, (back.get(id) ?? 0) + qty);
+      for (const line of cancelled.lines) {
+        add(counted(line), line.qty);
+        const record = await takenFor(line.orderId, line.itemId);
+        if (record !== null) add(record.usesId, line.qty);
+      }
       for (const [itemId, qty] of back) {
         const level = await storage.transaction(async (tx) => {
           const record = await levels().get(itemId, { tx });
@@ -209,11 +348,15 @@ const stock: ServerModule = {
     // Sold out means sold out (spec 13.4): what the waiters see of an item with nothing left. Items
     // that are unavailable for another reason keep that reason.
     context.hooks.filter('catalog.items.list', (items) =>
-      items.map((item) =>
-        item.available && known.get(item.parentId ?? item.id) === 0
+      items.map((item) => {
+        const used = knownUses.get(item.id) ?? knownUses.get(item.parentId ?? '');
+        const empty =
+          known.get(item.parentId ?? item.id) === 0 ||
+          (used !== undefined && known.get(used) === 0);
+        return item.available && empty
           ? { ...item, available: false, unavailableReason: 'sold-out' }
-          : item,
-      ),
+          : item;
+      }),
     );
 
     context.capabilities.provide<StockProvider>('stock@1', { getLevel, listLevels: limited });

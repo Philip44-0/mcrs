@@ -4,6 +4,18 @@ How many of an item are left (spec 13.4). Needs `storage@1`, `auth@1` and `catal
 `stock@1`. The levels, their API and contract, reserving on sending, the sold-out filter and the
 quantity field in the item form. Live updates follow in milestone M07.
 
+## Also uses (sides)
+
+An item or a choice can also use the stock of another item, one portion per piece: set **Also uses**
+to **Chips** on "Schnitzel with chips". Every order then takes one Schnitzel and one Chips; chips sold
+alone share that stock. With no chips left, "Schnitzel with chips" is sold out and "Schnitzel with
+salad" is not. A cancellation gives both back (unless restocking is switched off). The price does not
+change.
+
+- The list offers the items that have a remaining quantity, so give **Chips** one first.
+- A setting on an item holds for all its choices that have none of their own.
+- `GET`/`PUT /api/stock/uses/:itemId` (`{ usesId }`) and `GET /api/stock/targets`, admins.
+
 ## Levels
 
 - Collection `stock_levels`: one record per item with `itemId` and `quantity`. The record's id is the

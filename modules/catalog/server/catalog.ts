@@ -303,10 +303,12 @@ export class Catalog {
         if (choices.length === 0) return entry;
         // With every choice switched off there is nothing to tap.
         const some = choices.some((choice) => choice.available);
+        const soldOut = choices.every((choice) => choice.unavailableReason === 'sold-out');
+        const reason = soldOut ? 'sold-out' : 'inactive';
         return {
           ...entry,
           choices,
-          ...(entry.available && !some ? { available: false, unavailableReason: 'inactive' } : {}),
+          ...(entry.available && !some ? { available: false, unavailableReason: reason } : {}),
         };
       });
   }

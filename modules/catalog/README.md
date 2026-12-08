@@ -49,7 +49,8 @@ the count. Without the orders module, items cannot be tapped.
 Name and price are required; `3.50`, `3,5` and `3` all work, and the price is stored in cents. The same
 form creates and edits; it shows messages at the fields (translation keys) and sends only what changed.
 
-Other modules add fields through the slot `catalog.item.form.field`. A field injects the form's host:
+Other modules add fields through the slot `catalog.item.form.field`, and to the form of a choice
+through `catalog.choice.form.field`. A field injects the form's host:
 
 ```ts
 @Component({/* ... */})

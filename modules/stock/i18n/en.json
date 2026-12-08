@@ -1,5 +1,8 @@
 {
   "stock.quantity": "Remaining quantity",
+  "stock.uses": "Also uses",
+  "stock.usesNothing": "Nothing else",
+  "stock.usesHint": "Each piece also takes one of this item. Only items with a remaining quantity are listed.",
   "stock.unlimited": "Unlimited",
   "stock.quantityHint": "Leave empty for unlimited. 0 means sold out.",
   "stock.quantityInvalid": "The quantity has to be a whole number of 0 or more, or empty.",

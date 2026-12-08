@@ -83,9 +83,11 @@ const MAX_NAME = 100;
         }
       </label>
 
-      <!-- A choice has no fields of other modules: they belong to its item (its stock). -->
+      <!-- A choice has a slot of its own: most fields belong to its item (its quantity). -->
       @if (!choice) {
         <mcrs-slot class="mcrs-catalog-fields" name="catalog.item.form.field" />
+      } @else {
+        <mcrs-slot class="mcrs-catalog-fields" name="catalog.choice.form.field" />
       }
 
       @if (formError(); as key) {
