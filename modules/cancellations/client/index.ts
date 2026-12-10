@@ -44,7 +44,7 @@ const cancellations: ClientModule = {
       area: 'admin',
       path: 'cancellations',
       loadComponent: () => import('./log.page').then((m) => m.CancellationsLogPage),
-      data: { parent: '/admin' },
+      data: { parent: '/admin', back: 'history' },
     },
   ],
   slots: [

@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { LiveService, provideClientModules, type ClientModule } from '@mcrs/core-client';
 import { Subject } from 'rxjs';
 import type { WaiterTable } from '@mcrs/shared';
+import { DraftService } from './draft.service';
 import orders from './index';
 
 const b1: WaiterTable = { id: 't1', label: 'B1', openBillId: null };
@@ -106,5 +107,38 @@ describe('the waiter table selection', () => {
     await settle();
 
     expect(tiles()).toEqual(['B2 Open bill']);
+  });
+});
+
+describe('tables with unsent items (#223)', () => {
+  const cola = { id: 'i1', name: 'Cola', priceCents: 350 };
+
+  it('marks a table whose draft has items, with or without an open bill, and nothing else', async () => {
+    const { http, settle, tiles } = await start();
+    const draft = TestBed.inject(DraftService);
+    draft.add('t1', cola);
+    draft.add('t2', cola);
+
+    http
+      .expectOne('/api/orders/tables')
+      .flush({ tables: [b1, b2, { id: 't3', label: 'B3', openBillId: null }] });
+    await settle();
+
+    expect(tiles()).toEqual(['B1 Not sent', 'B2 Open bill Not sent', 'B3']);
+  });
+
+  it('shows no number, and the marker goes away when the draft is cleared', async () => {
+    const { http, settle, tiles } = await start();
+    const draft = TestBed.inject(DraftService);
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    http.expectOne('/api/orders/tables').flush({ tables: [b1] });
+    await settle();
+    expect(tiles()).toEqual(['B1 Not sent']);
+
+    draft.clear('t1');
+    await settle();
+
+    expect(tiles()).toEqual(['B1']);
   });
 });

@@ -993,3 +993,51 @@ describe('noting a part of the bill (#212)', () => {
     await settle();
   });
 });
+
+describe('clearing all new lines of a table (#224)', () => {
+  const clear = (page: HTMLElement) =>
+    page.querySelector<HTMLButtonElement>('.mcrs-orders-clear-all');
+
+  it('has no button while there is nothing new', async () => {
+    const { go, page } = await start();
+    await go('/waiter/t/t1/bill');
+    expect(clear(page())).toBeNull();
+  });
+
+  it('asks first, and then clears every new line of this table at once', async () => {
+    const { draft, dialogs, go, page, settle } = await start();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.add('t1', water);
+    draft.add('t2', cola); // another table
+    await go('/waiter/t/t1/bill');
+
+    clear(page())!.click();
+    await settle();
+
+    expect(dialogs.confirmed).toHaveLength(1);
+    expect(dialogs.confirmed[0]).toMatchObject({
+      title: 'Clear all new items of table B1?',
+      message: 'They have not been sent and will be removed.',
+      confirmLabel: 'Clear all',
+      danger: true,
+    });
+    expect(draft.lines('t1')).toEqual([]);
+    expect(draft.count('t2')).toBe(1);
+    expect(clear(page())).toBeNull();
+    expect(page().textContent).toContain('Beer'); // the sent lines stay
+  });
+
+  it('keeps everything when the warning is answered with Cancel', async () => {
+    const { draft, dialogs, go, page, settle } = await start();
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+    dialogs.confirmAnswer = false;
+
+    clear(page())!.click();
+    await settle();
+
+    expect(dialogs.confirmed).toHaveLength(1);
+    expect(draft.count('t1')).toBe(1);
+  });
+});
