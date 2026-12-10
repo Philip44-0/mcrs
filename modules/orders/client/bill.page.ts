@@ -376,6 +376,10 @@ export class BillPage implements BillContext {
     return state.status === 'loaded' ? (state.value.bill?.id ?? null) : null;
   });
   readonly sentCents = computed(() => this.store.sentCents(this.id()));
+  readonly sentLines = computed(() => {
+    const state = this.state();
+    return state.status === 'loaded' ? (state.value.bill?.lines ?? []) : [];
+  });
   readonly newCount = computed(() => this.draft.count(this.id()));
   reload(): Promise<void> {
     return this.store.load(this.id());

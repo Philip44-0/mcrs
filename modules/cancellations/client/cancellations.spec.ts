@@ -57,6 +57,7 @@ class FakeBill implements BillContext {
   readonly tableLabel = signal('B1');
   readonly billId = signal<string | null>('b1');
   readonly sentCents = signal(0);
+  readonly sentLines = signal<BillLine[]>([]);
   readonly newCount = signal(0);
   readonly pending = signal(false);
   readonly lines = signal<BillLine[]>([]);

@@ -758,3 +758,238 @@ describe('noting a bill (#179)', () => {
     expect(page().textContent).toContain('This bill was paid already.');
   });
 });
+
+describe('paying a part of the bill (#210)', () => {
+  afterEach(() => localStorage.clear());
+
+  const beer = (id: string, qty: number) => ({
+    id,
+    orderId: `o-${id}`,
+    itemId: 'i9',
+    name: 'Beer',
+    priceCents: 400,
+    qty,
+    note: null,
+  });
+  const billOf = (...lines: ReturnType<typeof beer>[]): TableBill => ({
+    table: sent.table,
+    bill: { id: 'b1', status: 'open', lines },
+  });
+
+  async function openParts(answer: TableBill = sent) {
+    const app = await start();
+    await app.go('/waiter/t/t1/bill', answer);
+    app
+      .page()
+      .querySelector<HTMLButtonElement>('mcrs-slot[name="bill.footer.actions"] .mcrs-orders-pay')!
+      .click();
+    await app.settle(answer);
+    const q = <T extends HTMLElement>(selector: string) =>
+      app.page().querySelector<T>(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
+    const text = (selector: string) =>
+      q(selector)?.textContent!.replace(/\s+/g, ' ').trim() ?? null;
+    const some = async () => {
+      q<HTMLButtonElement>('.mcrs-orders-pay-some')!.click();
+      await app.settle(answer);
+    };
+    const more = async (row = 0) => {
+      q<HTMLButtonElement>(
+        `.mcrs-orders-part:nth-of-type(${row + 1}) .mcrs-orders-part-more`,
+      )!.click();
+      await app.settle(answer);
+    };
+    return { ...app, q, text, some, more, answer };
+  }
+
+  it('offers to choose items, and the total follows the choice', async () => {
+    const { q, text, some, more } = await openParts();
+
+    expect(q('.mcrs-orders-part')).toBeNull();
+    await some();
+    expect(text('.mcrs-orders-pay-total')).toContain('0.00');
+    expect(q<HTMLButtonElement>('.mcrs-orders-pay-confirm')!.disabled).toBe(true);
+
+    await more();
+    expect(text('.mcrs-orders-pay-total')).toContain('4.00');
+    expect(q<HTMLButtonElement>('.mcrs-orders-pay-confirm')!.disabled).toBe(false);
+  });
+
+  it('cannot take more pieces than the line has', async () => {
+    const { q, text, some, more } = await openParts();
+    await some();
+
+    await more();
+    await more();
+    await more();
+
+    expect(text('.mcrs-orders-pay-total')).toContain('8.00');
+    expect(q<HTMLButtonElement>('.mcrs-orders-part-more')!.disabled).toBe(true);
+  });
+
+  it('pays the part, stays on the bill and says that the rest is open', async () => {
+    const { q, text, some, more, http, settle, url, answer } = await openParts();
+    await some();
+    await more();
+
+    q<HTMLButtonElement>('.mcrs-orders-pay-confirm')!.click();
+    const request = http.expectOne('/api/orders/bills/b1/pay');
+    expect(request.request.body).toEqual({ lines: [{ lineId: 'l1', qty: 1 }] });
+    request.flush({ bill: { id: 'b2' } });
+    await settle({
+      ...answer,
+      bill: { ...answer.bill!, lines: [{ ...answer.bill!.lines[0]!, qty: 1 }] },
+    });
+
+    expect(url()).toBe('/waiter/t/t1/bill');
+    expect(q('.mcrs-orders-pay-panel')).toBeNull();
+    expect(text('.mcrs-orders-pay-part-done')).toContain('4.00');
+  });
+
+  it('works out tip and change from the part, not from the whole bill', async () => {
+    const { q, text, some, more, http, settle, answer } = await openParts();
+    await some();
+    await more();
+    for (const [selector, value] of [
+      ['.mcrs-orders-pay-agreed', '5'],
+      ['.mcrs-orders-pay-received', '10'],
+    ] as const) {
+      const input = q<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await settle(answer);
+    }
+    expect(text('.mcrs-orders-pay-tip')).toContain('1.00');
+    expect(text('.mcrs-orders-pay-change')).toContain('5.00');
+
+    q<HTMLButtonElement>('.mcrs-orders-pay-confirm')!.click();
+    const request = http.expectOne('/api/orders/bills/b1/pay');
+    expect(request.request.body).toEqual({ tipCents: 100, lines: [{ lineId: 'l1', qty: 1 }] });
+    request.flush({ bill: { id: 'b2' } });
+    await settle(answer);
+
+    // The change stays on screen until Finished, and then the bill is still there.
+    expect(text('.mcrs-orders-pay-done')).toContain('5.00');
+  });
+
+  it('pays the whole bill when everything is chosen', async () => {
+    const { q, some, more, http, settle } = await openParts();
+    await some();
+    await more();
+    await more();
+
+    q<HTMLButtonElement>('.mcrs-orders-pay-confirm')!.click();
+
+    expect(http.expectOne('/api/orders/bills/b1/pay').request.body).toEqual({});
+    await settle();
+  });
+
+  it('takes the pieces of a row from its stored lines, one after the other', async () => {
+    const { q, some, more, http, settle } = await openParts(
+      billOf(beer('l1', 1), beer('l2', 1), beer('l3', 1)),
+    );
+    await some();
+    await more();
+    await more();
+
+    q<HTMLButtonElement>('.mcrs-orders-pay-confirm')!.click();
+
+    expect(http.expectOne('/api/orders/bills/b1/pay').request.body).toEqual({
+      lines: [
+        { lineId: 'l1', qty: 1 },
+        { lineId: 'l2', qty: 1 },
+      ],
+    });
+    await settle();
+  });
+
+  it('keeps what was ordered but not sent when a part is paid', async () => {
+    const app = await openParts();
+    app.draft.add('t1', cola);
+    await app.some();
+    await app.more();
+
+    app.q<HTMLButtonElement>('.mcrs-orders-pay-confirm')!.click();
+    app.http.expectOne('/api/orders/bills/b1/pay').flush({ bill: { id: 'b2' } });
+    await app.settle();
+
+    expect(app.draft.lines('t1')).toHaveLength(1);
+  });
+});
+
+describe('noting a part of the bill (#212)', () => {
+  afterEach(() => localStorage.clear());
+
+  const find = <T extends Element>(page: HTMLElement, selector: string) =>
+    page.querySelector<T & HTMLElement>(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
+
+  async function openNote() {
+    const app = await start();
+    await app.go('/waiter/t/t1/bill');
+    find<HTMLButtonElement>(app.page(), '.mcrs-orders-note-open')!.click();
+    await app.settle();
+    const q = <T extends HTMLElement>(selector: string) => find<T>(app.page(), selector)!;
+    const type = async (value: string) => {
+      q<HTMLInputElement>('.mcrs-orders-note-name').value = value;
+      q<HTMLInputElement>('.mcrs-orders-note-name').dispatchEvent(new Event('input'));
+      await app.settle();
+    };
+    const some = async () => {
+      q<HTMLButtonElement>('.mcrs-orders-pay-some').click();
+      await app.settle();
+    };
+    const more = async () => {
+      q<HTMLButtonElement>('.mcrs-orders-part-more').click();
+      await app.settle();
+    };
+    return { ...app, q, type, some, more };
+  }
+
+  it('offers the same choice of items as paying, and needs a choice and a name', async () => {
+    const { q, type, some, more } = await openNote();
+
+    expect(find(document.body, '.mcrs-orders-part')).toBeNull();
+    await some();
+    await type('Fire brigade');
+    expect(q<HTMLButtonElement>('.mcrs-orders-note-confirm').disabled).toBe(true); // nothing chosen
+    await more();
+    expect(q<HTMLButtonElement>('.mcrs-orders-note-confirm').disabled).toBe(false);
+    expect(q('.mcrs-orders-note-panel .mcrs-orders-pay-total').textContent).toContain('4.00');
+  });
+
+  it('notes the chosen pieces under the name, stays on the bill and says that the rest is open', async () => {
+    const { q, type, some, more, http, settle, url } = await openNote();
+    await some();
+    await more();
+    await type('Fire brigade');
+
+    q<HTMLButtonElement>('.mcrs-orders-note-confirm').click();
+    await new Promise((resolve) => setTimeout(resolve));
+    const request = http.expectOne('/api/orders/bills/b1/note');
+    expect(request.request.body).toEqual({
+      name: 'Fire brigade',
+      lines: [{ lineId: 'l1', qty: 1 }],
+    });
+    request.flush({ bill: { id: 'b2' } });
+    await settle();
+
+    expect(url()).toBe('/waiter/t/t1/bill');
+    expect(q('.mcrs-orders-note-name')).toBeNull(); // panel closed
+    expect(q('.mcrs-orders-pay-part-done').textContent).toContain('Fire brigade');
+  });
+
+  it('notes the whole bill when everything is chosen', async () => {
+    const { q, type, some, more, http, settle } = await openNote();
+    await some();
+    await more();
+    await more();
+    await type('Fire brigade');
+
+    q<HTMLButtonElement>('.mcrs-orders-note-confirm').click();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(http.expectOne('/api/orders/bills/b1/note').request.body).toEqual({
+      name: 'Fire brigade',
+    });
+    await settle();
+  });
+});

@@ -71,6 +71,16 @@ The bill becomes read-only (`status: 'paid'`, `paidAt`, `paidBy`, `tipCents`), t
 opens a fresh bill. The tip is never part of the total; it belongs to who took the payment and shows
 in the reports.
 
+### Paying a part (several groups at one table)
+
+**Pay only some items** in the panel shows a row per item with − and +, and the total of what is
+chosen. Guest pays, received, tip and change work on that total. **Paid** takes the chosen pieces out
+of the open bill and stores them as a paid bill of their own (own receipt, own tip, own entry in the
+reports). The waiter stays on the bill with the rest; repeat for the next group. The last payment
+(everything left) closes the bill as usual. Pieces that were ordered but not sent stay in the draft.
+
+API: `POST /api/orders/bills/:billId/pay` takes `lines: [{ lineId, qty }]` besides `tipCents`. **Note** takes the same `lines`, so a group that pays later can be noted for its pieces while the others pay or are noted too, in any order.
+
 ## Noting instead of paying
 
 **Note**, next to **Pay**, is for somebody who pays later (a club, a regular guest). A field asks

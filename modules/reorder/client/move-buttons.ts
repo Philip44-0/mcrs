@@ -15,7 +15,8 @@ import { DragLists } from './drag-lists';
  * Two buttons on every row of a sortable list (slot `list.row.controls`, spec 11.2): one place
  * earlier, one place later. The list saves the new order through its own module (`move()` calls the
  * catalog's or the tables' reorder endpoint), and the live update shows it to waiters at once. The
- * lists are grids of tiles read left to right, hence the arrows to the left and right.
+ * lists are grids of tiles read left to right, hence the arrows to the left and right; in a single
+ * column (`row.vertical`) they point up and down.
  *
  * There is also a grip, with a mouse, a pen or a finger: the whole tile can be dragged to its new
  * place (Angular CDK, see DragLists). The grip does not scroll the page (`touch-action: none`); the
@@ -43,7 +44,7 @@ import { DragLists } from './drag-lists';
       [disabled]="row.index === 0 || moving()"
       (click)="move(-1)"
     >
-      <span aria-hidden="true">◀</span>
+      <span aria-hidden="true">{{ row.vertical ? '▲' : '◀' }}</span>
     </button>
     <button
       type="button"
@@ -53,7 +54,7 @@ import { DragLists } from './drag-lists';
       [disabled]="row.index === row.count - 1 || moving()"
       (click)="move(1)"
     >
-      <span aria-hidden="true">▶</span>
+      <span aria-hidden="true">{{ row.vertical ? '▼' : '▶' }}</span>
     </button>
   `,
   styles: `

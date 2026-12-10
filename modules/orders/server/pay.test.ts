@@ -1,7 +1,7 @@
 import { Reject, createId, type Orderable, type PaidBill, type TableInfo } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BILLS, type BillRecord } from './index';
+import { BILLS, LINES, type BillRecord, type LineRecord } from './index';
 import { startOrders, stopAll } from './testing';
 
 afterEach(stopAll);
@@ -148,5 +148,156 @@ describe('POST /api/orders/bills/:billId/pay', () => {
     expect((await pay(billId, 'display')).status).toBe(403);
     expect((await call('POST', `/bills/${billId}/pay`, undefined, {})).status).toBe(401);
     expect((await pay(billId, 'admin')).status).toBe(200);
+  });
+});
+
+describe('POST /api/orders/bills/:billId/pay with lines: a part of the bill (#210)', () => {
+  async function threeColas() {
+    const app = await start();
+    const { billId } = await app.send('t1', [{ itemId: 'cola', qty: 3 }]);
+    const open = async () =>
+      (await app.call('GET', '/bills/t1', 'waiter')).body.bill as {
+        id: string;
+        lines: Array<{ id: string; qty: number }>;
+      } | null;
+    const lineId = (await open())!.lines[0]!.id;
+    const payPart = (lines: Array<{ lineId: string; qty: number }>, extra: object = {}) =>
+      app.call('POST', `/bills/${billId}/pay`, 'waiter', { lines, ...extra });
+    return { ...app, billId, lineId, open, payPart };
+  }
+
+  it('pays one of three pieces as a paid bill of its own, and keeps the rest open', async () => {
+    const { payPart, lineId, billId, open, events, paid } = await threeColas();
+
+    const answer = await payPart([{ lineId, qty: 1 }]);
+    await events.idle();
+
+    expect(answer.status).toBe(200);
+    expect(answer.body.bill).toMatchObject({ tableId: 't1', totalCents: 350, paidBy: '2' });
+    expect(answer.body.bill.id).not.toBe(billId);
+    expect(answer.body.bill.lines).toMatchObject([{ itemId: 'cola', qty: 1, priceCents: 350 }]);
+    expect(paid.map((bill) => bill.totalCents)).toEqual([350]);
+    const rest = await open();
+    expect(rest!.id).toBe(billId);
+    expect(rest!.lines).toMatchObject([{ id: lineId, qty: 2 }]);
+  });
+
+  it('can be repeated for a third group, and the last payment closes the bill', async () => {
+    const { payPart, lineId, billId, open, pay, events, paid } = await threeColas();
+
+    await payPart([{ lineId, qty: 1 }]);
+    await payPart([{ lineId, qty: 1 }]);
+    expect((await open())!.lines).toMatchObject([{ qty: 1 }]);
+    const last = await pay(billId);
+    await events.idle();
+
+    expect(last.body.bill).toMatchObject({ id: billId, totalCents: 350 });
+    expect(paid.map((bill) => bill.totalCents)).toEqual([350, 350, 350]);
+    expect(new Set(paid.map((bill) => bill.id)).size).toBe(3);
+    expect(await open()).toBeNull();
+  });
+
+  it('moves a whole line, keeping its id, and takes pieces from several lines', async () => {
+    const { send, call, payPart, billId, open, storage } = await threeColas();
+    await send('t1', [{ itemId: 'beer', qty: 1 }]);
+    const lines = (await open())!.lines;
+    const [cola, beer] = lines as [{ id: string; qty: number }, { id: string; qty: number }];
+
+    const answer = await payPart([
+      { lineId: beer.id, qty: 1 },
+      { lineId: cola.id, qty: 2 },
+    ]);
+
+    expect(answer.body.bill.totalCents).toBe(1100);
+    const rest = await call('GET', '/bills/t1', 'waiter');
+    expect(rest.body.bill.lines).toMatchObject([{ id: cola.id, qty: 1 }]);
+    const moved = await storage.collection<LineRecord>(LINES.name).get(beer.id);
+    expect(moved!.billId).toBe(answer.body.bill.id); // the whole line moved
+    expect(moved!.billId).not.toBe(billId);
+  });
+
+  it('stores the tip on the part, not on the rest', async () => {
+    const { payPart, lineId, storage, billId } = await threeColas();
+
+    const answer = await payPart([{ lineId, qty: 1 }], { tipCents: 150 });
+
+    expect(answer.body.bill.tipCents).toBe(150);
+    expect(
+      (await storage.collection<BillRecord>(BILLS.name).get(answer.body.bill.id))!.tipCents,
+    ).toBe(150);
+    expect((await storage.collection<BillRecord>(BILLS.name).get(billId))!.tipCents ?? 0).toBe(0);
+  });
+
+  it('pays the whole bill when the parts cover everything', async () => {
+    const { payPart, lineId, billId, open } = await threeColas();
+
+    const answer = await payPart([{ lineId, qty: 3 }]);
+
+    expect(answer.body.bill).toMatchObject({ id: billId, totalCents: 1050 });
+    expect(await open()).toBeNull();
+  });
+
+  it('refuses parts that do not fit, and changes nothing', async () => {
+    const { payPart, lineId, open, storage } = await threeColas();
+    const bad: Array<[Array<{ lineId: string; qty: number }>, number, string]> = [
+      [[], 400, 'orders.invalidParts'],
+      [[{ lineId, qty: 0 }], 400, 'orders.invalidParts'],
+      [[{ lineId, qty: 1.5 }], 400, 'orders.invalidParts'],
+      [
+        [
+          { lineId, qty: 1 },
+          { lineId, qty: 1 },
+        ],
+        400,
+        'orders.invalidParts',
+      ],
+      [[{ lineId, qty: 4 }], 409, 'orders.partTooMany'],
+      [[{ lineId: 'nope', qty: 1 }], 404, 'orders.lineNotFound'],
+    ];
+
+    for (const [lines, status, code] of bad) {
+      const answer = await payPart(lines);
+      expect([answer.status, answer.body.error.code]).toEqual([status, code]);
+    }
+    expect((await open())!.lines).toMatchObject([{ id: lineId, qty: 3 }]);
+    expect(
+      await storage.collection<BillRecord>(BILLS.name).list({ where: { status: 'paid' } }),
+    ).toEqual([]);
+  });
+
+  it("refuses a line of another table's bill", async () => {
+    const { payPart, send, call } = await threeColas();
+    await send('t2', [{ itemId: 'beer', qty: 1 }]);
+    const other = (await call('GET', '/bills/t2', 'waiter')).body.bill.lines[0].id as string;
+
+    const answer = await payPart([{ lineId: other, qty: 1 }]);
+
+    expect([answer.status, answer.body.error.code]).toEqual([404, 'orders.lineNotFound']);
+  });
+
+  it('runs the guards with the total of the part; a rejection changes nothing', async () => {
+    const { payPart, lineId, hooks, open, billId, events, paid } = await threeColas();
+    let seen: unknown;
+    hooks.scoped('cancellations').guard('orders.bill.paying', async (payload) => {
+      seen = payload;
+      throw new Reject('cancellations.pending');
+    });
+
+    const answer = await payPart([{ lineId, qty: 1 }]);
+
+    expect(answer.status).toBe(409);
+    expect(seen).toEqual({ billId, tableId: 't1', totalCents: 350 });
+    expect((await open())!.lines).toMatchObject([{ qty: 3 }]);
+    await events.idle();
+    expect(paid).toEqual([]);
+  });
+
+  it('cannot take a part of a bill that was paid', async () => {
+    const { payPart, pay, billId, lineId } = await threeColas();
+    await pay(billId);
+
+    const answer = await payPart([{ lineId, qty: 1 }]);
+
+    expect([answer.status, answer.body.error.code]).toEqual([409, 'orders.billPaid']);
   });
 });

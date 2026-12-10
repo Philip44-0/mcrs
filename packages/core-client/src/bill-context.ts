@@ -1,4 +1,5 @@
 import { InjectionToken, Injector, type Signal } from '@angular/core';
+import type { BillLine } from '@mcrs/shared';
 
 /**
  * The bill on screen, as the components in the slot `bill.footer.actions` (and `bill.line.actions`)
@@ -14,6 +15,8 @@ export interface BillContext {
   readonly billId: Signal<string | null>;
   /** The sum of the sent lines in cents: what is to be paid. */
   readonly sentCents: Signal<number>;
+  /** The sent lines as the server stores them, one per order (empty without a bill). */
+  readonly sentLines: Signal<readonly BillLine[]>;
   /** How many new (not sent) pieces the draft has. */
   readonly newCount: Signal<number>;
   /** Whether an order of this table is on its way and not confirmed yet. */
