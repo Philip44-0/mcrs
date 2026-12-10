@@ -7,9 +7,9 @@ This page lists what a fiscal till needs and what MCRS has and lacks. It is writ
 operators who must decide whether MCRS is allowed in their situation, and developers who want to
 build a fiscal module. The work is tracked in the milestone **M11 - Fiscal Support (help wanted)**.
 
-> The table follows the text of the RKSV in the version of 10 December 2026 from the Austrian legal
-> information system (RIS), read by a program, not by a lawyer. It is not legal advice. The technical
-> annex (formats, algorithms) is not covered here. Check it with the tax authority, the chamber of commerce or a tax advisor before you rely on it.
+> The tables follow the text of the RKSV and its annex in the version of 10 December 2026 from the
+> Austrian legal information system (RIS), read by a program, not by a lawyer. It is not legal advice.
+> Check it with the tax authority, the chamber of commerce or a tax advisor before you rely on it.
 
 ## Does it apply to you?
 
@@ -26,18 +26,18 @@ follows the same shape: sign every receipt, keep the records unchangeable, expor
 
 ## What a fiscal till needs (Austria, RKSV)
 
-| #   | Requirement (RKSV paragraph)                                                                                                                                                            | In MCRS today                                                   |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| 1   | A signature or seal unit with a qualified certificate from a trust service provider in the EU/EEA or Switzerland. The certificate carries the operator's id (§ 9, 12, 13, 15)           | Missing                                                         |
-| 2   | Chained receipts. Signed data: till id, running number, date and time, amount per tax rate, AES-256 encrypted turnover counter, certificate serial, previous signature (§ 4, 9)         | Missing                                                         |
-| 3   | A machine-readable code on every receipt, normally a QR code, plus till id, date, time and amount per tax rate. A barcode or a coded text is allowed if QR is impossible (§ 10, 11, 14) | Missing                                                         |
-| 4   | A data log (DEP) with every sale, training and cancellation booking and the code content. Unchangeable backup at least every quarter, export at any time (§ 7)                          | Missing. Paid bills exist, but they are not chained or sealed   |
-| 5   | Special receipts: start receipt, month receipt, year receipt (printed, checked, kept), closing receipt, null receipt on request of an inspector (§ 6, 8, 17, 19)                        | Missing. Cancellations exist with a log, but not as receipts    |
-| 6   | Training and cancellation bookings are signed, marked "Trainingsbuchung" or "Stornobuchung" in the code and on the receipt. Training does not change the turnover counter (§ 8, 10, 11) | Missing                                                         |
-| 7   | Registration in FinanzOnline within one week after start: certificate serial, unit type, till ids and the AES key. Check the start receipt right after (§ 6, 16)                        | Out of code scope, but the module needs the ids and the AES key |
-| 8   | Outage handling: use another till, or write "Sicherheitseinrichtung ausgefallen" instead of the signature, or take manual copies and enter them later. Report long outages (§ 17)       | Missing                                                         |
-| 9   | Every till has a unique id, no way around the signature unit, one data log per operator (§ 5)                                                                                           | Partly: a till id and per-operator log do not exist yet         |
-| 10  | Tax rates per item and a receipt with all content the law requires (BAO § 132a)                                                                                                         | Missing. Items have a price only, receipts have no tax rates    |
+| #   | Requirement (RKSV paragraph)                                                                                                                                                                                                                          | In MCRS today                                                   |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 1   | A signature or seal unit with a qualified certificate from a trust service provider in the EU/EEA or Switzerland. The certificate carries the operator's id (§ 9, 12, 13, 15)                                                                         | Missing                                                         |
+| 2   | Chained receipts. Signed data: till id, running number, date and time, amount per tax rate, AES-256 encrypted turnover counter, certificate serial and a chaining value taken from the previous signature (§ 4, 9, annex 4 and 5)                     | Missing                                                         |
+| 3   | A machine-readable code on every receipt, normally a QR code, plus till id, date, time and amount per tax rate. If QR is impossible, a link as barcode or OCR text, or the data in OCR font (BASE32), is allowed (§ 10, 11, 14, annex 14)             | Missing                                                         |
+| 4   | A data log (DEP) with every sale, training and cancellation booking and the code content. Unchangeable backup at least every quarter, export at any time (§ 7)                                                                                        | Missing. Paid bills exist, but they are not chained or sealed   |
+| 5   | Special receipts: start receipt, month receipt, year receipt (printed, checked, kept), closing receipt, null receipt on request of an inspector (§ 6, 8, 17, 19)                                                                                      | Missing. Cancellations exist with a log, but not as receipts    |
+| 6   | Training and cancellation bookings are signed, marked "Trainingsbuchung" or "Stornobuchung" in the code and on the receipt. Training does not change the turnover counter (§ 8, 10, 11)                                                               | Missing                                                         |
+| 7   | Registration in FinanzOnline within one week after start: certificate serial, unit type, till ids and the AES key. Check the start receipt right after (§ 6, 16)                                                                                      | Out of code scope, but the module needs the ids and the AES key |
+| 8   | Outage handling. Signature unit down: use another till, or write "Sicherheitseinrichtung ausgefallen" instead of the signature. Till down: use another till, or take manual copies and enter them later. Report outages that are not temporary (§ 17) | Missing                                                         |
+| 9   | Every till has a unique id, no way around the signature unit, one data log per operator (§ 5)                                                                                                                                                         | Missing: there is no till id and no data log per operator yet   |
+| 10  | Tax rates per item and a receipt with all content the law requires (BAO § 132a). The signed data has five amounts: normal, reduced 1, reduced 2, zero and special (19 %, 4.9 %) (annex 4)                                                             | Missing. Items have a price only, receipts have no tax rates    |
 
 ## What MCRS already offers
 
@@ -45,7 +45,9 @@ follows the same shape: sign every receipt, keep the records unchangeable, expor
 - Cancellations keep a reason and an audit log (`cancellations` module).
 - Receipts go through the `output` capability to a printer or display.
 - `orders.bill.paying` is a hook that can refuse a payment, and `orders.bill.paid` carries the paid bill.
-  A fiscal module can sign inside the first and store the result after the second.
+  The guard gets only the bill id, the table id and the total, not the lines, so a fiscal module
+  would have to read the lines itself or the core has to pass them on. A module can sign inside the
+  first and store the result after the second.
 
 ## What probably has to change in the core
 
@@ -57,10 +59,16 @@ optional, so the other modules and the removal test are not affected.
   signature) on a paid bill.
 - A way for the receipt layout to show that extra block (slot or field in the `output` capability).
 
+## Technical details
+
+The formats and algorithms of the RKSV annex (JWS with ES256, SHA-256 chaining, AES-256-CTR turnover
+counter, QR and OCR code) are not repeated here. Read the annex in the RIS:
+<https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20009390>
+
 ## How to contribute
 
 Take one issue from the milestone, say so in the issue, and build it as a module of its own. A fiscal
 module lives next to MCRS, not in a second main branch: two long-lived branches drift apart. Without
 a signing certificate and a registration you cannot test the real thing, so a first version can run
-against the tax authority's test environment or a fake signature unit. Mark everything that has not
+against a fake signature unit or a test certificate from a trust service provider. Mark everything that has not
 been checked by a person who knows the law as **not verified**.
