@@ -3,6 +3,7 @@ import {
   MAX_NOTE_NAME,
   type NotedBill,
   type NotedBillSummary,
+  type PayPart,
   type StorageProvider,
   type TablesProvider,
 } from '@mcrs/shared';
@@ -25,19 +26,26 @@ export function parseName(body: unknown): string {
 
 /**
  * Notes a bill (spec 13.3, step 7): it is closed like a paid one, but under the name of who will
- * pay. It counts as revenue only once an admin marks it paid.
+ * pay. It counts as revenue only once an admin marks it paid. With `parts` only those pieces are
+ * noted, as a bill of its own, and the rest stays open (see `closeBill`).
  */
 export function noteBill(
   deps: Deps,
   billId: string,
   notedBy: string,
   name: string,
+  parts?: PayPart[],
 ): Promise<NotedBill> {
-  return closeBill(deps, billId, ({ at, ...bill }, outbox) => {
-    const result: NotedBill = { ...bill, name, notedAt: at, notedBy };
-    outbox.emit('orders.bill.noted', result);
-    return { patch: { status: 'noted', notedAt: at, notedBy, noteName: name }, result };
-  });
+  return closeBill(
+    deps,
+    billId,
+    ({ at, ...bill }, outbox) => {
+      const result: NotedBill = { ...bill, name, notedAt: at, notedBy };
+      outbox.emit('orders.bill.noted', result);
+      return { patch: { status: 'noted', notedAt: at, notedBy, noteName: name }, result };
+    },
+    parts,
+  );
 }
 
 /** The noted bills that are not paid yet, oldest first; with `range`, those noted inside it. */

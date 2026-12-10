@@ -79,7 +79,7 @@ of the open bill and stores them as a paid bill of their own (own receipt, own t
 reports). The waiter stays on the bill with the rest; repeat for the next group. The last payment
 (everything left) closes the bill as usual. Pieces that were ordered but not sent stay in the draft.
 
-API: `POST /api/orders/bills/:billId/pay` takes `lines: [{ lineId, qty }]` besides `tipCents`.
+API: `POST /api/orders/bills/:billId/pay` takes `lines: [{ lineId, qty }]` besides `tipCents`. **Note** takes the same `lines`, so a group that pays later can be noted for its pieces while the others pay or are noted too, in any order.
 
 ## Noting instead of paying
 
