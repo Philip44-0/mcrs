@@ -18,7 +18,7 @@ import { DragLists } from './drag-lists';
  * lists are grids of tiles read left to right, hence the arrows to the left and right; in a single
  * column (`row.vertical`) they point up and down.
  *
- * There is also a grip, with a mouse, a pen or a finger: the whole tile can be dragged to its new
+ * There is also a grip (right of the arrows, under the thumb), with a mouse, a pen or a finger: the whole tile can be dragged to its new
  * place (Angular CDK, see DragLists). The grip does not scroll the page (`touch-action: none`); the
  * rest of the tile does. The buttons stay for the keyboard and for anybody who prefers them.
  */
@@ -27,15 +27,6 @@ import { DragLists } from './drag-lists';
   imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span
-      #grip
-      class="mcrs-reorder-grip"
-      style="touch-action: none"
-      role="img"
-      [attr.aria-label]="'reorder.drag' | t"
-      [title]="'reorder.drag' | t"
-      >⠿</span
-    >
     <button
       type="button"
       class="mcrs-reorder-button mcrs-reorder-earlier"
@@ -56,6 +47,15 @@ import { DragLists } from './drag-lists';
     >
       <span aria-hidden="true">{{ row.vertical ? '▼' : '▶' }}</span>
     </button>
+    <span
+      #grip
+      class="mcrs-reorder-grip"
+      style="touch-action: none"
+      role="img"
+      [attr.aria-label]="'reorder.drag' | t"
+      [title]="'reorder.drag' | t"
+      >⠿</span
+    >
   `,
   styles: `
     :host {
@@ -77,7 +77,7 @@ import { DragLists } from './drag-lists';
       align-items: center;
       justify-content: center;
       min-width: var(--mcrs-tap-target);
-      border-right: 1px solid var(--mcrs-color-border);
+      border-left: 1px solid var(--mcrs-color-border);
       color: var(--mcrs-color-muted);
       font-size: 1.25rem;
       cursor: grab;

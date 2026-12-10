@@ -225,6 +225,18 @@ describe('dragging in a list', () => {
     expect(page.querySelectorAll('.mcrs-reorder-earlier')).toHaveLength(3);
   });
 
+  it('puts the grip to the right of the arrows, where the thumb is (#218)', async () => {
+    const { page } = await openList();
+    const parts = [...page.querySelector('mcrs-reorder-move')!.children].map((child) =>
+      child.classList.contains('mcrs-reorder-grip')
+        ? 'grip'
+        : child.classList.contains('mcrs-reorder-earlier')
+          ? 'earlier'
+          : 'later',
+    );
+    expect(parts).toEqual(['earlier', 'later', 'grip']);
+  });
+
   it('lets go of the list when the page closes', async () => {
     const { page, harness } = await openList();
     const container = page.querySelector<HTMLElement>('.thing')!.parentElement!;
