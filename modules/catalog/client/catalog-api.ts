@@ -42,7 +42,7 @@ export class CatalogApi {
   async createItem(
     categoryId: string,
     name: string,
-    priceCents: number,
+    priceCents: number | null,
     parentId?: string,
   ): Promise<CatalogItem> {
     const answer = await firstValueFrom(

@@ -8,6 +8,7 @@ import {
   FormFields,
   SlotOutlet,
   TranslatePipe,
+  TranslateService,
 } from '@mcrs/core-client';
 import type { CatalogItem, DialogRef } from '@mcrs/shared';
 import { CatalogApi } from './catalog-api';
@@ -23,6 +24,8 @@ export interface ItemFormData {
   item?: CatalogItem;
   parentId?: string;
   name?: string;
+  /** For a choice: the price of its item (null: it has none); an empty price then means this one. */
+  parentPriceCents?: number | null;
 }
 
 /** Server error codes and the translation key shown at a field. */
@@ -34,8 +37,8 @@ const FIELD_ERRORS: Record<string, { field: 'name' | 'price'; key: string }> = {
 const MAX_NAME = 100;
 
 /**
- * The item form (spec 13.1), for a new item and for editing one. Name and price are required; the
- * price is typed with up to two decimals and stored as cents. Other modules add fields through the
+ * The item form (spec 13.1), for a new item and for editing one. The name is required; the price is
+ * optional (empty is no price, 0 is free; a choice without a price uses the price of its item). It is typed with up to two decimals and stored as cents. Other modules add fields through the
  * slot `catalog.item.form.field`: they get a FormFieldHost (`FORM_FIELD_HOST`) to see the item, to stop
  * the save with a message and to save their own data after the item was saved. Messages are
  * translation keys. Closes with the saved item.
@@ -81,6 +84,7 @@ const MAX_NAME = 100;
         @if (priceError(); as key) {
           <span id="mcrs-item-price-error" class="mcrs-catalog-field-error">{{ key | t }}</span>
         }
+        <span class="mcrs-catalog-hint">{{ priceHint() }}</span>
       </label>
 
       <!-- A choice has a slot of its own: most fields belong to its item (its quantity). -->
@@ -103,6 +107,7 @@ export class ItemForm {
   private readonly data = inject(DIALOG_DATA) as ItemFormData;
   private readonly ref = inject(DIALOG_REF) as DialogRef<CatalogItem>;
   private readonly api = inject(CatalogApi);
+  private readonly translate = inject(TranslateService);
   private readonly fields = inject(FormFields) as FormFields<CatalogItem>;
 
   /** The item as the server has it: the edited one, or the new one once it was created. */
@@ -115,15 +120,26 @@ export class ItemForm {
   protected readonly formError = signal<string | null>(null);
   protected readonly busy = signal(false);
 
+  /** What an empty price means, said under the field. */
+  protected priceHint(): string {
+    if (!this.choice) return this.translate.t('catalog.price.optional');
+    const parent = this.data.parentPriceCents;
+    return parent === undefined || parent === null
+      ? this.translate.t('catalog.price.noItemPrice')
+      : this.translate.t('catalog.price.itemHint', { price: formatPrice(parent) });
+  }
+
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: [this.data.item?.name ?? this.data.name ?? ''],
-    price: [this.data.item === undefined ? '' : formatPrice(this.data.item.priceCents)],
+    price: [this.data.item?.priceCents == null ? '' : formatPrice(this.data.item.priceCents)],
   });
 
   async save(): Promise<void> {
     const { name: typed, price } = this.form.getRawValue();
     const name = typed.trim();
-    const priceCents = parsePrice(price);
+    // Empty is no price; anything else has to be a price.
+    const priceCents = price.trim() === '' ? null : parsePrice(price);
+    const priceWrong = price.trim() !== '' && priceCents === null;
     this.nameError.set(
       name === ''
         ? 'catalog.nameRequired'
@@ -131,9 +147,9 @@ export class ItemForm {
           ? 'catalog.nameInvalid'
           : null,
     );
-    this.priceError.set(priceCents === null ? 'catalog.priceInvalid' : null);
+    this.priceError.set(priceWrong ? 'catalog.priceInvalid' : null);
     this.formError.set(this.fields.validate());
-    if (this.nameError() || this.priceError() || this.formError() || priceCents === null) return;
+    if (this.nameError() || this.priceError() || this.formError()) return;
 
     this.busy.set(true);
     try {
@@ -161,7 +177,7 @@ export class ItemForm {
   }
 
   /** Only what changed. */
-  private changes(item: CatalogItem, name: string, priceCents: number) {
+  private changes(item: CatalogItem, name: string, priceCents: number | null) {
     return {
       ...(name !== item.name ? { name } : {}),
       ...(priceCents !== item.priceCents ? { priceCents } : {}),

@@ -214,3 +214,64 @@ describe('the item form', () => {
     expect(form.closed).toEqual([]);
   });
 });
+
+describe('the item form: optional prices (#219)', () => {
+  it('saves an item without a price: an empty field is no price', async () => {
+    const form = render({ categoryId: 's1' });
+    form.type('name', 'Schnitzel');
+    await form.submit();
+    const none = form.http.expectOne('/api/catalog/items');
+    expect(none.request.body).toEqual({ categoryId: 's1', name: 'Schnitzel', priceCents: null });
+    none.flush(
+      { item: { ...cola, id: 'i3', name: 'Schnitzel', priceCents: null } },
+      { status: 201, statusText: 'Created' },
+    );
+    await form.settle();
+  });
+
+  it('saves 0 as a free price, which is not the same as no price', async () => {
+    const free = render({ categoryId: 's1' });
+    free.type('name', 'Water');
+    free.type('price', '0');
+    await free.submit();
+    expect(free.http.expectOne('/api/catalog/items').request.body).toMatchObject({
+      priceCents: 0,
+    });
+  });
+
+  it('still refuses text that is no price', async () => {
+    const form = render({ categoryId: 's1' });
+    form.type('name', 'Water');
+    form.type('price', 'abc');
+    await form.submit();
+
+    expect(form.errors()).toEqual(['Please enter a price like 3.50.']);
+    form.http.expectNone('/api/catalog/items');
+  });
+
+  it('clears the price of an item that had one', async () => {
+    const form = render({ categoryId: 's1', item: cola });
+    form.type('price', '');
+    await form.submit();
+
+    const request = form.http.expectOne('/api/catalog/items/i1');
+    expect(request.request.body).toEqual({ priceCents: null, ifRev: 1 });
+    request.flush({ item: { ...cola, priceCents: null, rev: 2 } });
+  });
+
+  it('says for a choice that an empty price is the price of its item', async () => {
+    const form = render({ categoryId: 's1', parentId: 'i1', parentPriceCents: 900 });
+
+    expect(form.element.querySelector('.mcrs-catalog-hint')!.textContent).toContain(
+      'Leave empty to use the price of the item (9.00).',
+    );
+  });
+
+  it('says for a choice whose item has no price that it then cannot be ordered', async () => {
+    const form = render({ categoryId: 's1', parentId: 'i1', parentPriceCents: null });
+
+    expect(form.element.querySelector('.mcrs-catalog-hint')!.textContent).toContain(
+      'The item has no price either',
+    );
+  });
+});

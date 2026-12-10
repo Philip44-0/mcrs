@@ -27,7 +27,7 @@ export const CATEGORIES: CollectionDef = {
 
 export const ITEMS: CollectionDef = {
   name: 'catalog_items',
-  schemaVersion: 2, // 2: choices (the storage adds the empty column)
+  schemaVersion: 3, // 2: choices (the storage adds the empty column); 3: the price may be empty
   fields: {
     categoryId: 'string',
     parentId: 'string',
@@ -36,7 +36,7 @@ export const ITEMS: CollectionDef = {
     active: 'boolean',
     sortOrder: 'number',
   },
-  migrations: { 2: async () => {} },
+  migrations: { 2: async () => {}, 3: async () => {} },
   indexes: [['categoryId']],
 };
 
@@ -165,7 +165,7 @@ export class Catalog {
 
   async createItem(input: Record<string, unknown>): Promise<CatalogItem> {
     const name = checkName(input.name);
-    const priceCents = checkPrice(input.priceCents);
+    const priceCents = checkOptionalPrice(input.priceCents);
     const parentId =
       input.parentId === undefined || input.parentId === null ? null : String(input.parentId);
     const created = await this.storage.transaction(async (tx) => {
@@ -193,7 +193,7 @@ export class Catalog {
     const ifRev = checkRev(change.ifRev);
     const patch: Partial<ItemRecord> = {};
     if (change.name !== undefined) patch.name = checkName(change.name);
-    if (change.priceCents !== undefined) patch.priceCents = checkPrice(change.priceCents);
+    if (change.priceCents !== undefined) patch.priceCents = checkOptionalPrice(change.priceCents);
     if (change.active !== undefined) patch.active = checkBoolean(change.active, 'active');
     const updated = await this.storage.transaction(async (tx) => {
       const current = await this.itemRecord(id, { tx });
@@ -272,11 +272,10 @@ export class Catalog {
       const parent = await this.items.get(record.parentId, { tx });
       return orderable(record, place, parent);
     }
-    const found = orderable(record, place);
     // An item with choices is not ordered by itself: one of its choices is.
-    return (await this.choicesOf(record, tx)).length === 0
-      ? found
-      : { ...found, available: false, unavailableReason: 'has-choices' };
+    const hasChoices = (await this.choicesOf(record, tx)).length > 0;
+    const found = orderable(record, place, undefined, hasChoices);
+    return hasChoices ? { ...found, available: false, unavailableReason: 'has-choices' } : found;
   }
 
   async listOrderables(subCategoryId: string, request?: unknown): Promise<Orderable[]> {
@@ -288,28 +287,42 @@ export class Catalog {
     // once per item.
     const place = await this.placeOf(subCategoryId);
     const byId = new Map(records.map((record) => [record.id, record]));
+    const withChoices = new Set(
+      records.flatMap((record) => (record.parentId ? [record.parentId] : [])),
+    );
     // The filters see one flat list, choices too (with their `parentId`); nested afterwards.
     const flat = await this.hooks.applyFilters(
       'catalog.items.list',
       records.map((record) =>
-        orderable(record, place, record.parentId ? (byId.get(record.parentId) ?? null) : undefined),
+        orderable(
+          record,
+          place,
+          record.parentId ? (byId.get(record.parentId) ?? null) : undefined,
+          withChoices.has(record.id),
+        ),
       ),
       request,
     );
+    // Something that has no price anywhere is not offered at all (#219).
+    const priced = flat.filter((entry) => entry.unavailableReason !== 'no-price');
     return flat
       .filter((entry) => !entry.parentId)
-      .map((entry) => {
-        const choices = flat.filter((choice) => choice.parentId === entry.id);
-        if (choices.length === 0) return entry;
+      .flatMap((entry) => {
+        const all = flat.filter((choice) => choice.parentId === entry.id);
+        const choices = priced.filter((choice) => choice.parentId === entry.id);
+        if (all.length === 0) return entry.unavailableReason === 'no-price' ? [] : [entry];
+        if (choices.length === 0) return []; // nothing to choose that has a price
         // With every choice switched off there is nothing to tap.
         const some = choices.some((choice) => choice.available);
         const soldOut = choices.every((choice) => choice.unavailableReason === 'sold-out');
         const reason = soldOut ? 'sold-out' : 'inactive';
-        return {
-          ...entry,
-          choices,
-          ...(entry.available && !some ? { available: false, unavailableReason: reason } : {}),
-        };
+        return [
+          {
+            ...entry,
+            choices,
+            ...(entry.available && !some ? { available: false, unavailableReason: reason } : {}),
+          },
+        ];
       });
   }
 
@@ -385,7 +398,7 @@ const item = (record: ItemRecord): CatalogItem => ({
   categoryId: record.categoryId,
   ...(record.parentId ? { parentId: record.parentId } : {}),
   name: record.name,
-  priceCents: record.priceCents,
+  priceCents: record.priceCents ?? null,
   active: record.active,
   sortOrder: record.sortOrder,
   rev: record.rev,
@@ -396,6 +409,11 @@ function checkName(value: unknown): string {
   if (name === '' || [...name].length > MAX_NAME)
     throw new ApiError(400, 'catalog.invalidName', `A name has 1 to ${MAX_NAME} characters.`);
   return name;
+}
+
+/** A price in cents, or null for no price (a missing value is no price too). */
+function checkOptionalPrice(value: unknown): number | null {
+  return value === undefined || value === null ? null : checkPrice(value);
 }
 
 function checkPrice(value: unknown): number {
@@ -429,22 +447,36 @@ interface Place {
 }
 
 /**
- * The item as `catalog@1` hands it out: available when it and both its categories are on, and for a
+ * The item as `catalog@1` hands it out (`hasChoices`: the item is only there to choose from): available when it and both its categories are on, and for a
  * choice its item too (`parent`; null when that is gone).
  */
-function orderable(record: ItemRecord, { sub, top }: Place, parent?: ItemRecord | null): Orderable {
-  const available =
+function orderable(
+  record: ItemRecord,
+  { sub, top }: Place,
+  parent?: ItemRecord | null,
+  hasChoices = false,
+): Orderable {
+  const on =
     record.active &&
     sub?.active !== false &&
     top?.active !== false &&
     (parent === undefined || parent?.active === true);
+  // A choice without a price of its own costs what its item costs; an item that is only there to
+  // choose from needs no price. Anything else without a price cannot be ordered, and never costs 0.
+  const price = record.priceCents ?? parent?.priceCents ?? null;
+  const noPrice = price === null && !hasChoices;
+  const available = on && !noPrice;
   return {
     id: record.id,
     ...(record.parentId ? { parentId: record.parentId } : {}),
     name: record.name,
-    priceCents: record.priceCents,
+    priceCents: price ?? 0,
     available,
-    ...(available ? {} : { unavailableReason: 'inactive' }),
+    ...(noPrice
+      ? { unavailableReason: 'no-price' }
+      : available
+        ? {}
+        : { unavailableReason: 'inactive' }),
     path: [top?.name, sub?.name].filter((name): name is string => typeof name === 'string'),
   };
 }

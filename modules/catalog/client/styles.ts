@@ -30,6 +30,11 @@ export const CATALOG_FORM_STYLES = `
     color: var(--mcrs-color-danger);
     font-weight: 400;
   }
+  .mcrs-catalog-hint {
+    color: var(--mcrs-color-muted);
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
   input[aria-invalid='true'] {
     border-color: var(--mcrs-color-danger);
   }
