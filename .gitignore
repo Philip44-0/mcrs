@@ -43,3 +43,6 @@ yarn-error.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Other
+/docs/rksv-annex-summary.md
