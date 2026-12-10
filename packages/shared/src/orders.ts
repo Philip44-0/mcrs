@@ -62,6 +62,18 @@ export interface SentOrder {
   lines: BillLine[];
 }
 
+/** At most this many parts in one payment (a merged row has one line per order). */
+export const MAX_PAY_PARTS = 100;
+
+/**
+ * Some pieces of a line that are paid now, in the body of paying (`lines`, spec 13.3, step 6b): the
+ * line's id and how many of its pieces.
+ */
+export interface PayPart {
+  lineId: string;
+  qty: number;
+}
+
 /** A paid bill: the answer of paying and the payload of the event `orders.bill.paid`. */
 export interface PaidBill {
   id: string;

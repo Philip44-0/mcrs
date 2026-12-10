@@ -3,7 +3,7 @@ import { ApiError, Reject, type Tx } from '@mcrs/shared';
 import { cancelLines } from './cancel';
 import { paidBills } from './paid-bills';
 import { listNoted, noteBill, parseName, settleBill } from './note';
-import { parseTip, payBill } from './pay';
+import { parseParts, parseTip, payBill } from './pay';
 import { parseOrder, sendOrder } from './send';
 import type {
   AuthUser,
@@ -222,6 +222,7 @@ const orders: ServerModule = {
           String(request.params.billId),
           user.id,
           parseTip(request.body),
+          parseParts(request.body),
         );
         response.json({ bill });
       },
