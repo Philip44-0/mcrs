@@ -12,6 +12,11 @@ export interface ListRow {
   readonly index: number;
   /** How many entries the list has. */
   readonly count: number;
+  /**
+   * True when the entries are stacked in one column (so up and down are the directions), false or
+   * missing when they are tiles in a grid read left to right.
+   */
+  readonly vertical?: boolean;
   /** Moves the entry to another position (0 … count-1) and saves the new order. */
   move(toIndex: number): Promise<void>;
 }

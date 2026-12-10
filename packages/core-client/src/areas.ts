@@ -72,7 +72,9 @@ export function areaGuard(area: GuardedArea): CanActivateFn {
 
 /**
  * The page at /admin and at /waiter: the entries that modules put into `area.menu.admin` or
- * `area.menu.waiter`, or a note while no installed module has a page there.
+ * `area.menu.waiter`, or a note while no installed module has a page there. An admin can move the
+ * entries of the admin page (one column) when a module such as `reorder` offers the controls; the
+ * order is kept in this browser.
  */
 @Component({
   selector: 'mcrs-area-home',
@@ -81,7 +83,10 @@ export function areaGuard(area: GuardedArea): CanActivateFn {
   template: `
     <h1>{{ title() | t }}</h1>
     <nav class="mcrs-area-menu">
-      <mcrs-slot [name]="'area.menu.' + area()" />
+      <mcrs-slot
+        [name]="'area.menu.' + area()"
+        [sortable]="area() === 'admin' ? 'admin' : undefined"
+      />
     </nav>
     @if (empty()) {
       <p class="mcrs-area-empty">{{ 'core.area.empty' | t }}</p>
@@ -91,7 +96,8 @@ export function areaGuard(area: GuardedArea): CanActivateFn {
     h1 {
       font-size: 1.25rem;
     }
-    .mcrs-area-menu {
+    .mcrs-area-menu,
+    .mcrs-area-menu > mcrs-slot {
       display: grid;
       gap: var(--mcrs-space-2);
     }

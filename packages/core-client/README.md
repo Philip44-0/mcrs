@@ -49,7 +49,7 @@ export default catalog;
   `{ provide: AREA_ACCESS, multi: true, useValue: { area: 'admin', canActivate } }` in `providers`.
 - HTTP interceptors go into `providers` with `{ provide: HTTP_INTERCEPTORS, useClass, multi: true }`
   (the app uses `withInterceptorsFromDi()`).
-- `/admin` and `/waiter` have a home page that lists `area.menu.admin` / `area.menu.waiter`.
+- `/admin` and `/waiter` have a home page that lists `area.menu.admin` / `area.menu.waiter`. With a module in `list.row.controls` (reorder) the admin entries can be moved; the order is kept in the browser. Any slot outlet can do the same with `<mcrs-slot name="…" sortable="key" />`.
 - Texts: `provideTranslations({ '<id>.key': 'English text' })` in `providers`, `{{ '<id>.key' | t }}`
   in templates.
 - Settings sections: `provideSettingsSection({ id, titleKey, scope, roles, component })` in

@@ -160,6 +160,26 @@ describe('the reorder buttons in a list', () => {
   });
 });
 
+describe('a list in one column', () => {
+  it('keeps the left and right arrows for tiles in a grid', async () => {
+    const { fixture } = render({});
+
+    expect(fixture.nativeElement.querySelector('.mcrs-reorder-earlier')?.textContent).toContain(
+      '◀',
+    );
+    expect(fixture.nativeElement.querySelector('.mcrs-reorder-later')?.textContent).toContain('▶');
+  });
+
+  it('has arrows that point up and down', async () => {
+    const { fixture } = render({ vertical: true });
+
+    expect(fixture.nativeElement.querySelector('.mcrs-reorder-earlier')?.textContent).toContain(
+      '▲',
+    );
+    expect(fixture.nativeElement.querySelector('.mcrs-reorder-later')?.textContent).toContain('▼');
+  });
+});
+
 describe('dragging in a list', () => {
   it('gives every tile a grip and connects the tiles to one drop list', async () => {
     const { page } = await openList();
