@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { LiveService, TranslatePipe } from '@mcrs/core-client';
 import type { WaiterTable } from '@mcrs/shared';
 import { debounceTime, firstValueFrom } from 'rxjs';
+import { DraftService } from './draft.service';
 
 /**
  * `/waiter/tables` (spec 13.2, 13.3): the active tables as big tiles in their order. A table with an
@@ -36,6 +37,11 @@ import { debounceTime, firstValueFrom } from 'rxjs';
                 <span class="mcrs-orders-label">{{ table.label }}</span>
                 @if (table.openBillId !== null) {
                   <span class="mcrs-orders-badge">{{ 'orders.openBill' | t }}</span>
+                }
+                @if (draft.count(table.id) > 0) {
+                  <span class="mcrs-orders-badge mcrs-orders-unsent">{{
+                    'orders.unsent' | t
+                  }}</span>
                 }
               </a>
             }
@@ -89,6 +95,11 @@ import { debounceTime, firstValueFrom } from 'rxjs';
       font-size: 0.8125rem;
       font-weight: 600;
     }
+    .mcrs-orders-unsent {
+      background: transparent;
+      border: 1px solid var(--mcrs-color-accent);
+      color: var(--mcrs-color-accent);
+    }
     .mcrs-orders-error {
       margin: 0;
       color: var(--mcrs-color-danger);
@@ -112,6 +123,8 @@ import { debounceTime, firstValueFrom } from 'rxjs';
 })
 export class WaiterTablesPage implements OnInit {
   private readonly http = inject(HttpClient);
+  /** This phone's own drafts: the marker needs no request and works offline. */
+  protected readonly draft = inject(DraftService);
   protected readonly list = signal<WaiterTable[] | undefined>(undefined);
   protected readonly failed = signal(false);
 

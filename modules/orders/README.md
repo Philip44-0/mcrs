@@ -9,14 +9,16 @@ safe retries, and paying.
 ## Table selection
 
 `/waiter/tables` (also the "Tables" entry on the waiter home page) shows the active tables as big
-tiles in their order. A table with an open bill is highlighted with an "Open bill" badge. Tapping a
+tiles in their order. A table with an open bill is highlighted with an "Open bill" badge. A table whose draft has items on this phone also shows a
+"Not sent" badge (no number; other phones do not show it). Tapping a
 table opens its category list at `/waiter/t/:tableId`, which the catalog module provides.
 
 ## The draft bill
 
 `DraftService` holds the lines of every table that are not sent yet (signals). The same item again
 raises its quantity. Every change is mirrored to local storage under `mcrs.orders.drafts` and restored
-on load, so a refresh keeps the draft; other tabs follow. Nothing goes to the server before sending.
+on load, so a refresh keeps the draft; other tabs follow. Nothing goes to the server before sending. In the bill view, **Clear all** (under the new lines) asks
+first and then forgets the table's whole draft; sent lines are never touched.
 
 Other modules use it through `ORDER_DRAFT` from `@mcrs/core-client` (`add`, `quantity`); the catalog's
 item tiles do so. They never import this module.

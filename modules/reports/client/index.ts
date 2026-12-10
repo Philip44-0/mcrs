@@ -40,7 +40,7 @@ const reports: ClientModule = {
       area: 'admin',
       path: 'reports',
       loadComponent: () => import('./reports.page').then((m) => m.ReportsPage),
-      data: { parent: '/admin' },
+      data: { parent: '/admin', back: 'history' },
     },
   ],
   slots: [

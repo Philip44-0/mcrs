@@ -95,6 +95,14 @@ function refused(error: unknown): boolean {
               </li>
             }
           </ul>
+          <button
+            type="button"
+            class="mcrs-orders-clear-all"
+            [disabled]="sending()"
+            (click)="clearAll()"
+          >
+            {{ 'orders.clearAll' | t }}
+          </button>
         }
       </section>
 
@@ -255,6 +263,19 @@ function refused(error: unknown): boolean {
     .mcrs-orders-sent-line .mcrs-orders-line-sum {
       grid-row: 1;
     }
+    .mcrs-orders-clear-all {
+      justify-self: start;
+      min-height: var(--mcrs-tap-target);
+      padding: 0 var(--mcrs-space-3);
+      border: 1px solid var(--mcrs-color-danger);
+      border-radius: var(--mcrs-radius);
+      background: transparent;
+      color: var(--mcrs-color-danger);
+      font: inherit;
+    }
+    .mcrs-orders-clear-all:disabled {
+      opacity: 0.5;
+    }
     .mcrs-orders-empty {
       margin: 0;
       color: var(--mcrs-color-muted);
@@ -404,6 +425,18 @@ export class BillPage implements BillContext {
 
   protected key(line: DraftLine): string {
     return lineKey(line);
+  }
+
+  /** Forgets every new line of this table, after a warning. Sent lines are never touched. */
+  protected async clearAll(): Promise<void> {
+    const tableId = this.id();
+    const ok = await this.dialogs.confirm({
+      title: this.translate.t('orders.clearAll.title', { table: this.heading() || tableId }),
+      message: this.translate.t('orders.clearAll.message'),
+      confirmLabel: this.translate.t('orders.clearAll'),
+      danger: true,
+    });
+    if (ok) this.draft.clear(tableId);
   }
 
   protected change(line: DraftLine, delta: number): void {
