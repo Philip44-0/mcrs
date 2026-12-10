@@ -67,20 +67,25 @@ export const SHELL_BOTTOM = slotToken('shell.bottom');
     .mcrs-slot-entry {
       display: contents;
     }
+    /* One box around the entry and its controls: the entry's own border goes on the controls' side. */
     .mcrs-slot-row {
       display: flex;
       align-items: stretch;
-      gap: var(--mcrs-space-2);
     }
     .mcrs-slot-row > .mcrs-slot-entry {
       display: block;
       flex: 1;
       min-width: 0;
     }
+    :host ::ng-deep .mcrs-slot-row > .mcrs-slot-entry a {
+      border-right-width: 0;
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
     .mcrs-slot-row > mcrs-slot {
       display: flex;
       border: 1px solid var(--mcrs-color-border);
-      border-radius: var(--mcrs-radius);
+      border-radius: 0 var(--mcrs-radius) var(--mcrs-radius) 0;
       background: var(--mcrs-color-surface);
       overflow: hidden;
     }
