@@ -8,10 +8,11 @@ import type { Tx } from './storage';
 export interface Orderable {
   id: string;
   name: string;
+  /** What it costs now (a choice without a price of its own: the price of its item). */
   priceCents: number;
   /** False when the item, its sub-category or its category is deactivated, or a filter says so. */
   available: boolean;
-  unavailableReason?: 'inactive' | 'sold-out' | string;
+  unavailableReason?: 'inactive' | 'sold-out' | 'no-price' | string;
   /** Names of the category and the sub-category, for example ["Drinks", "Soft drinks"]. */
   /** For a choice: the item it belongs to. What is counted per item (stock) is counted there. */
   parentId?: string;
@@ -52,7 +53,11 @@ export interface CatalogItem {
   /** For a choice of an item: that item. */
   parentId?: string;
   name: string;
-  priceCents: number;
+  /**
+   * The price as saved, in cents. Null is no price (0 is free): a choice then uses the price of its
+   * item, and something without any price cannot be ordered (`unavailableReason: 'no-price'`).
+   */
+  priceCents: number | null;
   active: boolean;
   sortOrder: number;
   /** Goes up with every change; send it back as `ifRev` to detect changes made meanwhile. */

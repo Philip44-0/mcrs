@@ -31,6 +31,8 @@ interface Tile {
   /** Where tapping leads; null for items. */
   link: string | null;
   price: string | null;
+  /** Nothing is saved that gives it a price: waiters cannot order it. */
+  noPrice: boolean;
   /** How many choices an item has; null where there can be none. */
   choices: number | null;
   /** The entry's own switch. */
@@ -89,6 +91,9 @@ interface Tile {
                   <span class="mcrs-catalog-name">{{ tile.name }}</span>
                   @if (tile.price; as price) {
                     <span class="mcrs-catalog-price">{{ price }}</span>
+                  }
+                  @if (tile.noPrice) {
+                    <span class="mcrs-catalog-note">{{ 'catalog.noPrice' | t }}</span>
                   }
                   @if (!tile.available) {
                     <span class="mcrs-catalog-note">{{ 'catalog.item.unavailable' | t }}</span>
@@ -459,7 +464,11 @@ export class CatalogAdminPage {
           // The full name is what everybody reads, so it starts with the item's.
           ...(this.parent === null
             ? {}
-            : { parentId: this.parent.id, name: `${this.parent.name} ` }),
+            : {
+                parentId: this.parent.id,
+                name: `${this.parent.name} `,
+                parentPriceCents: this.parent.priceCents,
+              }),
         },
       }).closed;
       if (item === undefined) return;
@@ -481,7 +490,13 @@ export class CatalogAdminPage {
     const item = await this.dialogs.open<CatalogItem, ItemFormData>(ItemForm, {
       title: this.translate.t('catalog.editItem'),
       size: 'small',
-      data: { categoryId: this.subCategoryId, item: current },
+      data: {
+        categoryId: this.subCategoryId,
+        item: current,
+        ...(current.parentId
+          ? { parentPriceCents: this.items.get(current.parentId)?.priceCents ?? null }
+          : {}),
+      },
     }).closed;
     if (item === undefined) return;
     this.tiles.update((tiles) =>
@@ -634,6 +649,7 @@ export class CatalogAdminPage {
       name: category.name,
       link,
       price: null,
+      noPrice: false,
       choices: null,
       active: category.active,
       available: category.active && this.parentsOn,
@@ -649,13 +665,18 @@ export class CatalogAdminPage {
     const choices = item.parentId
       ? null
       : [...this.items.values()].filter((other) => other.parentId === item.id).length;
+    const price =
+      item.priceCents ??
+      (item.parentId ? (this.items.get(item.parentId)?.priceCents ?? null) : null);
     return {
       id: item.id,
       kind: 'item',
       name: item.name,
       link: null,
-      // An item with choices is not ordered by itself: its price counts for nobody.
-      price: choices ? null : formatPrice(item.priceCents),
+      // An item with choices is not ordered by itself: its price is only the default of its choices.
+      // A choice without a price of its own costs what its item costs.
+      price: choices || price === null ? null : formatPrice(price),
+      noPrice: price === null && !choices,
       choices,
       active: item.active,
       available: item.active && this.parentsOn,

@@ -150,10 +150,10 @@ describe('items', () => {
     expect(answer.body.error.code).toBe('catalog.notASubCategory');
   });
 
-  it('need a price of whole cents, from 0 to 100000.00', async () => {
+  it('need a price of whole cents, from 0 to 100000.00, or none (#219)', async () => {
     const { call, soft } = await menu();
 
-    for (const priceCents of [-1, 1.5, '350', 10_000_001, null])
+    for (const priceCents of [-1, 1.5, '350', 10_000_001])
       expect(
         (await call('POST', '/items', 'admin', { categoryId: soft.id, name: 'X', priceCents })).body
           .error.code,

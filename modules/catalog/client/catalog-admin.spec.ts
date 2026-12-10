@@ -577,3 +577,70 @@ describe('catalog admin: choices of an item (#180)', () => {
     expect(app.dialogs.confirmed[0]?.message).toBe('Its 1 choices are deleted with it.');
   });
 });
+
+describe('catalog admin: optional prices (#219)', () => {
+  const schnitzel: CatalogItem = { ...cola, id: 'i2', name: 'Schnitzel', priceCents: 900 };
+  const salad: CatalogItem = {
+    ...cola,
+    id: 'v2',
+    parentId: 'i2',
+    name: 'Schnitzel with salad',
+    priceCents: null,
+  };
+  const base = {
+    'GET /api/catalog/categories/c1': { category: drinks },
+    'GET /api/catalog/categories/s1': { category: soft },
+  };
+  const notes = (page: HTMLElement) =>
+    [...page.querySelectorAll('.mcrs-catalog-note')].map((note) => note.textContent?.trim());
+
+  it('warns on an item without a price and without choices', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1', {
+      ...base,
+      'GET /api/catalog/categories/s1/items': { items: [{ ...cola, priceCents: null }] },
+    });
+
+    expect(notes(page)).toEqual(['No price: waiters cannot order this']);
+    expect(app.tiles(page)).toEqual(['Cola', '+ New item']);
+  });
+
+  it('shows the price of the item on a choice without a price, and no warning', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1/i2', {
+      ...base,
+      'GET /api/catalog/categories/s1/items': { items: [schnitzel, salad] },
+    });
+
+    expect(app.tiles(page)).toEqual(['Schnitzel with salad 9.00', '+ New choice']);
+    expect(notes(page)).toEqual([]);
+  });
+
+  it('warns on a choice when its item has no price either', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1/i2', {
+      ...base,
+      'GET /api/catalog/categories/s1/items': {
+        items: [{ ...schnitzel, priceCents: null }, salad],
+      },
+    });
+
+    expect(notes(page)).toEqual(['No price: waiters cannot order this']);
+  });
+
+  it('gives the form of a new choice the price of its item', async () => {
+    const app = await start();
+    const page = await app.open('/admin/catalog/c1/s1/i2', {
+      ...base,
+      'GET /api/catalog/categories/s1/items': { items: [schnitzel] },
+    });
+    app.dialogs.next = undefined;
+
+    page.querySelector<HTMLButtonElement>('.mcrs-catalog-add')!.click();
+    await app.respond({});
+
+    expect(app.dialogs.opened[0]?.options).toMatchObject({
+      data: { parentId: 'i2', parentPriceCents: 900 },
+    });
+  });
+});
