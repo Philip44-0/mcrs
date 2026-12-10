@@ -236,7 +236,13 @@ const orders: ServerModule = {
       handler: async (request, response) => {
         const name = parseName(request.body);
         const user = response.locals.user as AuthUser;
-        const bill = await noteBill(deps, String(request.params.billId), user.id, name);
+        const bill = await noteBill(
+          deps,
+          String(request.params.billId),
+          user.id,
+          name,
+          parseParts(request.body),
+        );
         response.json({ bill });
       },
     });

@@ -1,4 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { BILL_CONTEXT, TranslatePipe } from '@mcrs/core-client';
@@ -30,15 +31,69 @@ function parseAmount(text: string): number | null {
  */
 @Component({
   selector: 'mcrs-orders-pay-button',
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <ng-template #chooser>
+      <button
+        type="button"
+        class="mcrs-orders-pay-some"
+        [attr.aria-pressed]="choosing()"
+        (click)="toggleChoosing()"
+      >
+        {{
+          (asking()
+            ? choosing()
+              ? 'orders.pay.all'
+              : 'orders.pay.some'
+            : choosing()
+              ? 'orders.noteBill.all'
+              : 'orders.noteBill.some'
+          ) | t
+        }}
+      </button>
+      @if (choosing()) {
+        <ul class="mcrs-orders-parts">
+          @for (row of rows(); track row.key; let index = $index) {
+            <li class="mcrs-orders-part">
+              <span class="mcrs-orders-part-name">
+                {{ row.name }}
+                <small>{{ money(row.priceCents) }}</small>
+              </span>
+              <button
+                type="button"
+                class="mcrs-orders-part-less"
+                [attr.aria-label]="'orders.pay.less' | t: { name: row.name }"
+                [disabled]="(chosen()[index] ?? 0) === 0"
+                (click)="step(index, -1)"
+              >
+                −
+              </button>
+              <span class="mcrs-orders-part-qty">{{ chosen()[index] ?? 0 }} / {{ row.qty }}</span>
+              <button
+                type="button"
+                class="mcrs-orders-part-more"
+                [attr.aria-label]="'orders.pay.more' | t: { name: row.name }"
+                [disabled]="(chosen()[index] ?? 0) >= row.qty"
+                (click)="step(index, 1)"
+              >
+                +
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </ng-template>
     @if (error(); as key) {
       <p class="mcrs-orders-pay-error" role="alert">{{ key | t }}</p>
     }
     @if (partDone(); as part) {
       <p class="mcrs-orders-pay-part-done" role="status">
-        {{ 'orders.pay.partDone' | t: { amount: money(part.totalCents) } }}
+        @if (part.notedFor !== null) {
+          {{ 'orders.pay.partNoted' | t: { amount: money(part.totalCents), name: part.notedFor } }}
+        } @else {
+          {{ 'orders.pay.partDone' | t: { amount: money(part.totalCents) } }}
+        }
       </p>
     }
     @if (done(); as done) {
@@ -83,47 +138,7 @@ function parseAmount(text: string): number | null {
             <span>{{ 'orders.pay.total' | t }}</span>
             <strong>{{ money(total()) }}</strong>
           </p>
-          <button
-            type="button"
-            class="mcrs-orders-pay-some"
-            [attr.aria-pressed]="choosing()"
-            (click)="toggleChoosing()"
-          >
-            {{ (choosing() ? 'orders.pay.all' : 'orders.pay.some') | t }}
-          </button>
-          @if (choosing()) {
-            <ul class="mcrs-orders-parts">
-              @for (row of rows(); track row.key; let index = $index) {
-                <li class="mcrs-orders-part">
-                  <span class="mcrs-orders-part-name">
-                    {{ row.name }}
-                    <small>{{ money(row.priceCents) }}</small>
-                  </span>
-                  <button
-                    type="button"
-                    class="mcrs-orders-part-less"
-                    [attr.aria-label]="'orders.pay.less' | t: { name: row.name }"
-                    [disabled]="(chosen()[index] ?? 0) === 0"
-                    (click)="step(index, -1)"
-                  >
-                    −
-                  </button>
-                  <span class="mcrs-orders-part-qty"
-                    >{{ chosen()[index] ?? 0 }} / {{ row.qty }}</span
-                  >
-                  <button
-                    type="button"
-                    class="mcrs-orders-part-more"
-                    [attr.aria-label]="'orders.pay.more' | t: { name: row.name }"
-                    [disabled]="(chosen()[index] ?? 0) >= row.qty"
-                    (click)="step(index, 1)"
-                  >
-                    +
-                  </button>
-                </li>
-              }
-            </ul>
-          }
+          <ng-container *ngTemplateOutlet="chooser" />
           <label>
             <span>{{ 'orders.pay.agreed' | t }}</span>
             <input
@@ -195,6 +210,13 @@ function parseAmount(text: string): number | null {
       }
       @if (noting()) {
         <form class="mcrs-orders-note-panel" (submit)="$event.preventDefault(); note()">
+          @if (choosing()) {
+            <p class="mcrs-orders-pay-big mcrs-orders-pay-total">
+              <span>{{ 'orders.pay.total' | t }}</span>
+              <strong>{{ money(total()) }}</strong>
+            </p>
+          }
+          <ng-container *ngTemplateOutlet="chooser" />
           <label>
             <span>{{ 'orders.noteBill.who' | t }}</span>
             <input
@@ -205,7 +227,7 @@ function parseAmount(text: string): number | null {
               (input)="payer.set($any($event.target).value)"
             />
           </label>
-          <p>{{ 'orders.noteBill.hint' | t }}</p>
+          <p>{{ (choosing() ? 'orders.noteBill.hintPart' : 'orders.noteBill.hint') | t }}</p>
           @if (bill.newCount() > 0) {
             <p class="mcrs-orders-pay-error">
               {{ 'orders.payUnsent' | t: { count: bill.newCount() } }}
@@ -215,7 +237,12 @@ function parseAmount(text: string): number | null {
             <button
               type="button"
               class="mcrs-orders-note-confirm"
-              [disabled]="payer().trim() === '' || bill.pending() || paying()"
+              [disabled]="
+                payer().trim() === '' ||
+                bill.pending() ||
+                paying() ||
+                (choosing() && chosenCount() === 0)
+              "
               (click)="note()"
             >
               {{ 'orders.noteBill.confirm' | t }}
@@ -372,7 +399,9 @@ export class PayButton {
   /** How many pieces of each row are chosen, by the row's place. */
   protected readonly chosen = signal<number[]>([]);
   /** After a part was paid: what was paid, until the next action. */
-  protected readonly partDone = signal<{ totalCents: number } | null>(null);
+  protected readonly partDone = signal<{ totalCents: number; notedFor: string | null } | null>(
+    null,
+  );
 
   /** The sent lines as rows (the same item from several orders is one row, as on the bill). */
   protected readonly rows = computed(() =>
@@ -492,7 +521,16 @@ export class PayButton {
     const billId = this.bill.billId();
     const name = this.payer().trim();
     if (billId === null || name === '' || this.bill.pending() || this.paying()) return;
-    await this.closeBill(this.bill.tableId(), billId, 'note', { name });
+    const parts = this.choosing() ? this.parts() : null;
+    await this.closeBill(
+      this.bill.tableId(),
+      billId,
+      'note',
+      { name, ...(parts === null ? {} : { lines: parts }) },
+      0,
+      parts === null ? null : this.total(),
+      name,
+    );
   }
 
   /** Closes the bill on the server, forgets the draft and goes back, after showing any change. */
@@ -503,6 +541,7 @@ export class PayButton {
     body: object,
     changeCents = 0,
     partCents: number | null = null,
+    notedFor: string | null = null,
   ): Promise<void> {
     this.paying.set(true);
     this.error.set(null);
@@ -513,11 +552,13 @@ export class PayButton {
       if (partCents !== null) {
         // A part: the bill stays open with the rest, and so does what was ordered but not sent.
         this.asking.set(false);
+        this.noting.set(false);
+        this.payer.set('');
         this.choosing.set(false);
         this.chosen.set([]);
         await this.bill.reload();
         if (changeCents > 0) this.done.set({ changeCents, part: true });
-        this.partDone.set({ totalCents: partCents });
+        this.partDone.set({ totalCents: partCents, notedFor });
         return;
       }
       this.draft.clear(tableId);
