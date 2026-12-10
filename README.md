@@ -49,6 +49,7 @@ Modules talk to each other through contracts, events and hooks and never touch e
 | [Styling](docs/styling.md)                         | Design tokens and layout rules for module authors          |
 | [Translating](docs/translating.md)                 | Texts and languages                                        |
 | [Releasing](docs/releasing.md)                     | How a release is made                                      |
+| [Fiscal requirements](docs/fiscal-requirements.md) | What a fiscal till needs and what MCRS lacks               |
 | [Specification](docs/specification.md)             | The full design: contracts, events, every module           |
 | [Contributing](docs/CONTRIBUTING.md)               | Branches, commits, labels and the checks that have to pass |
 
