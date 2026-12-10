@@ -8,7 +8,8 @@ only; without it the lists keep their stored order.
 - The buttons call `move()` of the row (`LIST_ROW` from `@mcrs/core-client`). The list's own module
   saves the new order through its reorder endpoint, and its live update (`catalog.changed`,
   `tables.changed`) shows the new order to waiters at once.
-- With a mouse or pen there is a grip (⠿): drag the tile to its new place. The module uses the
+- A grip (⠿) on every device: drag the tile by it to its new place, with a mouse, a pen or a finger.
+  The grip has `touch-action: none`, so dragging it does not scroll the page. The module uses the
   Angular CDK (`createDropListRef`, `createDragRef`) on the elements around its slot: the element
   around the slot is the row, its parent the list. A drop saves the whole new order in one request.
-  Touch screens show no grip; the buttons are always there, also for the keyboard.
+  The buttons are always there too, also for the keyboard.

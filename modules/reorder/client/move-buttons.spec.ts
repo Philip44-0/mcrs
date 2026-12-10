@@ -10,7 +10,7 @@ import {
   type ClientModule,
   type ListRow,
 } from '@mcrs/core-client';
-import { CAN_DRAG, DragLists } from './drag-lists';
+import { DragLists } from './drag-lists';
 import reorder from './index';
 import { MoveButtons } from './move-buttons';
 
@@ -67,13 +67,10 @@ const things: ClientModule = {
   routes: [{ area: 'admin', path: 'things', loadComponent: () => Promise.resolve(ThingsPage) }],
 };
 
-async function openList(canDrag?: boolean) {
+async function openList() {
   saved = [];
   TestBed.configureTestingModule({
-    providers: [
-      provideClientModules([things, reorder]),
-      ...(canDrag === undefined ? [] : [{ provide: CAN_DRAG, useValue: canDrag }]),
-    ],
+    providers: [provideClientModules([things, reorder])],
   });
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl('/admin/things');
@@ -163,9 +160,9 @@ describe('the reorder buttons in a list', () => {
   });
 });
 
-describe('dragging in a list (mouse)', () => {
+describe('dragging in a list', () => {
   it('gives every tile a grip and connects the tiles to one drop list', async () => {
-    const { page } = await openList(true);
+    const { page } = await openList();
     const tiles = [...page.querySelectorAll<HTMLElement>('.thing')];
     const lists = TestBed.inject(DragLists);
 
@@ -177,7 +174,7 @@ describe('dragging in a list (mouse)', () => {
   });
 
   it('saves a drop at once with the whole new order', async () => {
-    const { page } = await openList(true);
+    const { page } = await openList();
     const tiles = [...page.querySelectorAll<HTMLElement>('.thing')];
     const lists = TestBed.inject(DragLists);
     const drop = lists.dropListOf(tiles[0]!.parentElement!)!;
@@ -199,15 +196,17 @@ describe('dragging in a list (mouse)', () => {
     expect(saved).toEqual([['Wine', 'Drinks', 'Food']]);
   });
 
-  it('has no grip on touch screens, only the buttons', async () => {
-    const { page } = await openList(false);
+  it('has the grip on touch screens too, which must not scroll the page while it is dragged', async () => {
+    const { page } = await openList();
+    const grip = page.querySelector<HTMLElement>('.mcrs-reorder-grip')!;
 
-    expect(page.querySelector('.mcrs-reorder-grip')).toBeNull();
+    expect(grip).not.toBeNull();
+    expect(grip.style.touchAction).toBe('none');
     expect(page.querySelectorAll('.mcrs-reorder-earlier')).toHaveLength(3);
   });
 
   it('lets go of the list when the page closes', async () => {
-    const { page, harness } = await openList(true);
+    const { page, harness } = await openList();
     const container = page.querySelector<HTMLElement>('.thing')!.parentElement!;
     const lists = TestBed.inject(DragLists);
 

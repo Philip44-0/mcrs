@@ -1,4 +1,4 @@
-import { Injectable, InjectionToken, Injector, inject } from '@angular/core';
+import { Injectable, Injector, inject } from '@angular/core';
 import {
   createDragRef,
   createDropListRef,
@@ -6,12 +6,6 @@ import {
   type DropListRef,
 } from '@angular/cdk/drag-drop';
 import type { ListRow } from '@mcrs/core-client';
-
-/** Whether this device drags with a mouse or a pen (`pointer: fine`). Touch keeps the buttons. */
-export const CAN_DRAG = new InjectionToken<boolean>('mcrs reorder can drag', {
-  providedIn: 'root',
-  factory: () => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches,
-});
 
 interface List {
   drop: DropListRef;
