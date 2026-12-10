@@ -9,7 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { LIST_ROW, TranslatePipe } from '@mcrs/core-client';
-import { CAN_DRAG, DragLists } from './drag-lists';
+import { DragLists } from './drag-lists';
 
 /**
  * Two buttons on every row of a sortable list (slot `list.row.controls`, spec 11.2): one place
@@ -17,24 +17,24 @@ import { CAN_DRAG, DragLists } from './drag-lists';
  * catalog's or the tables' reorder endpoint), and the live update shows it to waiters at once. The
  * lists are grids of tiles read left to right, hence the arrows to the left and right.
  *
- * With a mouse or pen there is also a grip: the whole tile can be dragged to its new place (Angular
- * CDK, see DragLists). The buttons stay for touch and keyboard.
+ * There is also a grip, with a mouse, a pen or a finger: the whole tile can be dragged to its new
+ * place (Angular CDK, see DragLists). The grip does not scroll the page (`touch-action: none`); the
+ * rest of the tile does. The buttons stay for the keyboard and for anybody who prefers them.
  */
 @Component({
   selector: 'mcrs-reorder-move',
   imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (canDrag) {
-      <span
-        #grip
-        class="mcrs-reorder-grip"
-        role="img"
-        [attr.aria-label]="'reorder.drag' | t"
-        [title]="'reorder.drag' | t"
-        >⠿</span
-      >
-    }
+    <span
+      #grip
+      class="mcrs-reorder-grip"
+      style="touch-action: none"
+      role="img"
+      [attr.aria-label]="'reorder.drag' | t"
+      [title]="'reorder.drag' | t"
+      >⠿</span
+    >
     <button
       type="button"
       class="mcrs-reorder-button mcrs-reorder-earlier"
@@ -96,7 +96,6 @@ import { CAN_DRAG, DragLists } from './drag-lists';
 export class MoveButtons {
   protected readonly row = inject(LIST_ROW);
   protected readonly moving = signal(false);
-  protected readonly canDrag = inject(CAN_DRAG);
   private readonly grip = viewChild<ElementRef<HTMLElement>>('grip');
 
   constructor() {
