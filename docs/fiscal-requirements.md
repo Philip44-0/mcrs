@@ -14,12 +14,17 @@ build a fiscal module. The work is tracked in the milestone **M11 - Fiscal Suppo
 ## Does it apply to you?
 
 Rules differ by country. This page uses Austria as the example, because the first users are there.
-The duty to use a registered electronic till comes from the Bundesabgabenordnung (BAO, section 131b),
-not from the RKSV. As far as we know it applies when the yearly turnover is at least 15,000 euro and
-the cash turnover at least 7,500 euro, with exceptions, for example small club festivals and sales
-outdoors without a fixed place. The RKSV is the technical regulation that says how such a till must
-work. Many clubs and fire brigades fall under an exception. Confirm that once, in writing, before
-anything else.
+The duty to use an electronic till comes from the Bundesabgabenordnung (BAO, section 131b, checked
+in the RIS on 10 December 2026), not from the RKSV. It applies per business (Betrieb) when the yearly
+turnover is **15,000 euro** and the cash turnover is **more than 7,500 euro** a year. "Cash
+turnover" also counts payments by debit or credit card, other electronic payments, cheques and the
+operator's own vouchers. The duty starts with the fourth month after the period in which the limits
+were first exceeded. The RKSV is the technical regulation that says how such a till must work.
+
+Section 131b itself has no exception for club festivals. Exceptions, for example small club festivals
+and sales outdoors without a fixed place, exist, but we did not check where they are written or
+how they are limited. Many clubs and fire brigades may fall under one. Confirm that once, in
+writing, with the tax office or a tax advisor, before anything else.
 
 Germany (KassenSichV, TSE) and other countries have their own rules. A module for another country
 follows the same shape: sign every receipt, keep the records unchangeable, export them for an audit.
