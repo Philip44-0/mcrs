@@ -83,6 +83,17 @@ reports). The waiter stays on the bill with the rest; repeat for the next group.
 
 API: `POST /api/orders/bills/:billId/pay` takes `lines: [{ lineId, qty }]` besides `tipCents`. **Note** takes the same `lines`, so a group that pays later can be noted for its pieces while the others pay or are noted too, in any order.
 
+## Moving and joining
+
+**Move** (next to **Pay**) is for guests who change tables or join another group. A sheet picks the
+table; a question follows. A free table gets the whole bill. A table with an open bill gets the lines
+of this one, and the old bill is closed as `merged` (no revenue, no receipt). The waiter lands on the
+bill of the new table, and the unsent items of this phone go along. A join cannot be undone; **Pay
+only some items** is how a group leaves a joined bill again.
+
+API: `POST /api/orders/bills/:billId/move` `{ tableId }` → `{ bill: { id, tableId }, joined }`; guard
+`orders.bill.moving`, event `orders.bill.moved`.
+
 ## Noting instead of paying
 
 **Note**, next to **Pay**, is for somebody who pays later (a club, a regular guest). A field asks

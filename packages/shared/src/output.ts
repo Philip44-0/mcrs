@@ -97,6 +97,8 @@ export interface OutputDelivery {
 export interface KitchenTicket {
   id: string;
   table: { id: string; label: string };
+  /** The label of the table it was on before its bill moved to this one (spec 13.3, step 8). */
+  movedFrom?: string;
   orderId: string | null;
   /** `qty` is what was ordered; `cancelled` how many of those were cancelled since. */
   lines: Array<{

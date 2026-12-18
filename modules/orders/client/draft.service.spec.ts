@@ -157,4 +157,35 @@ describe('the draft bill', () => {
     expect(draft.beginSend('t1')!.id).not.toBe(first.id);
     expect(draft.lines('t1')).toHaveLength(1);
   });
+
+  it('moves the draft of one table to another, joining lines with the same item and note (#227)', () => {
+    const draft = service();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.add('t1', water);
+    draft.setNote('t1', lineKey({ itemId: 'i2' }), 'cold');
+    draft.add('t2', cola);
+    draft.add('t3', water);
+
+    draft.moveTo('t1', 't2');
+
+    expect(draft.lines('t1')).toEqual([]);
+    expect(draft.lines('t2').map((l) => [l.itemId, l.qty, l.note])).toEqual([
+      ['i1', 3, undefined],
+      ['i2', 1, 'cold'],
+    ]);
+    expect(draft.count('t3')).toBe(1); // other tables stay
+    // Remembered like every change.
+    expect(JSON.parse(localStorage.getItem(DRAFTS_KEY)!)['t1']).toBeUndefined();
+  });
+
+  it('moves nothing when the draft is empty or the tables are the same', () => {
+    const draft = service();
+    draft.add('t1', cola);
+
+    draft.moveTo('t2', 't1');
+    draft.moveTo('t1', 't1');
+
+    expect(draft.count('t1')).toBe(1);
+  });
 });

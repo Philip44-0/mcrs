@@ -1041,3 +1041,141 @@ describe('clearing all new lines of a table (#224)', () => {
     expect(draft.count('t1')).toBe(1);
   });
 });
+
+describe('moving a bill to another table (#227)', () => {
+  const find = <T extends Element>(page: HTMLElement, selector: string) =>
+    page.querySelector<T & HTMLElement>(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
+  const b2 = { id: 't2', label: 'B2', openBillId: null };
+  const b2Open = { id: 't2', label: 'B2', openBillId: 'b2' };
+
+  async function open() {
+    const app = await start();
+    await app.go('/waiter/t/t1/bill');
+    const move = () => find<HTMLButtonElement>(app.page(), '.mcrs-orders-move');
+    /** Taps Move and gives what the sheet answers. */
+    const tap = async (picked: unknown) => {
+      app.dialogs.next = picked;
+      move()!.click();
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    return { ...app, move, tap };
+  }
+
+  it('is offered with an open bill only, and not while an order is on its way', async () => {
+    const { go, page, move, draft, settle } = await open();
+    expect(move()!.textContent!.trim()).toBe('Move');
+    expect(move()!.disabled).toBe(false);
+
+    draft.add('t1', cola);
+    draft.beginSend('t1'); // sent, not confirmed
+    await settle();
+    expect(move()!.disabled).toBe(true);
+
+    await go('/waiter/t/t2/bill', { table: { id: 't2', label: 'B2' }, bill: null });
+    expect(find(page(), '.mcrs-orders-move')).toBeNull();
+  });
+
+  it('opens the table sheet for this table, and does nothing when it is dismissed', async () => {
+    const { tap, dialogs, http, move } = await open();
+
+    await tap(undefined);
+
+    expect(dialogs.opened).toHaveLength(1);
+    expect(dialogs.opened[0]?.options).toMatchObject({
+      title: 'Move to which table?',
+      data: { fromTableId: 't1' },
+    });
+    expect(dialogs.confirmed).toEqual([]);
+    http.expectNone('/api/orders/bills/b1/move');
+    expect(move()!.disabled).toBe(false);
+  });
+
+  it('moves the bill to a free table after a question, takes the draft along and lands there', async () => {
+    const { tap, dialogs, http, draft, settle, url } = await open();
+    draft.add('t1', cola);
+    draft.add('t2', water);
+
+    await tap(b2);
+
+    expect(dialogs.confirmed[0]).toMatchObject({
+      title: 'Move the bill of B1 to B2?',
+      confirmLabel: 'Move',
+    });
+    const request = http.expectOne('/api/orders/bills/b1/move');
+    expect(request.request.body).toEqual({ tableId: 't2' });
+    request.flush({ bill: { id: 'b1', tableId: 't2' }, joined: false });
+    await settle();
+
+    expect(draft.lines('t1')).toEqual([]);
+    expect(draft.lines('t2').map((l) => l.itemId)).toEqual(['i2', 'i1']);
+    expect(url()).toBe('/waiter/t/t2/bill');
+  });
+
+  it('asks about joining when the other table has an open bill, naming both totals', async () => {
+    const { tap, dialogs, http, settle, url } = await open();
+
+    await tap(b2Open);
+    http.expectOne('/api/orders/bills/t2').flush({
+      table: { id: 't2', label: 'B2' },
+      bill: {
+        id: 'b2',
+        status: 'open',
+        lines: [
+          {
+            id: 'm1',
+            orderId: 'o9',
+            itemId: 'i1',
+            name: 'Cola',
+            priceCents: 350,
+            qty: 2,
+            note: null,
+          },
+        ],
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(dialogs.confirmed[0]).toMatchObject({
+      title: 'B2 has an open bill. Join the bills of B1 and B2?',
+      message: 'B1: 8.00, B2: 7.00. Afterwards everything is on one bill.',
+      confirmLabel: 'Join',
+    });
+    http
+      .expectOne('/api/orders/bills/b1/move')
+      .flush({ bill: { id: 'b2', tableId: 't2' }, joined: true });
+    await settle();
+    expect(url()).toBe('/waiter/t/t2/bill');
+  });
+
+  it('keeps everything when the question is answered with Cancel', async () => {
+    const { tap, dialogs, http, draft, url } = await open();
+    draft.add('t1', cola);
+    dialogs.confirmAnswer = false;
+
+    await tap(b2);
+
+    http.expectNone('/api/orders/bills/b1/move');
+    expect(draft.count('t1')).toBe(1);
+    expect(url()).toBe('/waiter/t/t1/bill');
+  });
+
+  it('says why a move was refused and stays on the bill', async () => {
+    const { tap, http, page, draft, settle, url } = await open();
+    draft.add('t1', cola);
+
+    await tap(b2);
+    http
+      .expectOne('/api/orders/bills/b1/move')
+      .flush(
+        { error: { code: 'orders.billPaid', message: 'paid' } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle();
+
+    expect(find(page(), '.mcrs-orders-move-error')!.textContent).toContain(
+      'This bill was paid meanwhile.',
+    );
+    expect(draft.count('t1')).toBe(1);
+    expect(url()).toBe('/waiter/t/t1/bill');
+  });
+});

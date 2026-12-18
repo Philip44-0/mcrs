@@ -101,6 +101,18 @@ describe('the kitchen display board', () => {
     expect(other!.classList).not.toContain('mcrs-kitchen-changed');
   });
 
+  it('says where a ticket came from when its bill moved to another table (#227)', async () => {
+    const { page, text } = await open([
+      ticket('k1', 'B3', minutesAgo(1), { movedFrom: 'B1' }),
+      ticket('k2', 'B7', minutesAgo(0)),
+    ]);
+
+    const [moved, other] = [...page.querySelectorAll('.mcrs-kitchen-ticket')];
+    expect(text(moved!.querySelector('.mcrs-kitchen-table')!)).toBe('Table B3');
+    expect(text(moved!.querySelector('.mcrs-kitchen-moved')!)).toBe('was B1');
+    expect(other!.querySelector('.mcrs-kitchen-moved')).toBeNull();
+  });
+
   it('takes a ticket off with Done', async () => {
     const { http, harness, page } = await open([ticket('k1', 'B1', minutesAgo(2))]);
 

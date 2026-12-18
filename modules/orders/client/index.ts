@@ -7,6 +7,7 @@ import {
   type ClientModule,
 } from '@mcrs/core-client';
 import { BillBar } from './bill-bar';
+import { MoveButton } from './move-button';
 import { PayButton } from './pay-button';
 import { BillStore } from './bill.store';
 import { DraftService } from './draft.service';
@@ -96,6 +97,7 @@ const orders: ClientModule = {
     { slot: 'area.menu.admin', component: NotedMenuEntry, order: 50 },
     { slot: 'shell.bottom', component: BillBar },
     { slot: 'bill.footer.actions', component: PayButton, order: 10 },
+    { slot: 'bill.footer.actions', component: MoveButton, order: 20 },
   ],
   providers: [
     DraftService,

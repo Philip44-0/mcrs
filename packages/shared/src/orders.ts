@@ -2,9 +2,10 @@ import type { Tx } from './storage';
 
 /**
  * A bill (spec 13.3): one open bill per table. It is closed by paying, or noted: somebody pays later
- * and it counts as revenue only once an admin marks it paid.
+ * and it counts as revenue only once an admin marks it paid. `merged` is a bill whose lines were
+ * joined into the open bill of another table; it counts for nobody.
  */
-export type BillStatus = 'open' | 'noted' | 'paid';
+export type BillStatus = 'open' | 'noted' | 'paid' | 'merged';
 
 /** The largest tip of one payment, in cents: a guard against typing mistakes. */
 export const MAX_TIP_CENTS = 1_000_000;
@@ -72,6 +73,35 @@ export const MAX_PAY_PARTS = 100;
 export interface PayPart {
   lineId: string;
   qty: number;
+}
+
+/** A table as `orders.bill.moved` names it. */
+export interface MovedTable {
+  id: string;
+  label: string;
+}
+
+/**
+ * An open bill that moved to another table (spec 13.3, step 8): the payload of the event
+ * `orders.bill.moved` and of the guard `orders.bill.moving` (without the labels and order ids).
+ * With `intoBillId` the bill was joined into the open bill of the other table.
+ */
+export interface BillMoved {
+  /** The bill that moved (the one that was merged, when joined). */
+  billId: string;
+  /** The open bill it was joined into; null when it simply moved to a free table. */
+  intoBillId: string | null;
+  fromTable: MovedTable;
+  toTable: MovedTable;
+  /** The orders (rounds) of the moved bill, whose kitchen tickets show the new table. */
+  orderIds: string[];
+}
+
+/** The answer of moving a bill: the open bill that holds the lines now, on the new table. */
+export interface MoveResult {
+  bill: { id: string; tableId: string };
+  /** True when the bill was joined into another open bill. */
+  joined: boolean;
 }
 
 /** A paid bill: the answer of paying and the payload of the event `orders.bill.paid`. */
