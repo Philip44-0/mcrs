@@ -115,7 +115,13 @@ function refused(error: unknown): boolean {
           <ul class="mcrs-orders-lines">
             @for (line of sent(); track line.id) {
               <li class="mcrs-orders-line mcrs-orders-sent-line">
-                <span class="mcrs-orders-line-name">{{ line.qty }} × {{ line.name }}</span>
+                @if (line.kind === 'discount') {
+                  <span class="mcrs-orders-line-name mcrs-orders-discount">{{
+                    'orders.discountLine' | t: { reason: line.name }
+                  }}</span>
+                } @else {
+                  <span class="mcrs-orders-line-name">{{ line.qty }} × {{ line.name }}</span>
+                }
                 @if (line.note) {
                   <span class="mcrs-orders-line-note">{{ line.note }}</span>
                 }
@@ -383,6 +389,7 @@ export class BillPage implements BillContext {
           qty: line.qty,
           priceCents: line.priceCents,
           note: line.note,
+          ...(line.kind === 'discount' ? { kind: 'discount' as const, discountId: line.id } : {}),
         },
         this.injector,
       ),

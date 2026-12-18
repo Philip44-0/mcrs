@@ -103,6 +103,7 @@ class BillView {
           qty: line.qty,
           priceCents: line.priceCents,
           note: line.note,
+          ...(line.kind === 'discount' ? { kind: 'discount' as const } : {}),
         },
         this.injector,
       ),
@@ -167,6 +168,15 @@ describe('cancelling sent lines', () => {
     expect(bill.reloads).toBe(1);
     const rows = [...page().querySelectorAll('.row .name')];
     expect(rows.map((r) => r.textContent!.trim())).toEqual(['1 × Cola', '1 × Beer']);
+  });
+
+  it('offers no Cancel on a discount line (#228)', async () => {
+    const { buttons } = openBill([
+      line('l1', 'o1'),
+      line('d1', 'o2', { itemId: 'discount', name: 'Staff', priceCents: -100, kind: 'discount' }),
+    ]);
+
+    expect(buttons().map((b) => b.getAttribute('aria-label'))).toEqual(['Cancel Cola']);
   });
 
   it('does nothing when the dialog is closed, and says when the bill was paid meanwhile', async () => {

@@ -26,6 +26,11 @@ const data = {
     },
     { key: 'b', name: 'Beer', priceCents: 400, qty: 1, lines: [{ id: 'l3', qty: 1 }] },
   ],
+  lines: [
+    { id: 'l1', orderId: 'o1', itemId: 'a', name: 'Cola', priceCents: 350, qty: 2, note: null },
+    { id: 'l2', orderId: 'o2', itemId: 'a', name: 'Cola', priceCents: 350, qty: 1, note: null },
+    { id: 'l3', orderId: 'o1', itemId: 'b', name: 'Beer', priceCents: 400, qty: 1, note: null },
+  ],
   unsent: [{ key: 'c', name: 'Water', priceCents: 200, qty: 2, lines: [] }],
 };
 

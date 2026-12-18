@@ -39,6 +39,10 @@ export interface BillLineContext {
   readonly qty: number;
   readonly priceCents: number;
   readonly note: string | null;
+  /** `discount` for a discount line of the bill (spec 13.11); an item row has none. */
+  readonly kind?: 'discount';
+  /** For a discount line: the id of the discount (its one stored line). */
+  readonly discountId?: string;
 }
 
 export const BILL_LINE = new InjectionToken<BillLineContext>('mcrs bill line');

@@ -27,5 +27,7 @@
   "reports.chooseDays": "Tage wählen",
   "reports.closingLink": "Bericht",
   "reports.noted": "Notiert, noch nicht bezahlt",
+  "reports.discounts": "Rabatte",
+  "reports.discountsNote": "Der Umsatz ist nach Abzug der Rabatte, außer bei Artikeln und Kategorien: diese zeigen ihn vor den Rabatten.",
   "reports.tips": "Trinkgeld"
 }

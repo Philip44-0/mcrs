@@ -46,6 +46,7 @@
   "orders.feature.clearAll.what": "A button that removes all new items of a table at once.",
   "orders.feature.unsentMarker": "Not sent marker",
   "orders.feature.unsentMarker.what": "Mark tables that have items picked but not sent.",
+  "orders.discountLine": "Discount: {reason}",
   "orders.nothingNew": "Nothing new yet. Tap items in the menu to add them.",
   "orders.sentLines": "Sent",
   "orders.less": "One less {name}",

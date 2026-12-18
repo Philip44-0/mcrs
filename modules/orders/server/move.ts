@@ -8,7 +8,8 @@ import {
   type Tx,
 } from '@mcrs/shared';
 import { lineView, type BillRecord, type LineRecord, type OrderRecord } from './index';
-import { pick, type Deps } from './pay';
+import { carryOut, pick } from './parts';
+import type { Deps } from './pay';
 
 /** What moving a bill also needs: the tables, to check the target and name both. */
 export interface MoveDeps extends Deps {
@@ -106,34 +107,7 @@ export async function moveBill(
         const receiver =
           open ?? (await bills.insert({ tableId: toTableId, status: 'open' }, { tx }));
         let next = open === undefined ? 0 : await nextPosition(storage, receiver.id, tx);
-        const moved: LineRecord[] = [];
-        for (const { line, qty } of [...part.pieces].sort(
-          (a, b) => a.line.position - b.line.position,
-        )) {
-          if (qty === line.qty) {
-            moved.push(
-              await lines.update(line.id, { billId: receiver.id, position: next++ }, { tx }),
-            );
-            continue;
-          }
-          await lines.update(line.id, { qty: line.qty - qty }, { tx });
-          moved.push(
-            await lines.insert(
-              {
-                orderId: line.orderId,
-                billId: receiver.id,
-                itemId: line.itemId,
-                parentId: line.parentId ?? null,
-                name: line.name,
-                priceCents: line.priceCents,
-                qty,
-                note: line.note ?? null,
-                position: next++,
-              },
-              { tx },
-            ),
-          );
-        }
+        const moved = await carryOut(storage, tx, part, receiver.id, () => next++);
         // The kitchen hears only of orders that moved completely: nothing of them stays behind.
         const taken = new Map(part.pieces.map(({ line, qty }) => [line.id, qty]));
         const stays = new Set(

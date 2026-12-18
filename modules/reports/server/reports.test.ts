@@ -318,3 +318,89 @@ describe('tips (#188)', () => {
     expect(csv).toContain('tip,u2,Bert,,,3.00');
   });
 });
+
+describe('discounts (#228)', () => {
+  const options = {
+    from: '2026-11-29T00:00:00.000Z',
+    to: '2026-12-01T00:00:00.000Z',
+    timeZone: 'UTC',
+    categoryOf: (itemId: string) => (itemId === 'schnitzel' ? 'Food' : null),
+    userName: (id: string) => (id === 'u1' ? 'Anna' : 'Bert'),
+  };
+  const discount = (id: string, reason: string, cents: number, sentBy = 'u1'): PaidBillLine => ({
+    id,
+    orderId: 'od',
+    itemId: 'discount',
+    name: reason,
+    priceCents: -cents,
+    qty: 1,
+    note: null,
+    kind: 'discount',
+    reason,
+    sentBy,
+    sentAt: '2026-11-29T20:00:00.000Z',
+  });
+  const party = (): PaidBillSummary[] => [
+    bill('b1', 't1', 'B1', '2026-11-30T10:00:00.000Z', [
+      line('schnitzel', 'Schnitzel', 2, 900, 'u1'), // 1800
+      discount('d1', 'Staff', 300),
+    ]),
+    bill('b2', 't2', 'B2', '2026-11-30T11:00:00.000Z', [
+      line('schnitzel', 'Schnitzel', 1, 900, 'u2'),
+      discount('d2', 'Staff', 100, 'u2'),
+      discount('d3', 'Helper', 200, 'u2'),
+    ]),
+  ];
+
+  it('are taken off the revenue of the totals, the days, the waiters and the tables', () => {
+    const report = buildReport(party(), options);
+
+    expect(report.revenueCents).toBe(2700 - 600);
+    expect(report.pieces).toBe(3); // a discount is no piece
+    expect(report.days[0]).toMatchObject({ pieces: 3, bills: 2, revenueCents: 2100 });
+    expect(report.waiters.map((r) => [r.name, r.revenueCents, r.pieces])).toEqual([
+      ['Anna', 1500, 2],
+      ['Bert', 600, 1],
+    ]);
+    expect(report.tables.map((r) => [r.name, r.revenueCents])).toEqual([
+      ['B1', 1500],
+      ['B2', 600],
+    ]);
+  });
+
+  it('do not appear as items or categories, which show the revenue before discounts', () => {
+    const report = buildReport(party(), options);
+
+    expect(report.items.map((r) => [r.name, r.pieces, r.revenueCents])).toEqual([
+      ['Schnitzel', 3, 2700],
+    ]);
+    expect(report.categories.map((r) => [r.name, r.revenueCents])).toEqual([['Food', 2700]]);
+  });
+
+  it('are summed apart, per reason, highest first', () => {
+    const report = buildReport(party(), options);
+
+    expect(report.discounts).toEqual({
+      totalCents: 600,
+      reasons: [
+        { reason: 'Staff', count: 2, cents: 400 },
+        { reason: 'Helper', count: 1, cents: 200 },
+      ],
+    });
+    const csv = toCsv(report);
+    expect(csv).toContain('discount-total,,,,,6.00');
+    expect(csv).toContain('discount,Staff,Staff,,2,4.00');
+    expect(csv).toContain('discount,Helper,Helper,,1,2.00');
+  });
+
+  it('are an empty figure when there were none', () => {
+    const report = buildReport([tippedBill()], options);
+
+    expect(report.discounts).toEqual({ totalCents: 0, reasons: [] });
+    expect(toCsv(report)).not.toContain('discount');
+  });
+
+  function tippedBill(): PaidBillSummary {
+    return bill('b9', 't1', 'B1', '2026-11-30T10:00:00.000Z', [line('cola', 'Cola', 1, 350, 'u1')]);
+  }
+});

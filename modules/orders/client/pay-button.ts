@@ -6,7 +6,14 @@ import { BILL_CONTEXT, FeatureFlags, TranslatePipe } from '@mcrs/core-client';
 import { firstValueFrom } from 'rxjs';
 import { formatCents } from './bill.store';
 import { DraftService } from './draft.service';
-import { MAX_NOTE_NAME, MAX_TIP_CENTS, mergeLines, type PayPart } from '@mcrs/shared';
+import {
+  MAX_NOTE_NAME,
+  MAX_TIP_CENTS,
+  isRowDiscount,
+  mergeLines,
+  partTotalCents,
+  type PayPart,
+} from '@mcrs/shared';
 
 /** Notes a guest often hands over, in whole units of the currency. */
 const QUICK = [20, 50, 100];
@@ -59,7 +66,11 @@ function parseAmount(text: string): number | null {
           @for (row of rows(); track row.key; let index = $index) {
             <li class="mcrs-orders-part">
               <span class="mcrs-orders-part-name">
-                {{ row.name }}
+                {{
+                  row.kind === 'discount'
+                    ? ('orders.discountLine' | t: { reason: row.name })
+                    : row.name
+                }}
                 <small>{{ money(row.priceCents) }}</small>
               </span>
               <button
@@ -408,18 +419,19 @@ export class PayButton {
 
   /** The sent lines as rows (the same item from several orders is one row, as on the bill). */
   protected readonly rows = computed(() =>
-    mergeLines(this.bill.sentLines().map((line) => ({ ...line, lineIds: [line.id] }))).map(
-      (row) => ({ ...row, key: row.lineIds.join(',') }),
-    ),
+    // A discount on a row goes along with its pieces and cannot be chosen; one on the whole bill can.
+    mergeLines(
+      this.bill
+        .sentLines()
+        .filter((line) => !isRowDiscount(line))
+        .map((line) => ({ ...line, lineIds: [line.id] })),
+    ).map((row) => ({ ...row, key: row.lineIds.join(',') })),
   );
   protected readonly chosenCount = computed(() => this.chosen().reduce((sum, qty) => sum + qty, 0));
   /** What is paid now: the chosen pieces, or the whole bill. */
   protected readonly total = computed(() =>
     this.choosing()
-      ? this.rows().reduce(
-          (sum, row, index) => sum + (this.chosen()[index] ?? 0) * row.priceCents,
-          0,
-        )
+      ? partTotalCents(this.bill.sentLines(), this.chosenPieces())
       : this.bill.sentCents(),
   );
   protected readonly quick = QUICK;
@@ -479,24 +491,29 @@ export class PayButton {
     this.chosen.set(next);
   }
 
-  /**
-   * The chosen pieces as parts of stored lines: a row's pieces come from its lines one after the
-   * other. Null when nothing is chosen or everything is (then the whole bill is paid).
-   */
-  private parts(): PayPart[] | null {
-    const parts: PayPart[] = [];
-    let all = true;
+  /** How many pieces of each stored line are chosen: a row's pieces come from its lines one after the other. */
+  private chosenPieces(): Map<string, number> {
+    const pieces = new Map<string, number>();
+    const stored = new Map(this.bill.sentLines().map((line) => [line.id, line.qty]));
     this.rows().forEach((row, index) => {
       let left = this.chosen()[index] ?? 0;
-      if (left < row.qty) all = false;
-      const lines = new Map(this.bill.sentLines().map((line) => [line.id, line.qty]));
       for (const lineId of row.lineIds) {
         if (left === 0) break;
-        const take = Math.min(left, lines.get(lineId) ?? 0);
-        if (take > 0) parts.push({ lineId, qty: take });
+        const take = Math.min(left, stored.get(lineId) ?? 0);
+        if (take > 0) pieces.set(lineId, take);
         left -= take;
       }
     });
+    return pieces;
+  }
+
+  /**
+   * The chosen pieces as parts of stored lines. Null when nothing is chosen or everything is (then
+   * the whole bill is paid).
+   */
+  private parts(): PayPart[] | null {
+    const parts = [...this.chosenPieces()].map(([lineId, qty]) => ({ lineId, qty }));
+    const all = this.rows().every((row, index) => (this.chosen()[index] ?? 0) >= row.qty);
     return parts.length === 0 || all ? null : parts;
   }
 

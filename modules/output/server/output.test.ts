@@ -191,6 +191,39 @@ describe('the output module', () => {
     expect(till.jobs[0]!.orderId).toBeUndefined();
   });
 
+  it('keeps the discounts of a bill on its receipt as lines of their own (#228)', async () => {
+    const till = target('till', { accepts: ['receipt'] });
+    const { orders, events } = await start([till]);
+    const discount = {
+      id: 'd1',
+      orderId: 'od',
+      itemId: 'discount',
+      name: 'Staff',
+      priceCents: -300,
+      qty: 1,
+      note: null,
+      kind: 'discount' as const,
+      reason: 'Staff',
+    };
+
+    orders.emit('orders.bill.paid', {
+      ...paid,
+      totalCents: 1500,
+      lines: [...paid.lines, discount],
+    });
+    await events.idle();
+
+    const lines = till.jobs[0]!.lines;
+    expect(lines.at(-1)).toMatchObject({
+      itemId: 'discount',
+      name: 'Staff',
+      priceCents: -300,
+      kind: 'discount',
+      path: [],
+    });
+    expect(lines.slice(0, -1).every((line) => line.kind === undefined)).toBe(true);
+  });
+
   it('prints a receipt for a noted bill too, with who pays later', async () => {
     const till = target('till', { accepts: ['receipt'] });
     const { orders, events } = await start([till]);

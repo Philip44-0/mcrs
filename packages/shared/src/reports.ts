@@ -24,6 +24,14 @@ export interface TipRow {
   tipCents: number;
 }
 
+/** The discounts of one reason. */
+export interface DiscountReasonRow {
+  reason: string;
+  /** How many discounts. */
+  count: number;
+  cents: number;
+}
+
 /** The noted bills of one name that are not paid yet (not part of the revenue). */
 export interface NotedRow {
   name: string;
@@ -51,6 +59,11 @@ export interface Report {
   noted: NotedRow[];
   /** The tips of the paid bills, apart from the revenue: the sum and per waiter, highest first. */
   tips: { totalCents: number; waiters: TipRow[] };
+  /**
+   * The discounts of the paid bills (spec 13.11): the sum and per reason, highest first. The revenue
+   * (total, days, waiters, tables) is after them; the items and categories are before them.
+   */
+  discounts: { totalCents: number; reasons: DiscountReasonRow[] };
 }
 
 /** The groups of a report, in the order they are shown and exported. */

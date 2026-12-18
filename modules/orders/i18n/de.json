@@ -46,6 +46,7 @@
   "orders.feature.clearAll.what": "Ein Knopf, der alle neuen Einträge eines Tisches auf einmal entfernt.",
   "orders.feature.unsentMarker": "Markierung „Nicht gesendet“",
   "orders.feature.unsentMarker.what": "Tische markieren, bei denen Einträge gewählt, aber nicht gesendet sind.",
+  "orders.discountLine": "Rabatt: {reason}",
   "orders.nothingNew": "Noch nichts Neues. Tippen Sie auf die Einträge im Menü, um sie hinzuzufügen.",
   "orders.sentLines": "Gesendet",
   "orders.less": "Ein {name} weniger",

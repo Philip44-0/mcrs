@@ -1420,3 +1420,114 @@ describe('switched-off features (#233)', () => {
     expect(footer(page(), '.mcrs-orders-pay-some')).toBeNull();
   });
 });
+
+describe('discounts on the bill view and in the choice of items (#228)', () => {
+  afterEach(() => localStorage.clear());
+
+  /** 2 Beer (8.00) with a discount of 1.00 on them, and 0.50 off the whole bill: 6.50. */
+  const discounted: TableBill = {
+    table: sent.table,
+    bill: {
+      id: 'b1',
+      status: 'open',
+      lines: [
+        {
+          id: 'l1',
+          orderId: 'o1',
+          itemId: 'i9',
+          name: 'Beer',
+          priceCents: 400,
+          qty: 2,
+          note: null,
+        },
+        {
+          id: 'd1',
+          orderId: 'o2',
+          itemId: 'discount',
+          name: 'Staff',
+          priceCents: -100,
+          qty: 1,
+          note: null,
+          kind: 'discount',
+          reason: 'Staff',
+          forLineIds: ['l1'],
+        },
+        {
+          id: 'd2',
+          orderId: 'o3',
+          itemId: 'discount',
+          name: 'Helper',
+          priceCents: -50,
+          qty: 1,
+          note: null,
+          kind: 'discount',
+          reason: 'Helper',
+        },
+      ],
+    },
+  };
+
+  it('shows a discount as a line of its own with a minus, and counts it in the total', async () => {
+    const { go, page } = await start();
+    await go('/waiter/t/t1/bill', discounted);
+
+    const rows = [...page().querySelectorAll('.mcrs-orders-sent-line')].map((row) =>
+      [...row.querySelectorAll('span')].map((span) => span.textContent!.trim()).join(' '),
+    );
+    expect(rows).toEqual(['2 × Beer 8.00', 'Discount: Staff -1.00', 'Discount: Helper -0.50']);
+    expect(page().querySelectorAll('.mcrs-orders-discount')).toHaveLength(2);
+    expect(page().querySelector('.mcrs-orders-total-sum')!.textContent).toContain('6.50');
+  });
+
+  async function openParts() {
+    const app = await start();
+    await app.go('/waiter/t/t1/bill', discounted);
+    const q = <T extends HTMLElement>(selector: string) =>
+      app.page().querySelector<T>(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
+    q<HTMLButtonElement>('.mcrs-orders-pay')!.click();
+    await app.settle(discounted);
+    q<HTMLButtonElement>('.mcrs-orders-pay-some')!.click();
+    await app.settle(discounted);
+    const more = async (row: number) => {
+      app
+        .page()
+        .querySelectorAll<HTMLButtonElement>(
+          'mcrs-slot[name="bill.footer.actions"] .mcrs-orders-part-more',
+        )
+        [row]!.click();
+      await app.settle(discounted);
+    };
+    const total = () => q('.mcrs-orders-pay-total')!.textContent!.replace(/\s+/g, ' ');
+    return { ...app, q, more, total };
+  }
+
+  it('offers the discount on the whole bill as a row, but not the one on a row', async () => {
+    const { q, page } = await openParts();
+
+    const names = [...page().querySelectorAll('.mcrs-orders-part-name')].map((n) =>
+      n.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(names).toEqual(['Beer 4.00', 'Discount: Helper -0.50']);
+    expect(q('.mcrs-orders-pay-total')).not.toBeNull();
+  });
+
+  it('counts the share of the discount on a row with the pieces that are chosen', async () => {
+    const { total, more, q, http, settle } = await openParts();
+
+    await more(0); // one of two Beer: 4.00 less half of the 1.00
+    expect(total()).toContain('3.50');
+    await more(1); // and the discount on the bill
+    expect(total()).toContain('3.00');
+
+    q<HTMLButtonElement>('.mcrs-orders-pay-confirm')!.click();
+    const request = http.expectOne('/api/orders/bills/b1/pay');
+    expect(request.request.body).toEqual({
+      lines: [
+        { lineId: 'l1', qty: 1 },
+        { lineId: 'd2', qty: 1 },
+      ],
+    });
+    request.flush({ bill: { id: 'b2' } });
+    await settle(discounted);
+  });
+});

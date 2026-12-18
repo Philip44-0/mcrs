@@ -29,15 +29,18 @@ const MESSAGES: Record<string, string> = {
     @if (error(); as key) {
       <span class="mcrs-cancel-error" role="alert">{{ key | t }}</span>
     }
-    <button
-      type="button"
-      class="mcrs-cancel-button"
-      [attr.aria-label]="'cancellations.cancelLabel' | t: { name: line.name }"
-      [disabled]="busy()"
-      (click)="cancel()"
-    >
-      {{ 'cancellations.cancel' | t }}
-    </button>
+    <!-- A discount is taken back with Remove (spec 13.11), not cancelled. -->
+    @if (line.kind !== 'discount') {
+      <button
+        type="button"
+        class="mcrs-cancel-button"
+        [attr.aria-label]="'cancellations.cancelLabel' | t: { name: line.name }"
+        [disabled]="busy()"
+        (click)="cancel()"
+      >
+        {{ 'cancellations.cancel' | t }}
+      </button>
+    }
   `,
   styles: `
     :host {

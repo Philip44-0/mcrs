@@ -129,3 +129,57 @@ describe('the receipt of a noted bill (#179)', () => {
     expect(text).toContain('Zahlt später: Fire brigade');
   });
 });
+
+describe('discounts on a receipt (#228)', () => {
+  const discounted = job({
+    type: 'receipt',
+    totalCents: 2360 - 300 - 100,
+    paidAt: '2026-11-30T13:00:00.000Z',
+    lines: [
+      ...job().lines,
+      {
+        itemId: 'discount',
+        name: 'Staff',
+        qty: 1,
+        priceCents: -300,
+        note: null,
+        path: [],
+        kind: 'discount',
+      },
+      {
+        itemId: 'discount',
+        name: 'Staff',
+        qty: 1,
+        priceCents: -100,
+        note: null,
+        path: [],
+        kind: 'discount',
+      },
+    ],
+  });
+
+  it('prints them as lines with a minus, each on its own, in the language of the printer', () => {
+    const lines = layout(discounted, { paperWidth: 58, language: 'en', ...utc }).map((l) => l.text);
+
+    expect(lines).toEqual([
+      'Receipt',
+      'Table B1',
+      '30/11/2026, 13:00',
+      '-'.repeat(32),
+      '2x Soup' + ' '.repeat(20) + '11.00',
+      '3x Pils' + ' '.repeat(20) + '12.60',
+      'Discount: Staff' + ' '.repeat(12) + '-3.00',
+      'Discount: Staff' + ' '.repeat(12) + '-1.00',
+      '-'.repeat(32),
+      'Total' + ' '.repeat(22) + '19.60',
+    ]);
+  });
+
+  it('say Rabatt in German', () => {
+    const lines = layout(discounted, { paperWidth: 80, language: 'de', ...utc }).map((l) => l.text);
+
+    expect(lines.some((text) => text.startsWith('Rabatt: Staff') && text.endsWith('-3,00'))).toBe(
+      true,
+    );
+  });
+});

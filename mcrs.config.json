@@ -77,6 +77,10 @@
       "path": "modules/cancellations"
     },
     {
+      "id": "discounts",
+      "path": "modules/discounts"
+    },
+    {
       "id": "till",
       "path": "modules/till"
     },

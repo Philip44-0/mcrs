@@ -57,7 +57,9 @@ const output: ServerModule = {
     /** The lines with the names of their category and sub-category. */
     const withPaths = async (lines: readonly BillLine[]): Promise<OutputLine[]> => {
       const paths = new Map<string, string[]>();
-      for (const itemId of new Set(lines.map((line) => line.itemId))) {
+      for (const itemId of new Set(
+        lines.filter((line) => line.kind !== 'discount').map((line) => line.itemId),
+      )) {
         const item = await catalog.getOrderable(itemId).catch(() => null);
         paths.set(itemId, item?.path ?? []);
       }
@@ -68,6 +70,7 @@ const output: ServerModule = {
         qty: line.qty,
         priceCents: line.priceCents,
         note: line.note,
+        ...(line.kind === 'discount' ? { kind: 'discount' as const } : {}),
         path: paths.get(line.itemId) ?? [],
       }));
     };

@@ -1,6 +1,9 @@
 import type { Orderable } from './catalog';
 import type {
   BillMoved,
+  DiscountAdded,
+  DiscountAdjusted,
+  DiscountRemoved,
   NotedBill,
   OrderCancelled,
   PaidBill,
@@ -30,6 +33,12 @@ export interface EventPayloads {
   'orders.bill.paid': PaidBill;
   /** After the commit of noting a bill (somebody pays it later). */
   'orders.bill.noted': NotedBill;
+  /** After the commit of a discount (spec 13.11). */
+  'orders.bill.discounted': DiscountAdded;
+  /** After the commit of removing a discount. */
+  'orders.discount.removed': DiscountRemoved;
+  /** After the commit of a cancellation that made a discount smaller. */
+  'orders.discount.adjusted': DiscountAdjusted;
   /** After the commit of moving or joining an open bill (spec 13.3, step 8). */
   'orders.bill.moved': BillMoved;
   /** After the commit of a cancellation (spec 13.7), for example to restock. */
@@ -48,6 +57,14 @@ export interface GuardPayloads {
   };
   /** Before a bill is closed (paid or noted); a guard may refuse (for example while something is still open). */
   'orders.bill.paying': { billId: string; tableId: string; totalCents: number };
+  /** Before a discount is given on an open bill; a guard may refuse (approval rules). */
+  'orders.bill.discounting': {
+    billId: string;
+    tableId: string;
+    amountCents: number;
+    reason: string;
+    userId: string;
+  };
   /** Before an open bill moves to another table or is joined into the bill there; a guard may refuse. */
   'orders.bill.moving': {
     billId: string;

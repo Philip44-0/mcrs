@@ -26,6 +26,13 @@ const report: Report = {
   noted: [{ name: 'Fire brigade', bills: 1, totalCents: 700 }],
   tables: [],
   tips: { totalCents: 450, waiters: [{ key: 'u9', name: 'Bert', tipCents: 450 }] },
+  discounts: {
+    totalCents: 600,
+    reasons: [
+      { reason: 'Staff', count: 2, cents: 400 },
+      { reason: 'Helper', count: 1, cents: 200 },
+    ],
+  },
 };
 
 async function open(url = '/admin/reports') {
@@ -62,6 +69,27 @@ describe('the reports page', () => {
     const tips = page().querySelector('.mcrs-reports-tips')!;
     expect(tips.querySelector('h2')!.textContent).toContain('4.50');
     expect(tips.querySelector('li')!.textContent!.replace(/\s+/g, ' ')).toContain('Bert');
+  });
+
+  it('shows the discounts with their sum and per reason, and says what they are not taken from (#228)', async () => {
+    const { page, answer } = await open();
+    await answer(report);
+
+    const discounts = page().querySelector('.mcrs-reports-discounts')!;
+    expect(discounts.querySelector('h2')!.textContent).toContain('6.00');
+    expect(
+      [...discounts.querySelectorAll('li')].map((li) =>
+        [...li.querySelectorAll('span')].map((span) => span.textContent!.trim()).join(' '),
+      ),
+    ).toEqual(['Staff (2) 4.00', 'Helper (1) 2.00']);
+    expect(discounts.textContent).toContain('before discounts');
+  });
+
+  it('shows no discounts when there were none', async () => {
+    const { page, answer } = await open();
+    await answer({ ...report, discounts: { totalCents: 0, reasons: [] } });
+
+    expect(page().querySelector('.mcrs-reports-discounts')).toBeNull();
   });
 
   it('shows today with totals and the items, from local midnight to the next', async () => {

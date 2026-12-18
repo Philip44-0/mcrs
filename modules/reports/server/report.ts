@@ -76,12 +76,26 @@ export function buildReport(
   };
   let pieces = 0;
   let revenueCents = 0;
+  const reasons = new Map<string, { count: number; cents: number }>();
 
   for (const bill of bills) {
     if (bill.tipCents) tips.set(bill.paidBy, (tips.get(bill.paidBy) ?? 0) + bill.tipCents);
     const day = dayOf.format(new Date(bill.paidAt));
     for (const line of bill.lines) {
       const cents = line.qty * line.priceCents;
+      if (line.kind === 'discount') {
+        // A discount is no piece and no item: it lowers the revenue of the bill's day, waiter and
+        // table, and is summed apart per reason (spec 13.11).
+        revenueCents += cents;
+        groups.days.add(day, day, bill.id, 0, cents);
+        if (bill.payer === undefined)
+          groups.waiters.add(line.sentBy, options.userName(line.sentBy), bill.id, 0, cents);
+        groups.tables.add(bill.tableId, bill.tableLabel, bill.id, 0, cents);
+        const reason = line.reason ?? line.name;
+        const known = reasons.get(reason) ?? { count: 0, cents: 0 };
+        reasons.set(reason, { count: known.count + 1, cents: known.cents - cents });
+        continue;
+      }
       pieces += line.qty;
       revenueCents += cents;
       groups.days.add(day, day, bill.id, line.qty, cents);
@@ -102,6 +116,12 @@ export function buildReport(
     pieces,
     revenueCents,
     noted: notedRows(noted),
+    discounts: {
+      totalCents: [...reasons.values()].reduce((sum, row) => sum + row.cents, 0),
+      reasons: [...reasons]
+        .map(([reason, row]) => ({ reason, ...row }))
+        .sort((a, b) => b.cents - a.cents || a.reason.localeCompare(b.reason)),
+    },
     tips: {
       totalCents: [...tips.values()].reduce((sum, cents) => sum + cents, 0),
       waiters: [...tips]
@@ -152,6 +172,10 @@ export function toCsv(report: Report): string {
     rows.push(['tip-total', '', '', '', '', money(report.tips.totalCents)]);
   for (const row of report.tips.waiters)
     rows.push(['tip', row.key, row.name ?? '', '', '', money(row.tipCents)]);
+  if (report.discounts.totalCents > 0)
+    rows.push(['discount-total', '', '', '', '', money(report.discounts.totalCents)]);
+  for (const row of report.discounts.reasons)
+    rows.push(['discount', row.reason, row.reason, '', row.count, money(row.cents)]);
   for (const row of report.noted)
     rows.push(['noted', row.name, row.name, '', row.bills, money(row.totalCents)]);
   return '﻿' + rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
