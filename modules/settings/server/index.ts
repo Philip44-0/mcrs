@@ -10,7 +10,11 @@ import {
   type ModuleOverview,
   type BaseRecord,
   type CollectionDef,
+  type FeaturesAnswer,
+  type FeaturesProvider,
+  type FeatureSetting,
   type GlobalSettingsAnswer,
+  type LiveProvider,
   type SettingsProvider,
   type StorageProvider,
 } from '@mcrs/shared';
@@ -28,6 +32,35 @@ interface ValuesRecord extends BaseRecord {
   values: Record<string, unknown>;
 }
 
+/** The pseudo module id of the feature switches in `settings_values` ("_" cannot start a module id). */
+const FEATURES_ID = '_features';
+/** What a feature id looks like: `<module id>.<name>`. */
+const FEATURE_ID = /^[a-z][a-z0-9-]*\.[A-Za-z0-9-]+$/;
+const MAX_FEATURES = 200;
+
+/** The decisions of an admin about features: an object of `{ allowed, defaultOn }` by id, or the problems. */
+function checkFeatures(body: unknown): { features: Record<string, FeatureSetting> } | string[] {
+  const features = (body as { features?: unknown } | null | undefined)?.features;
+  if (typeof features !== 'object' || features === null || Array.isArray(features))
+    return ['"features" has to be an object.'];
+  const entries = Object.entries(features);
+  if (entries.length > MAX_FEATURES) return [`At most ${MAX_FEATURES} features.`];
+  const problems: string[] = [];
+  const checked: Record<string, FeatureSetting> = {};
+  for (const [id, setting] of entries) {
+    const { allowed, defaultOn, ...other } = (setting ?? {}) as Record<string, unknown>;
+    if (!FEATURE_ID.test(id)) problems.push(`"${id}" is not a feature id like "orders.move".`);
+    else if (
+      typeof allowed !== 'boolean' ||
+      typeof defaultOn !== 'boolean' ||
+      Object.keys(other).length > 0
+    )
+      problems.push(`"${id}" needs exactly "allowed" and "defaultOn", both true or false.`);
+    else checked[id] = { allowed, defaultOn };
+  }
+  return problems.length > 0 ? problems : { features: checked };
+}
+
 /**
  * The server part of the settings module (spec 12.2): global settings of the modules, stored through
  * `storage@1`, admin only, validated against each module's configSchema.
@@ -37,6 +70,8 @@ interface ValuesRecord extends BaseRecord {
  * - `PUT /api/settings/:moduleId` with `{ values }`: checked against the configSchema (defaults filled
  *   in, unknown fields refused), then saved.
  * - `GET /api/settings/_modules`: the module overview (installed modules and both fingerprints), read-only.
+ * - `GET /api/settings/_features` (every logged-in user) and `PUT` (admin): the feature switches (spec
+ *   12.2), and `features@1` for modules that must refuse what an admin switched off.
  * - `settings@1` gives the same values to other modules on the server.
  *
  * The config a module gets in `ctx.config` stays the one from mcrs.config.json; a module that lets
@@ -105,6 +140,52 @@ const settings: ServerModule = {
       path: '/_modules',
       access: { roles: ['admin'] },
       handler: (_request, response) => void response.json(overview),
+    });
+
+    // The feature switches (spec 12.2): every phone reads them, only admins write them.
+    const live = context.capabilities.tryGet<LiveProvider>('live@1');
+    const readFeatures = async (): Promise<Record<string, FeatureSetting>> =>
+      ((await stored(FEATURES_ID))?.values as unknown as FeaturesAnswer | undefined)?.features ??
+      {};
+    context.routes.add({
+      method: 'GET',
+      path: '/_features',
+      access: 'authenticated',
+      handler: async (_request, response) => {
+        const answer: FeaturesAnswer = { features: await readFeatures() };
+        response.json(answer);
+      },
+    });
+    context.routes.add({
+      method: 'PUT',
+      path: '/_features',
+      access: { roles: ['admin'] },
+      handler: async (request, response) => {
+        const checked = checkFeatures(request.body);
+        if (Array.isArray(checked))
+          throw new ApiError(400, 'settings.invalid', 'The feature settings are not valid.', {
+            problems: checked,
+          });
+        await storage.transaction(async (tx) => {
+          const record = (
+            await values.list({ where: { module: FEATURES_ID }, limit: 1 }, { tx })
+          )[0];
+          if (record === undefined)
+            await values.insert({ module: FEATURES_ID, values: checked }, { tx });
+          else await values.update(record.id, { values: checked }, { tx });
+        });
+        live?.publish('features.changed'); // every phone follows at once
+        response.json(checked satisfies FeaturesAnswer);
+      },
+    });
+    context.capabilities.provide<FeaturesProvider>('features@1', {
+      allowed: async (featureId) => (await readFeatures())[featureId]?.allowed !== false,
+      async require(featureId) {
+        if ((await readFeatures())[featureId]?.allowed === false)
+          throw new ApiError(403, 'features.off', 'This function is switched off.', {
+            feature: featureId,
+          });
+      },
     });
 
     context.routes.add({

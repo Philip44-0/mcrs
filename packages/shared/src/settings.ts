@@ -36,3 +36,28 @@ export interface ModuleOverview {
   clientFingerprint: string;
   modules: ModuleOverviewEntry[];
 }
+
+/** What an admin decided about one feature (spec 11.7): see `FeatureFlags` in `@mcrs/core-client`. */
+export interface FeatureSetting {
+  /** False: nobody can use it, waiters cannot turn it on, and the server refuses it. */
+  allowed: boolean;
+  /** What a phone that did not choose uses. */
+  defaultOn: boolean;
+}
+
+/** `GET` and `PUT /api/settings/_features` (spec 12.2): the settings of the features by id. */
+export interface FeaturesAnswer {
+  features: Record<string, FeatureSetting>;
+}
+
+/**
+ * The capability `features@1` (spec 12.2), provided by the settings module and optional for other
+ * modules: they ask it before they do something a feature switch can turn off, because hiding a
+ * button is never the only protection. Without it every feature is allowed.
+ */
+export interface FeaturesProvider {
+  /** Whether the admin allows the feature; true for one nobody has decided about. */
+  allowed(featureId: string): Promise<boolean>;
+  /** Throws 403 `features.off` (`details.feature`) when the feature is not allowed. */
+  require(featureId: string): Promise<void>;
+}

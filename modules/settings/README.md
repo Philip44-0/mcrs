@@ -80,3 +80,14 @@ The values are stored in the collection `settings_values`, one record per module
 - `global` sections are only shown to admins; `roles` narrows it down further. Who is logged in comes
   from `CURRENT_USER` (provided by the auth module), and the list follows logins and logouts.
 - One column, at most 40 rem wide, with 44 px rows: made for phones.
+
+## Feature switches
+
+Modules register functions as **features** (`provideFeature`, spec 11.7). The admin decides per feature
+whether it is **allowed** at all and what the **default** is; a waiter can change an allowed feature on
+their own phone (a device setting) and **Reset to default**. Not allowed means off for everybody, and
+the server refuses it too (`features@1`, 403 `features.off`). The sections **Features** (everybody)
+and **Features: what is allowed** (admins) are built from the registered features.
+
+API: `GET /api/settings/_features` (every logged-in user), `PUT /api/settings/_features` (admin);
+live message `features.changed`.

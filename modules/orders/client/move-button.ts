@@ -1,7 +1,13 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { BILL_CONTEXT, DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
+import {
+  BILL_CONTEXT,
+  DIALOG_SERVICE,
+  FeatureFlags,
+  TranslatePipe,
+  TranslateService,
+} from '@mcrs/core-client';
 import { mergeLines, type MoveResult, type TableBill } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 import { formatCents } from './bill.store';
@@ -26,7 +32,7 @@ const REFUSALS: Record<string, string> = {
   imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (bill.billId() !== null || bill.newCount() > 0) {
+    @if (flags.on('orders.move') && (bill.billId() !== null || bill.newCount() > 0)) {
       <button
         type="button"
         class="mcrs-orders-move"
@@ -68,6 +74,7 @@ const REFUSALS: Record<string, string> = {
 })
 export class MoveButton {
   protected readonly bill = inject(BILL_CONTEXT);
+  protected readonly flags = inject(FeatureFlags);
   private readonly dialogs = inject(DIALOG_SERVICE);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);

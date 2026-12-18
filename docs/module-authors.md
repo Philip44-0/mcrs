@@ -192,7 +192,7 @@ A `ClientModule` ([spec 11.1](specification.md#111-module-registration)) can bri
   `area.menu.admin`, `area.menu.waiter`, `list.row.controls`, `catalog.item.form.field`,
   `bill.line.actions`, `bill.footer.actions`. Some give your component context through injection, for
   example `BILL_CONTEXT`, `BILL_LINE` or `LIST_ROW`.
-- **`providers`**: translations, settings sections, services, HTTP interceptors.
+- **`providers`**: translations, settings sections, feature switches (`provideFeature({ id: 'daily-special.card', titleKey, defaultOn: true })`, then `inject(FeatureFlags).on('daily-special.card')`; a server route calls `features?.require(...)` with `optional: ["features@1"]`, [spec 11.7](specification.md#117-feature-switches)), services, HTTP interceptors.
 - **`styles`**: CSS for the whole page, scoped with `[data-mcrs-module="<id>"]`.
 
 The card itself is a normal standalone Angular component

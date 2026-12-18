@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import {
   ORDER_DRAFT,
   TranslatePipe,
+  provideFeature,
   provideTranslations,
   type ClientModule,
 } from '@mcrs/core-client';
@@ -107,6 +108,22 @@ const orders: ClientModule = {
     // Early, so answers of orders queued on an earlier visit (pwa) reach the drafts.
     provideAppInitializer(() => void inject(OrderQueue)),
     provideTranslations(en),
+    // What an admin can switch off, and a waiter on their own phone (spec 11.7).
+    ...[
+      ['move', true],
+      ['payPart', true],
+      ['notePart', true],
+      ['clearAll', true],
+      ['unsentMarker', true],
+    ].map(([name, defaultOn]) =>
+      provideFeature({
+        id: `orders.${name}`,
+        titleKey: `orders.feature.${name}`,
+        descriptionKey: `orders.feature.${name}.what`,
+        groupKey: 'orders.feature.group',
+        defaultOn: defaultOn as boolean,
+      }),
+    ),
   ],
 };
 

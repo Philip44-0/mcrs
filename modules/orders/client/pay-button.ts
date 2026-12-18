@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { BILL_CONTEXT, TranslatePipe } from '@mcrs/core-client';
+import { BILL_CONTEXT, FeatureFlags, TranslatePipe } from '@mcrs/core-client';
 import { firstValueFrom } from 'rxjs';
 import { formatCents } from './bill.store';
 import { DraftService } from './draft.service';
@@ -35,24 +35,26 @@ function parseAmount(text: string): number | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ng-template #chooser>
-      <button
-        type="button"
-        class="mcrs-orders-pay-some"
-        [attr.aria-pressed]="choosing()"
-        (click)="toggleChoosing()"
-      >
-        {{
-          (asking()
-            ? choosing()
-              ? 'orders.pay.all'
-              : 'orders.pay.some'
-            : choosing()
-              ? 'orders.noteBill.all'
-              : 'orders.noteBill.some'
-          ) | t
-        }}
-      </button>
-      @if (choosing()) {
+      @if (partOn()) {
+        <button
+          type="button"
+          class="mcrs-orders-pay-some"
+          [attr.aria-pressed]="choosing()"
+          (click)="toggleChoosing()"
+        >
+          {{
+            (asking()
+              ? choosing()
+                ? 'orders.pay.all'
+                : 'orders.pay.some'
+              : choosing()
+                ? 'orders.noteBill.all'
+                : 'orders.noteBill.some'
+            ) | t
+          }}
+        </button>
+      }
+      @if (choosing() && partOn()) {
         <ul class="mcrs-orders-parts">
           @for (row of rows(); track row.key; let index = $index) {
             <li class="mcrs-orders-part">
@@ -379,6 +381,7 @@ function parseAmount(text: string): number | null {
 })
 export class PayButton {
   protected readonly bill = inject(BILL_CONTEXT);
+  private readonly flags = inject(FeatureFlags);
   private readonly draft = inject(DraftService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
@@ -454,6 +457,11 @@ export class PayButton {
     this.choosing.set(false);
     this.chosen.set([]);
     this.partDone.set(null);
+  }
+
+  /** Whether choosing items is offered here: paying and noting a part are two switches (#233). */
+  protected partOn(): boolean {
+    return this.flags.on(this.asking() ? 'orders.payPart' : 'orders.notePart');
   }
 
   protected toggleChoosing(): void {

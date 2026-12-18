@@ -4,7 +4,12 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { LiveService, provideClientModules, type ClientModule } from '@mcrs/core-client';
+import {
+  FeatureFlags,
+  LiveService,
+  provideClientModules,
+  type ClientModule,
+} from '@mcrs/core-client';
 import { Subject } from 'rxjs';
 import type { WaiterTable } from '@mcrs/shared';
 import { DraftService } from './draft.service';
@@ -142,6 +147,17 @@ describe('tables with unsent items (#223)', () => {
     expect(tiles()).toEqual(['B1 Not sent']);
 
     draft.clear('t1');
+    await settle();
+
+    expect(tiles()).toEqual(['B1']);
+  });
+
+  it('shows no marker when the phone switched orders.unsentMarker off (#233)', async () => {
+    const { http, settle, tiles } = await start();
+    TestBed.inject(DraftService).add('t1', cola);
+    TestBed.inject(FeatureFlags).setChoice('orders.unsentMarker', false);
+
+    http.expectOne('/api/orders/tables').flush({ tables: [b1] });
     await settle();
 
     expect(tiles()).toEqual(['B1']);

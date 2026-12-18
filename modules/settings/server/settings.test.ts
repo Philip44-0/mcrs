@@ -6,7 +6,13 @@ import {
   type InstalledModule,
   type ModuleContext,
 } from '@mcrs/core-server';
-import type { AuthProvider, AuthUser, SettingsProvider, StorageProvider } from '@mcrs/shared';
+import type {
+  AuthProvider,
+  AuthUser,
+  FeaturesProvider,
+  SettingsProvider,
+  StorageProvider,
+} from '@mcrs/shared';
 import { computeFingerprints } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -65,7 +71,12 @@ const TOKEN = 't'.repeat(43);
 
 async function start(storage: StorageProvider = createMemoryStorage()) {
   const http = createHttpApp({ log: createLogger('http', silent), auth: () => auth });
-  let provider: SettingsProvider | undefined;
+  const provided = new Map<string, unknown>();
+  const published: Array<{ topic: string; options?: unknown }> = [];
+  const live = {
+    publish: (topic: string, _payload?: unknown, options?: unknown) =>
+      void published.push({ topic, options }),
+  };
   const context = {
     id: 'settings',
     config: {},
@@ -75,9 +86,8 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
     modules,
     capabilities: {
       get: () => storage,
-      provide: (name: string, implementation: SettingsProvider) => {
-        if (name !== 'export.section@1') provider = implementation; // not the export section
-      },
+      tryGet: (name: string) => (name === 'live@1' ? live : undefined),
+      provide: (name: string, implementation: unknown) => void provided.set(name, implementation),
     },
   } as unknown as ModuleContext;
   await settings.register(context);
@@ -101,7 +111,13 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
     });
     return { status: response.status, body: await response.json() };
   }
-  return { call, storage, provider: () => provider! };
+  return {
+    call,
+    storage,
+    published,
+    provider: () => provided.get('settings@1') as SettingsProvider,
+    features: () => provided.get('features@1') as FeaturesProvider,
+  };
 }
 
 describe('global settings', () => {
@@ -247,5 +263,95 @@ describe('the module overview', () => {
     const answer = await call('GET', '_modules', 'admin');
 
     expect(JSON.stringify(answer.body)).not.toContain('printer.local');
+  });
+});
+
+describe('feature switches (#233)', () => {
+  const saved = {
+    features: {
+      'orders.move': { allowed: false, defaultOn: true },
+      'orders.clearAll': { allowed: true, defaultOn: false },
+    },
+  };
+
+  it('can be read by every logged-in user, and nothing is decided at first', async () => {
+    const { call } = await start();
+
+    expect((await call('GET', '_features')).status).toBe(401);
+    expect(await call('GET', '_features', 'waiter')).toEqual({
+      status: 200,
+      body: { features: {} },
+    });
+    expect((await call('GET', '_features', 'admin')).status).toBe(200);
+  });
+
+  it('can only be changed by admins, who save them as they are', async () => {
+    const { call } = await start();
+
+    expect((await call('PUT', '_features', 'waiter', saved)).status).toBe(403);
+    expect((await call('PUT', '_features', undefined, saved)).status).toBe(401);
+    expect(await call('PUT', '_features', 'admin', saved)).toEqual({ status: 200, body: saved });
+    expect((await call('GET', '_features', 'waiter')).body).toEqual(saved);
+  });
+
+  it('refuse what is not a decision for each feature', async () => {
+    const { call, storage } = await start();
+
+    for (const body of [
+      {},
+      { features: [] },
+      { features: { 'orders.move': { allowed: 'no', defaultOn: true } } },
+      { features: { 'orders.move': { allowed: true } } },
+      { features: { 'orders.move': { allowed: true, defaultOn: true, other: 1 } } },
+      { features: { nodot: { allowed: true, defaultOn: true } } },
+      { features: { 'Bad Id.x': { allowed: true, defaultOn: true } } },
+    ])
+      expect((await call('PUT', '_features', 'admin', body)).body.error?.code).toBe(
+        'settings.invalid',
+      );
+    expect(await storage.collection('settings_values').list({})).toEqual([]);
+  });
+
+  it('keep the decisions about features that no module registers now', async () => {
+    const { call } = await start();
+    await call('PUT', '_features', 'admin', saved);
+
+    const more = {
+      features: { ...saved.features, 'gone.thing': { allowed: false, defaultOn: false } },
+    };
+
+    expect((await call('PUT', '_features', 'admin', more)).body).toEqual(more);
+  });
+
+  it('are asked through features@1: allowed unless an admin switched them off', async () => {
+    const { call, features } = await start();
+    expect(await features().allowed('orders.move')).toBe(true);
+    await expect(features().require('orders.move')).resolves.toBeUndefined();
+
+    await call('PUT', '_features', 'admin', saved);
+
+    expect(await features().allowed('orders.move')).toBe(false);
+    expect(await features().allowed('orders.clearAll')).toBe(true);
+    expect(await features().allowed('nobody.knows')).toBe(true);
+    await expect(features().require('orders.move')).rejects.toMatchObject({
+      status: 403,
+      code: 'features.off',
+      details: { feature: 'orders.move' },
+    });
+  });
+
+  it('are announced to everybody when an admin changes them', async () => {
+    const { call, published } = await start();
+
+    await call('PUT', '_features', 'admin', saved);
+
+    expect(published).toEqual([{ topic: 'features.changed', options: undefined }]);
+  });
+
+  it('do not clash with the settings of a module', async () => {
+    const { call } = await start();
+
+    expect((await call('GET', '_features', 'admin')).body.error?.code).toBeUndefined();
+    expect((await call('GET', 'output', 'admin')).body.moduleId).toBe('output');
   });
 });
