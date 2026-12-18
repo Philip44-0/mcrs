@@ -17,6 +17,7 @@
   "orders.move.title": "Zu welchem Tisch verschieben?",
   "orders.move.noOther": "Es gibt keinen anderen Tisch.",
   "orders.move.title.free": "Die Rechnung von {from} nach {to} verschieben?",
+  "orders.move.unsent.title": "Die nicht gesendeten Einträge von {from} nach {to} verschieben?",
   "orders.move.confirm": "Verschieben",
   "orders.move.join.title": "{to} hat eine offene Rechnung. Die Rechnungen von {from} und {to} zusammenlegen?",
   "orders.move.join.message": "{from}: {fromTotal}, {to}: {toTotal}. Danach ist alles auf einer Rechnung.",

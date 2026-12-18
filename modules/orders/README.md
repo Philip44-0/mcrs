@@ -88,7 +88,8 @@ API: `POST /api/orders/bills/:billId/pay` takes `lines: [{ lineId, qty }]` besid
 **Move** (next to **Pay**) is for guests who change tables or join another group. A sheet picks the
 table; a question follows. A free table gets the whole bill. A table with an open bill gets the lines
 of this one, and the old bill is closed as `merged` (no revenue, no receipt). The waiter lands on the
-bill of the new table, and the unsent items of this phone go along. A join cannot be undone; **Pay
+bill of the new table, and the unsent items of this phone go along. **Move** also works for unsent items alone (no bill yet): they go to the other table's
+unsent items; nothing is sent to the server. A join cannot be undone; **Pay
 only some items** is how a group leaves a joined bill again.
 
 API: `POST /api/orders/bills/:billId/move` `{ tableId }` → `{ bill: { id, tableId }, joined }`; guard

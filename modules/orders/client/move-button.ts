@@ -26,7 +26,7 @@ const REFUSALS: Record<string, string> = {
   imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (bill.billId() !== null) {
+    @if (bill.billId() !== null || bill.newCount() > 0) {
       <button
         type="button"
         class="mcrs-orders-move"
@@ -70,8 +70,9 @@ export class MoveButton {
   protected readonly error = signal<string | null>(null);
 
   protected async start(): Promise<void> {
+    // Without an open bill only the unsent items of this phone move (nothing is on the server).
     const billId = this.bill.billId();
-    if (billId === null || this.busy()) return;
+    if (this.busy() || (billId === null && this.bill.newCount() === 0)) return;
     const t = (key: string, params?: Record<string, string>) => this.translate.t(key, params);
     const fromId = this.bill.tableId();
     const from = this.bill.tableLabel() || fromId;
@@ -84,7 +85,7 @@ export class MoveButton {
         data: { fromTableId: fromId },
       }).closed;
       if (to === undefined) return;
-      const join = to.openBillId !== null;
+      const join = billId !== null && to.openBillId !== null;
       const ok = await this.dialogs.confirm(
         join
           ? {
@@ -98,15 +99,19 @@ export class MoveButton {
               confirmLabel: t('orders.move.join.confirm'),
             }
           : {
-              title: t('orders.move.title.free', { from, to: to.label }),
+              title:
+                billId === null
+                  ? t('orders.move.unsent.title', { from, to: to.label })
+                  : t('orders.move.title.free', { from, to: to.label }),
               confirmLabel: t('orders.move.confirm'),
             },
       );
       if (!ok) return;
       try {
-        await firstValueFrom(
-          this.http.post<MoveResult>(`/api/orders/bills/${billId}/move`, { tableId: to.id }),
-        );
+        if (billId !== null)
+          await firstValueFrom(
+            this.http.post<MoveResult>(`/api/orders/bills/${billId}/move`, { tableId: to.id }),
+          );
       } catch (failure) {
         const code =
           failure instanceof HttpErrorResponse

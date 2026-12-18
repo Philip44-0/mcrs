@@ -17,6 +17,7 @@
   "orders.move.title": "Move to which table?",
   "orders.move.noOther": "There is no other table.",
   "orders.move.title.free": "Move the bill of {from} to {to}?",
+  "orders.move.unsent.title": "Move the unsent items of {from} to {to}?",
   "orders.move.confirm": "Move",
   "orders.move.join.title": "{to} has an open bill. Join the bills of {from} and {to}?",
   "orders.move.join.message": "{from}: {fromTotal}, {to}: {toTotal}. Afterwards everything is on one bill.",

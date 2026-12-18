@@ -1112,6 +1112,34 @@ describe('moving a bill to another table (#227)', () => {
     expect(url()).toBe('/waiter/t/t2/bill');
   });
 
+  it('also moves unsent items alone, without a bill, and asks about the items', async () => {
+    const app = await start();
+    await app.go('/waiter/t/t1/bill', { table: sent.table, bill: null });
+    expect(find(app.page(), '.mcrs-orders-move')).toBeNull(); // nothing to move yet
+    app.draft.add('t1', cola);
+    app.draft.add('t1', cola);
+    app.draft.add('t2', water);
+    await app.settle({ table: sent.table, bill: null });
+    expect(find(app.page(), '.mcrs-orders-move')).not.toBeNull();
+
+    app.dialogs.next = b2;
+    find<HTMLButtonElement>(app.page(), '.mcrs-orders-move')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    await app.settle({ table: { id: 't2', label: 'B2' }, bill: null });
+
+    expect(app.dialogs.confirmed[0]).toMatchObject({
+      title: 'Move the unsent items of B1 to B2?',
+      confirmLabel: 'Move',
+    });
+    app.http.expectNone('/api/orders/bills/b1/move'); // nothing on the server to move
+    expect(app.draft.lines('t1')).toEqual([]);
+    expect(app.draft.lines('t2').map((l) => [l.itemId, l.qty])).toEqual([
+      ['i2', 1],
+      ['i1', 2],
+    ]);
+    expect(app.url()).toBe('/waiter/t/t2/bill');
+  });
+
   it('makes the back button lead to the menu of the new table, not of the old one', async () => {
     const app = await start();
     await app.go('/waiter/t/t1'); // the menu of B1, where the waiter came from
