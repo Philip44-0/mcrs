@@ -336,7 +336,12 @@ export class CatalogWaiterPage {
   /** Adds one of the item to the table's draft and lets the tile pulse. */
   protected pick(tile: WaiterTile): void {
     if (this.draft === null || !tile.available || tile.link !== null) return;
-    this.draft.add(this.tableId, { id: tile.id, name: tile.name, priceCents: tile.priceCents });
+    this.draft.add(this.tableId, {
+      id: tile.id,
+      name: tile.name,
+      priceCents: tile.priceCents,
+      ...(this.categoryId === null ? {} : { categoryId: this.categoryId }),
+    });
     this.bumped.set(null); // restarts the animation when the same tile is tapped again quickly
     queueMicrotask(() => this.bumped.set(tile.id));
     clearTimeout(this.bumpTimer);

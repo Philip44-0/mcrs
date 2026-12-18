@@ -109,5 +109,21 @@
   "orders.noted.markPaid": "Mark as paid",
   "orders.noted.confirmTitle": "Has {name} paid?",
   "orders.noted.failed": "The bill could not be marked as paid.",
-  "orders.noted.loadFailed": "The noted bills could not be loaded."
+  "orders.noted.loadFailed": "The noted bills could not be loaded.",
+  "orders.quickNotes": "Quick notes",
+  "orders.noteTooLong": "The note can have at most {max} characters.",
+  "orders.quickNotes.entry": "Quick notes",
+  "orders.quickNotes.title": "Quick notes",
+  "orders.quickNotes.hint": "Ready-made notes that waiters tap instead of typing. A note without a category is offered for every item. Changes are saved at once.",
+  "orders.quickNotes.empty": "There are no quick notes yet.",
+  "orders.quickNotes.textLabel": "Quick note {n}",
+  "orders.quickNotes.categories": "Categories of the note {text}",
+  "orders.quickNotes.everywhere": "Everywhere",
+  "orders.quickNotes.delete": "Delete the quick note {text}",
+  "orders.quickNotes.new": "New quick note",
+  "orders.quickNotes.add": "Add",
+  "orders.quickNotes.full": "At most {max} quick notes.",
+  "orders.quickNotes.refused": "Not saved: every text can be used only once, and it needs 1 to 200 characters.",
+  "orders.quickNotes.saveFailed": "The quick notes could not be saved.",
+  "orders.quickNotes.loadFailed": "The quick notes could not be loaded."
 }

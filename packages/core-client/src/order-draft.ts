@@ -5,6 +5,8 @@ export interface DraftItem {
   readonly id: string;
   readonly name: string;
   readonly priceCents: number;
+  /** The top-level category the item was picked in, so the note dialog can offer the quick notes for it. */
+  readonly categoryId?: string;
 }
 
 /**

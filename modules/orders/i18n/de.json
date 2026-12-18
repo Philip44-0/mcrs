@@ -109,5 +109,21 @@
   "orders.noted.markPaid": "Als bezahlt markieren",
   "orders.noted.confirmTitle": "Hat {name} bezahlt?",
   "orders.noted.failed": "Die Rechnung konnte nicht als bezahlt markiert werden.",
-  "orders.noted.loadFailed": "Die notierten Rechnungen konnten nicht geladen werden."
+  "orders.noted.loadFailed": "Die notierten Rechnungen konnten nicht geladen werden.",
+  "orders.quickNotes": "Schnellnotizen",
+  "orders.noteTooLong": "Die Notiz darf höchstens {max} Zeichen haben.",
+  "orders.quickNotes.entry": "Schnellnotizen",
+  "orders.quickNotes.title": "Schnellnotizen",
+  "orders.quickNotes.hint": "Fertige Notizen, die das Personal antippt, statt zu tippen. Eine Notiz ohne Kategorie wird bei jedem Artikel angeboten. Änderungen werden sofort gespeichert.",
+  "orders.quickNotes.empty": "Es gibt noch keine Schnellnotizen.",
+  "orders.quickNotes.textLabel": "Schnellnotiz {n}",
+  "orders.quickNotes.categories": "Kategorien der Notiz {text}",
+  "orders.quickNotes.everywhere": "Überall",
+  "orders.quickNotes.delete": "Schnellnotiz {text} löschen",
+  "orders.quickNotes.new": "Neue Schnellnotiz",
+  "orders.quickNotes.add": "Hinzufügen",
+  "orders.quickNotes.full": "Höchstens {max} Schnellnotizen.",
+  "orders.quickNotes.refused": "Nicht gespeichert: Jeder Text darf nur einmal vorkommen und braucht 1 bis 200 Zeichen.",
+  "orders.quickNotes.saveFailed": "Die Schnellnotizen konnten nicht gespeichert werden.",
+  "orders.quickNotes.loadFailed": "Die Schnellnotizen konnten nicht geladen werden."
 }

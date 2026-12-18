@@ -13,6 +13,19 @@ export const MAX_TIP_CENTS = 1_000_000;
 /** The longest name of who will pay a noted bill. */
 export const MAX_NOTE_NAME = 100;
 
+/** The longest note of a line, in characters (typed or made of quick notes). */
+export const MAX_LINE_NOTE = 200;
+
+/** How many quick notes the admin can keep (spec 13.3, "Quick notes"). */
+export const MAX_QUICK_NOTES = 50;
+
+/** A ready-made note that waiters tap; `categories` are top-level category ids, none = everywhere. */
+export interface QuickNote {
+  id: string;
+  text: string;
+  categories: string[];
+}
+
 /** A table as the waiter's table selection shows it (`GET /api/orders/tables`). */
 export interface WaiterTable {
   id: string;

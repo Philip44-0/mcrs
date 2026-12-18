@@ -84,6 +84,12 @@ export interface GuardPayloads {
     reason: string;
     userId: string;
   };
+  /**
+   * Before an admin's global settings of a module are saved (spec 12.2), after the configSchema
+   * accepted them, with the values as they will be stored; a guard may refuse, for example what the
+   * schema cannot say (the module's own notes must be unique).
+   */
+  'settings.values.saving': { moduleId: string; values: Record<string, unknown> };
   /** Before the till is closed (spec 13.10); orders refuses while bills are open, unless forced. */
   'till.closing': TillClosingCheck;
 }
