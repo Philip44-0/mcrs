@@ -48,6 +48,11 @@ async function start() {
   return { http, harness, page, settle, tiles, live };
 }
 
+// The drafts of this browser are kept in local storage (`DraftService`), so another spec that left
+// some behind would show "Not sent" on the tiles of these tests (#223).
+beforeEach(() => localStorage.clear());
+afterEach(() => localStorage.clear());
+
 describe('the waiter table selection', () => {
   it('lists the tables in the order of the server and highlights open bills', async () => {
     const { http, page, settle, tiles } = await start();
