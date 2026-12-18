@@ -12,7 +12,7 @@ A modular cash register and order system for clubs, voluntary fire brigades, res
 events. It runs on a PC or laptop on site; the waiters' phones are the order pads. Everything beyond
 a small skeleton is a replaceable module.
 
-> **Status:** version 1.9, all eleven milestones (M00 to M10) are done.
+> **Status:** version 1.10, all eleven milestones (M00 to M10) are done.
 > MCRS is not a certified fiscal cash register; check your local rules before using it for
 > commercial sales.
 
@@ -20,7 +20,8 @@ a small skeleton is a replaceable module.
 
 - **Waiters** pick a table, tap items from the menu into a draft bill (with notes such as "no
   onions"), send it as one order and close the bill when the guests pay (with change and tip), or note who pays later. Several
-  groups at one table can split the bill: each pays or notes its own items. The same item from several
+  groups at one table can split the bill: each pays or notes its own items. Guests who change
+  tables take their items with them (move a whole bill, join two, or move only some items). The same item from several
   orders shows as one line. Orders that get no answer wait on the phone and go out by themselves when
   the connection is back.
 - **Kitchen and bar** get their tickets on a kitchen display (`/display`) and on an ESC/POS network
