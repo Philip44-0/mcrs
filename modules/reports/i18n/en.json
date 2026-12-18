@@ -27,5 +27,7 @@
   "reports.chooseDays": "Choose days",
   "reports.closingLink": "Report",
   "reports.noted": "Noted, not paid yet",
+  "reports.discounts": "Discounts",
+  "reports.discountsNote": "The revenue is after the discounts, except for items and categories, which show it before discounts.",
   "reports.tips": "Tips"
 }

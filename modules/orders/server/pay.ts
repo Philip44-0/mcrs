@@ -9,6 +9,7 @@ import {
   type StorageProvider,
 } from '@mcrs/shared';
 import { lineView, type BillRecord, type LineRecord } from './index';
+import { carryOut, pick } from './parts';
 
 export interface Deps {
   storage: StorageProvider;
@@ -64,31 +65,7 @@ export async function closeBill<T>(
         // A part: the pieces leave the open bill and become a paid bill of their own.
         const at = new Date().toISOString();
         const created = await bills.insert({ tableId: bill.tableId, status: 'open' }, { tx });
-        const linesOf = storage.collection<LineRecord>('orders_lines');
-        const moved: LineRecord[] = [];
-        for (const { line, qty } of part.pieces) {
-          if (qty === line.qty) {
-            moved.push(await linesOf.update(line.id, { billId: created.id }, { tx }));
-          } else {
-            await linesOf.update(line.id, { qty: line.qty - qty }, { tx });
-            moved.push(
-              await linesOf.insert(
-                {
-                  orderId: line.orderId,
-                  billId: created.id,
-                  itemId: line.itemId,
-                  parentId: line.parentId ?? null,
-                  name: line.name,
-                  priceCents: line.priceCents,
-                  qty,
-                  note: line.note ?? null,
-                  position: line.position,
-                },
-                { tx },
-              ),
-            );
-          }
-        }
+        const moved = await carryOut(storage, tx, part, created.id);
         const { patch, result } = close(
           {
             id: created.id,
@@ -122,31 +99,6 @@ export async function closeBill<T>(
     outbox.discard();
     throw error;
   }
-}
-
-/** The pieces a part takes from the lines of a bill, and what they cost; null when they are all of it. */
-export function pick(
-  lines: LineRecord[],
-  parts: PayPart[],
-): { pieces: Array<{ line: LineRecord; qty: number }>; totalCents: number } | null {
-  const byId = new Map(lines.map((line) => [line.id, line]));
-  const pieces = parts.map((part) => {
-    const line = byId.get(part.lineId);
-    if (line === undefined)
-      throw new ApiError(404, 'orders.lineNotFound', 'A line is not on the bill any more.');
-    if (part.qty > line.qty)
-      throw new ApiError(409, 'orders.partTooMany', 'There are not that many pieces.', {
-        lineId: line.id,
-        available: line.qty,
-      });
-    return { line, qty: part.qty };
-  });
-  const all = pieces.length === lines.length && pieces.every(({ line, qty }) => qty === line.qty);
-  if (all) return null;
-  return {
-    pieces,
-    totalCents: pieces.reduce((sum, { line, qty }) => sum + qty * line.priceCents, 0),
-  };
 }
 
 /** The `lines` of the body of paying: absent means the whole bill. */

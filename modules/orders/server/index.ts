@@ -1,6 +1,7 @@
 import type { ServerModule } from '@mcrs/core-server';
 import { ApiError, Reject, type FeaturesProvider, type Tx } from '@mcrs/shared';
 import { cancelLines } from './cancel';
+import { addDiscount, removeDiscount } from './discount';
 import { moveBill, parseTarget } from './move';
 import { paidBills } from './paid-bills';
 import { listNoted, noteBill, parseName, settleBill } from './note';
@@ -77,8 +78,9 @@ export interface OrderRecord extends BaseRecord {
 /** The lines of the orders, with a snapshot of the item's name and price. */
 export const LINES: CollectionDef = {
   name: 'orders_lines',
-  schemaVersion: 2, // 2: parentId, the item of a choice (the storage adds the empty column)
-  migrations: { 2: async () => {} },
+  // 2: parentId, the item of a choice; 3: discount lines (the storage adds the empty columns)
+  schemaVersion: 3,
+  migrations: { 2: async () => {}, 3: async () => {} },
   fields: {
     orderId: 'string',
     billId: 'string',
@@ -89,6 +91,9 @@ export const LINES: CollectionDef = {
     qty: 'number',
     note: 'string',
     position: 'number',
+    kind: 'string',
+    reason: 'string',
+    forLineIds: 'json',
   },
   indexes: [['billId'], ['orderId']],
 };
@@ -105,6 +110,12 @@ export interface LineRecord extends BaseRecord {
   note: string | null;
   /** The place of the line in its bill (0, 1, …): the order in which lines were sent. */
   position: number;
+  /** `discount` for a discount line (spec 13.11); empty for an item. */
+  kind?: 'discount' | null;
+  /** For a discount line: why. */
+  reason?: string | null;
+  /** For a discount on a row: the lines it belongs to; empty for one on the whole bill. */
+  forLineIds?: string[] | null;
 }
 
 export const lineView = (line: LineRecord): BillLine => ({
@@ -116,6 +127,13 @@ export const lineView = (line: LineRecord): BillLine => ({
   priceCents: line.priceCents,
   qty: line.qty,
   note: line.note ?? null,
+  ...(line.kind === 'discount'
+    ? {
+        kind: 'discount' as const,
+        reason: line.reason ?? line.name,
+        ...(line.forLineIds && line.forLineIds.length > 0 ? { forLineIds: line.forLineIds } : {}),
+      }
+    : {}),
 });
 
 const staff = { roles: ['waiter', 'admin'] };
@@ -202,6 +220,8 @@ const orders: ServerModule = {
     context.capabilities.provide<OrdersProvider>('orders@1', {
       ...paidBills(storage, tables),
       cancelLines: (request, record) => cancelLines(deps, request, record),
+      addDiscount: (request, record) => addDiscount(deps, request, record),
+      removeDiscount: (request, record) => removeDiscount(deps, request, record),
     });
     context.routes.add({
       method: 'POST',

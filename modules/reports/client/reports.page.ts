@@ -147,6 +147,21 @@ const UNKNOWN: Record<ReportGroup, string> = {
           </section>
         }
 
+        @if (report.discounts.totalCents > 0) {
+          <section class="mcrs-reports-noted mcrs-reports-discounts">
+            <h2>{{ 'reports.discounts' | t }}: {{ money(report.discounts.totalCents) }}</h2>
+            <ul class="mcrs-reports-noted-list">
+              @for (row of report.discounts.reasons; track row.reason) {
+                <li>
+                  <span>{{ row.reason }} ({{ row.count }})</span>
+                  <span class="mcrs-reports-number">{{ money(row.cents) }}</span>
+                </li>
+              }
+            </ul>
+            <p class="mcrs-reports-hint">{{ 'reports.discountsNote' | t }}</p>
+          </section>
+        }
+
         <div class="mcrs-reports-groups" role="tablist" [attr.aria-label]="'reports.groups' | t">
           @for (group of groups; track group) {
             <button
@@ -221,6 +236,11 @@ const UNKNOWN: Record<ReportGroup, string> = {
     }
     .mcrs-reports h2 {
       font-size: 1.125rem;
+    }
+    .mcrs-reports-hint {
+      margin: var(--mcrs-space-2) 0 0;
+      color: var(--mcrs-color-muted);
+      font-size: 0.875rem;
     }
     .mcrs-reports-noted-list {
       margin: 0;

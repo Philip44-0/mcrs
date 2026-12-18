@@ -8,7 +8,7 @@ import {
   TranslatePipe,
   TranslateService,
 } from '@mcrs/core-client';
-import { mergeLines, type MoveResult, type TableBill } from '@mcrs/shared';
+import { isRowDiscount, mergeLines, type MoveResult, type TableBill } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 import { formatCents } from './bill.store';
 import { DraftService, lineKey } from './draft.service';
@@ -98,7 +98,12 @@ export class MoveButton {
       const picked = await this.dialogs.open<MovePick, MoveSheetData>(MoveSheet, {
         title: t('orders.move.title'),
         size: 'small',
-        data: { fromTableId: fromId, sent: this.sentRows(), unsent: this.unsentRows(fromId) },
+        data: {
+          fromTableId: fromId,
+          sent: this.sentRows(),
+          lines: [...this.bill.sentLines()],
+          unsent: this.unsentRows(fromId),
+        },
       }).closed;
       if (picked === undefined) return;
       const { table: to, sent, unsent } = picked;
@@ -186,15 +191,19 @@ export class MoveButton {
   /** The sent lines as rows (the same item from several orders is one row, as on the bill). */
   private sentRows(): MoveRow[] {
     const stored = new Map(this.bill.sentLines().map((line) => [line.id, line.qty]));
-    return mergeLines(this.bill.sentLines().map((line) => ({ ...line, lineIds: [line.id] }))).map(
-      (row) => ({
-        key: row.lineIds.join(','),
-        name: row.name,
-        priceCents: row.priceCents,
-        qty: row.qty,
-        lines: row.lineIds.map((id) => ({ id, qty: stored.get(id) ?? 0 })),
-      }),
-    );
+    // A discount on a row goes along with its pieces; one on the whole bill can be chosen (spec 13.11).
+    const lines = this.bill.sentLines().filter((line) => !isRowDiscount(line));
+    return mergeLines(lines.map((line) => ({ ...line, lineIds: [line.id] }))).map((row) => ({
+      key: row.lineIds.join(','),
+      name:
+        row.kind === 'discount'
+          ? this.translate.t('orders.discountLine', { reason: row.name })
+          : row.name,
+      ...(row.kind === 'discount' ? { discount: true } : {}),
+      priceCents: row.priceCents,
+      qty: row.qty,
+      lines: row.lineIds.map((id) => ({ id, qty: stored.get(id) ?? 0 })),
+    }));
   }
 
   private unsentRows(tableId: string): MoveRow[] {

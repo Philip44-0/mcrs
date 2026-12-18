@@ -39,7 +39,7 @@ a small skeleton is a replaceable module.
 
 Only a small **skeleton** is fixed: the module loader, the contracts, events and hooks, the API
 router and the Angular shell. Everything else is a **module** that can be removed or rewritten:
-catalog, tables, orders, stock, reports, cancellations, printing, translations, themes and more.
+catalog, tables, orders, stock, reports, cancellations, discounts, printing, translations, themes and more.
 Modules talk to each other through contracts, events and hooks and never touch each other's data.
 `npm run test:removal` proves on every change that each module can be taken out.
 
@@ -162,7 +162,7 @@ mcrs/
                  back-button, theme (light, dark or like the device), i18n (languages), reorder
                  (move entries in lists), import-export (the whole setup as one file), output
                  (tickets and receipts to printers and displays), kitchen-display, escpos-printer,
-                 reports, cancellations, till (close the till), pwa (install as an app, offline
+                 reports, cancellations, discounts, till (close the till), pwa (install as an app, offline
                  queue); daily-special is the handbook's example (not installed by default)
   tools/         gen-client-modules (the client's module list), check-i18n, removal-test, backup,
                  package and smoke-release (release package), update (the updater)

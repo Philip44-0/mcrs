@@ -4,6 +4,7 @@ export type * from './dialog';
 export type * from './events';
 export * from './handshake';
 export type * from './manifest';
+export * from './discounts';
 export * from './orders';
 export * from './output';
 export * from './reports';

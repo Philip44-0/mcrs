@@ -4,10 +4,12 @@ import {
   MAX_CANCEL_REASON,
   type CancelRequest,
   type CancelledLine,
+  type DiscountAdjusted,
   type OrderCancelled,
   type StorageProvider,
   type Tx,
 } from '@mcrs/shared';
+import { shrinkDiscounts } from './discount';
 import type { BillRecord, LineRecord } from './index';
 
 interface Deps {
@@ -50,6 +52,7 @@ export async function cancelLines(
   const request = parseCancel(input);
   const { storage, hooks } = deps;
   const outbox = deps.outbox();
+  const adjusted: DiscountAdjusted[] = [];
   try {
     const result = await storage.transaction(async (tx) => {
       const linesOf = storage.collection<LineRecord>('orders_lines');
@@ -104,6 +107,10 @@ export async function cancelLines(
         });
       }
 
+      // A discount on a row is never more than what is left of it.
+      const touched = new Set(lines.map((line) => line.lineId));
+      adjusted.push(...(await shrinkDiscounts(storage, tx, billId, bill.tableId, touched)));
+
       const cancelled: OrderCancelled = {
         billId,
         tableId: bill.tableId,
@@ -114,6 +121,7 @@ export async function cancelLines(
       };
       if (record) await record(cancelled, tx);
       outbox.emit('orders.order.cancelled', cancelled);
+      for (const change of adjusted) outbox.emit('orders.discount.adjusted', change);
       return cancelled;
     });
     outbox.flush();

@@ -1,7 +1,13 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DIALOG_DATA, DIALOG_REF, TranslatePipe } from '@mcrs/core-client';
-import type { DialogRef, PayPart, WaiterTable } from '@mcrs/shared';
+import {
+  partTotalCents,
+  type BillLine,
+  type DialogRef,
+  type PayPart,
+  type WaiterTable,
+} from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 import { formatCents } from './bill.store';
 
@@ -13,6 +19,8 @@ export interface MoveRow {
   qty: number;
   /** The stored lines of a sent row (id and pieces each), in the order the pieces are taken. */
   lines: Array<{ id: string; qty: number }>;
+  /** A discount on the whole bill (spec 13.11): it can be chosen, but it is no piece. */
+  discount?: boolean;
 }
 
 export interface MoveSheetData {
@@ -20,6 +28,8 @@ export interface MoveSheetData {
   fromTableId: string;
   /** The sent rows of the bill (none without a bill). */
   sent: MoveRow[];
+  /** All sent lines of the bill, to count what the chosen pieces cost with their discounts. */
+  lines: BillLine[];
   /** The unsent lines of this phone's draft for the table. */
   unsent: MoveRow[];
 }
@@ -256,7 +266,11 @@ export class MoveSheet {
       0,
     ),
   );
-  protected readonly chosenCents = computed(() => this.cents(true) + this.cents(false));
+  protected readonly chosenCents = computed(
+    () =>
+      partTotalCents(this.data.lines, this.pieces(this.sentChosen(), this.data.sent)) +
+      this.cents(false),
+  );
 
   constructor() {
     void this.load();
@@ -290,11 +304,27 @@ export class MoveSheet {
     chosen.set({ ...chosen(), [row.key]: qty });
   }
 
+  /** What the chosen items of the list cost (sent ones are counted with their discounts in `chosenCents`). */
   private cents(sent: boolean): number {
     return (sent ? this.data.sent : this.data.unsent).reduce(
       (sum, row) => sum + this.amount(sent, row.key) * row.priceCents,
       0,
     );
+  }
+
+  /** How many pieces of each stored line are chosen, from the chosen amounts of the rows. */
+  private pieces(chosen: Record<string, number>, rows: MoveRow[]): Map<string, number> {
+    const pieces = new Map<string, number>();
+    for (const row of rows) {
+      let left = chosen[row.key] ?? 0;
+      for (const line of row.lines) {
+        if (left === 0) break;
+        const take = Math.min(left, line.qty);
+        if (take > 0) pieces.set(line.id, take);
+        left -= take;
+      }
+    }
+    return pieces;
   }
 
   protected pick(table: WaiterTable): void {
@@ -314,20 +344,29 @@ export class MoveSheet {
       unsent: this.data.unsent.every((row) => this.amount(false, row.key) === row.qty)
         ? null
         : unsent,
-      count: this.chosenCount(),
+      count: this.countOf(),
       totalCents: this.chosenCents(),
     });
   }
 
+  /** How many pieces are chosen: a discount on the whole bill is chosen, but is no piece. */
+  private countOf(): number {
+    return [...this.data.sent, ...this.data.unsent]
+      .filter((row) => !row.discount)
+      .reduce((sum, row) => sum + this.amount(this.data.sent.includes(row), row.key), 0);
+  }
+
   /** Everything moves. */
   private pickAll(table: WaiterTable): MovePick {
-    const rows = [...this.data.sent, ...this.data.unsent];
+    const rows = [...this.data.sent, ...this.data.unsent].filter((row) => !row.discount);
     return {
       table,
       sent: null,
       unsent: null,
       count: rows.reduce((sum, row) => sum + row.qty, 0),
-      totalCents: rows.reduce((sum, row) => sum + row.qty * row.priceCents, 0),
+      totalCents:
+        this.data.lines.reduce((sum, line) => sum + line.qty * line.priceCents, 0) +
+        this.data.unsent.reduce((sum, row) => sum + row.qty * row.priceCents, 0),
     };
   }
 

@@ -26,6 +26,7 @@ const WORDS = {
     order: 'Order',
     receipt: 'Receipt',
     total: 'Total',
+    discount: 'Discount',
     payer: 'Pays later',
     test: 'Test print',
   },
@@ -34,6 +35,7 @@ const WORDS = {
     order: 'Bestellung',
     receipt: 'Rechnung',
     total: 'Summe',
+    discount: 'Rabatt',
     payer: 'Zahlt später',
     test: 'Testdruck',
   },
@@ -116,7 +118,10 @@ export function layout(job: OutputJob, options: LayoutOptions): PrintLine[] {
   out.push(rule);
   for (const line of mergeLines(job.lines)) {
     const amount = money(line.qty * line.priceCents, options.language);
-    const texts = hanging(`${line.qty}x `, line.name, width - amount.length - 1);
+    const texts =
+      line.kind === 'discount'
+        ? hanging(`${words.discount}: `, line.name, width - amount.length - 1)
+        : hanging(`${line.qty}x `, line.name, width - amount.length - 1);
     texts.forEach((text, i) =>
       out.push({
         text: i === texts.length - 1 ? text.padEnd(width - amount.length) + amount : text,

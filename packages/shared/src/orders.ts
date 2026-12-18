@@ -33,6 +33,15 @@ export interface BillLine {
   priceCents: number;
   qty: number;
   note: string | null;
+  /**
+   * `discount` for a discount line (spec 13.11): a negative price, one piece, the reason as `name`.
+   * Without it the line is an item.
+   */
+  kind?: 'discount';
+  /** For a discount line: why (the same as `name`). */
+  reason?: string;
+  /** For a discount on a row: the lines it belongs to; none for a discount on the whole bill. */
+  forLineIds?: string[];
 }
 
 /** A table and its open bill (`GET /api/orders/bills/:tableId`). */
@@ -196,6 +205,89 @@ export interface OrdersProvider {
     request: CancelRequest,
     record?: (cancelled: OrderCancelled, tx: Tx) => Promise<void>,
   ): Promise<OrderCancelled>;
+  /**
+   * Gives a discount on an open bill (spec 13.11), in one transaction: on `qty` pieces of a row
+   * (`lineIds`) or on the whole bill, as a percent or an amount. The guards `orders.bill.discounting`
+   * run, the discount is stored as a line with a negative price, `record` runs inside the
+   * transaction (an audit log), and after the commit `orders.bill.discounted` is announced. Errors:
+   * 400 `orders.discountInvalid`, 404 `orders.lineNotFound`, 409 `orders.billPaid`, 409
+   * `orders.discountTooMany`, 409 `orders.discountTooHigh`, or a guard's refusal.
+   */
+  addDiscount(
+    request: DiscountRequest,
+    record?: (added: DiscountAdded, tx: Tx) => Promise<void>,
+  ): Promise<DiscountAdded>;
+  /** Removes a discount from an open bill (404 `orders.discountNotFound`, 409 `orders.billPaid`). */
+  removeDiscount(
+    request: { discountId: string; userId: string },
+    record?: (removed: DiscountRemoved, tx: Tx) => Promise<void>,
+  ): Promise<DiscountRemoved>;
+}
+
+/**
+ * What to discount (spec 13.11): `qty` pieces of the lines of one row (`lineIds`), or the whole bill
+ * without `lineIds`; a `percent` (1 to 100) or an `amountCents`, never both.
+ */
+export interface DiscountRequest {
+  billId: string;
+  lineIds?: string[];
+  qty?: number;
+  percent?: number;
+  amountCents?: number;
+  /** Why, 1 to 200 characters. */
+  reason: string;
+  /** Who gives it. */
+  userId: string;
+  /** At most this percent of what is discounted (a limit for waiters); null or left out: none. */
+  maxPercent?: number | null;
+}
+
+/** A discount that was given: the answer of `addDiscount` and the payload of `orders.bill.discounted`. */
+export interface DiscountAdded {
+  /** The id of the discount line. */
+  id: string;
+  billId: string;
+  tableId: string;
+  /** The lines it belongs to; null for the whole bill. */
+  lineIds: string[] | null;
+  /** How many pieces of the row; null for the whole bill. */
+  qty: number | null;
+  kind: 'percent' | 'amount';
+  percent: number | null;
+  /** The discount in cents (positive). */
+  amountCents: number;
+  /** What it was taken from, in cents. */
+  baseCents: number;
+  reason: string;
+  userId: string;
+  at: string;
+}
+
+/** A discount that was removed: the answer of `removeDiscount` and the payload of `orders.discount.removed`. */
+export interface DiscountRemoved {
+  id: string;
+  billId: string;
+  tableId: string;
+  lineIds: string[] | null;
+  amountCents: number;
+  reason: string;
+  userId: string;
+  at: string;
+}
+
+/**
+ * A discount that became smaller or went away because pieces it belonged to were cancelled: the
+ * payload of `orders.discount.adjusted`.
+ */
+export interface DiscountAdjusted {
+  id: string;
+  billId: string;
+  tableId: string;
+  reason: string;
+  fromCents: number;
+  /** 0 when the discount went away. */
+  toCents: number;
+  at: string;
 }
 
 /** What to cancel: `qty` pieces of these lines (one bill; for a merged row, all its lines). */
@@ -258,6 +350,8 @@ export const MAX_CANCEL_REASON = 200;
 export interface MergeableLine {
   /** The ids of the stored lines behind this one; merged lines get all of them. */
   lineIds?: string[];
+  /** A discount line is never merged with another one. */
+  kind?: 'discount';
   itemId: string;
   priceCents: number;
   qty: number;
@@ -272,8 +366,12 @@ export interface MergeableLine {
  */
 export function mergeLines<T extends MergeableLine>(lines: readonly T[]): T[] {
   const merged = new Map<string, T>();
+  let own = 0;
   for (const line of lines) {
-    const key = JSON.stringify([line.itemId, line.priceCents, line.note ?? null]);
+    const key =
+      line.kind === 'discount'
+        ? `discount ${own++}`
+        : JSON.stringify([line.itemId, line.priceCents, line.note ?? null]);
     const known = merged.get(key);
     if (known) {
       known.qty += line.qty;

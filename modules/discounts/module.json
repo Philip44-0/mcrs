@@ -1,0 +1,24 @@
+{
+  "id": "discounts",
+  "name": "Discounts",
+  "version": "1.0.0",
+  "mcrs": "^1.0.0",
+  "parts": ["server", "client"],
+  "requires": ["storage@1", "auth@1", "orders@1", "dialog@1"],
+  "optional": ["settings@1", "features@1"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "waitersMayGive": { "type": "boolean", "default": true },
+      "maxWaiterPercent": { "type": "integer", "minimum": 1, "maximum": 100 },
+      "onlyQuickReasons": { "type": "boolean", "default": false },
+      "quickReasons": {
+        "type": "array",
+        "maxItems": 30,
+        "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "default": ["Staff", "Helper", "Complaint", "Invitation"]
+      }
+    },
+    "additionalProperties": false
+  }
+}

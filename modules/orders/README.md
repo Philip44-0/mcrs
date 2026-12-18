@@ -177,3 +177,12 @@ has no open bill.
 paying or noting), `orders.clearAll` and `orders.unsentMarker`. All are on by default. When an admin
 switches one off in the settings (spec 11.7) its button is gone and the server refuses it (403
 `features.off`); paying and noting the whole bill always work.
+
+## Discount lines
+
+A discount (module `discounts`, spec 13.11) is a line with a negative price (`kind: 'discount'`,
+`reason`, and for a discount on a row `forLineIds`), so the total is still the sum of all lines.
+`orders@1` has `addDiscount` and `removeDiscount`. A discount on a row goes along with its pieces when
+a part is paid, noted or moved (`discountShare` in `@mcrs/shared`); one on the whole bill is a row of
+its own in the choice of items. When pieces are cancelled, a discount on them shrinks to what is
+left.

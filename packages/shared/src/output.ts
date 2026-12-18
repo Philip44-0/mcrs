@@ -18,6 +18,8 @@ export interface OutputLine {
   qty: number;
   priceCents: number;
   note: string | null;
+  /** `discount`: a discount of the bill (spec 13.11), shown on receipts; it is never on a ticket. */
+  kind?: 'discount';
   /** For example ["Drinks", "Soft drinks"]; empty when the item is no longer in the catalog. */
   path: string[];
 }
