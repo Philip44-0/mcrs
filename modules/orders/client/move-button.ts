@@ -117,6 +117,9 @@ export class MoveButton {
         return;
       }
       this.draft.moveTo(fromId, to.id);
+      // The old table's bill leaves the history: the menu of the new table takes its place, and the
+      // bill comes on top, so Back leads to the new table and not to the one the bill left.
+      await this.router.navigate(['/waiter/t', to.id], { replaceUrl: true });
       await this.router.navigate(['/waiter/t', to.id, 'bill']);
     } catch {
       this.error.set('orders.move.failed');

@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideLocationMocks } from '@angular/common/testing';
+import { Location } from '@angular/common';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -1109,6 +1110,26 @@ describe('moving a bill to another table (#227)', () => {
     expect(draft.lines('t1')).toEqual([]);
     expect(draft.lines('t2').map((l) => l.itemId)).toEqual(['i2', 'i1']);
     expect(url()).toBe('/waiter/t/t2/bill');
+  });
+
+  it('makes the back button lead to the menu of the new table, not of the old one', async () => {
+    const app = await start();
+    await app.go('/waiter/t/t1'); // the menu of B1, where the waiter came from
+    await app.go('/waiter/t/t1/bill');
+    const location = TestBed.inject(Location);
+    app.dialogs.next = b2;
+    find<HTMLButtonElement>(app.page(), '.mcrs-orders-move')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    app.http
+      .expectOne('/api/orders/bills/b1/move')
+      .flush({ bill: { id: 'b1', tableId: 't2' }, joined: false });
+    await app.settle();
+    expect(app.url()).toBe('/waiter/t/t2/bill');
+
+    location.back();
+    await app.settle();
+
+    expect(app.url()).toBe('/waiter/t/t2');
   });
 
   it('asks about joining when the other table has an open bill, naming both totals', async () => {
