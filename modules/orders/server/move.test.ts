@@ -61,7 +61,11 @@ describe('POST /api/orders/bills/:billId/move to a free table (#227)', () => {
     await events.idle();
 
     expect(answer.status).toBe(200);
-    expect(answer.body).toEqual({ bill: { id: billId, tableId: 't2' }, joined: false });
+    expect(answer.body).toEqual({
+      bill: { id: billId, tableId: 't2' },
+      joined: false,
+      rest: null,
+    });
     expect(await billOf('t1')).toBeNull();
     expect(await billOf('t2')).toEqual(before); // same bill id, same line ids
     expect(moved).toEqual([
@@ -108,7 +112,11 @@ describe('POST /api/orders/bills/:billId/move onto a table with an open bill (#2
     const answer = await move(a.billId, 't2');
     await events.idle();
 
-    expect(answer.body).toEqual({ bill: { id: b.billId, tableId: 't2' }, joined: true });
+    expect(answer.body).toEqual({
+      bill: { id: b.billId, tableId: 't2' },
+      joined: true,
+      rest: null,
+    });
     expect(await billOf('t1')).toBeNull();
     const joined = (await billOf('t2'))!;
     expect(joined.id).toBe(b.billId);
@@ -201,9 +209,152 @@ describe('refusals and guards of moving a bill (#227)', () => {
       fromTableId: 't1',
       toTableId: 't2',
       intoBillId: b.billId,
+      lineIds: null,
     });
     expect(moved).toEqual([]);
     expect((await billOf('t1'))!.id).toBe(a.billId);
     expect((await billOf('t2'))!.lines).toHaveLength(1);
+  });
+});
+
+describe('moving only some items of a bill (#232)', () => {
+  /** B1 with 3 Cola in one order and 1 Beer in a second one. */
+  async function party() {
+    const app = await start();
+    const first = await app.send('t1', [{ itemId: 'cola', qty: 3 }]);
+    const second = await app.send('t1', [{ itemId: 'beer', qty: 1 }]);
+    const lines = (await app.billOf('t1'))!.lines;
+    const cola = lines.find((l) => l.name === 'Cola')!;
+    const beer = lines.find((l) => l.name === 'Beer')!;
+    const part = (tableId: string, parts: Array<{ lineId: string; qty: number }>, as = 'waiter') =>
+      app.call('POST', `/bills/${first.billId}/move`, as, { tableId, lines: parts });
+    return { ...app, first, second, cola, beer, part, billId: first.billId };
+  }
+
+  it('takes some pieces to a free table as a new open bill, and the rest stays open', async () => {
+    const { part, cola, beer, billOf, billId, events, moved } = await party();
+
+    const answer = await part('t2', [
+      { lineId: cola.id, qty: 1 },
+      { lineId: beer.id, qty: 1 },
+    ]);
+    await events.idle();
+
+    expect(answer.status).toBe(200);
+    expect(answer.body.joined).toBe(false);
+    expect(answer.body.rest).toEqual({ id: billId });
+    const there = (await billOf('t2'))!;
+    expect(answer.body.bill).toEqual({ id: there.id, tableId: 't2' });
+    expect(there.id).not.toBe(billId);
+    expect(there.lines.map((l) => [l.name, l.qty])).toEqual([
+      ['Cola', 1],
+      ['Beer', 1],
+    ]);
+    expect(there.lines.find((l) => l.name === 'Beer')!.id).toBe(beer.id); // whole line: same id
+    expect(there.lines.find((l) => l.name === 'Cola')!.id).not.toBe(cola.id); // split: a new line
+    const here = (await billOf('t1'))!;
+    expect(here.id).toBe(billId);
+    expect(here.lines.map((l) => [l.id, l.name, l.qty])).toEqual([[cola.id, 'Cola', 2]]);
+    expect(moved[0]).toMatchObject({ billId, intoBillId: there.id });
+    expect(moved[0]!.lines!.map((l) => [l.name, l.qty])).toEqual([
+      ['Cola', 1],
+      ['Beer', 1],
+    ]);
+  });
+
+  it('adds the pieces to the open bill of the target table, after its own lines', async () => {
+    const { part, cola, send, billOf } = await party();
+    const other = await send('t2', [{ itemId: 'beer', qty: 2 }]);
+
+    const answer = await part('t2', [{ lineId: cola.id, qty: 2 }]);
+
+    expect(answer.body).toMatchObject({ bill: { id: other.billId }, joined: true });
+    expect((await billOf('t2'))!.lines.map((l) => [l.name, l.qty])).toEqual([
+      ['Beer', 2],
+      ['Cola', 2],
+    ]);
+    expect((await billOf('t1'))!.lines.map((l) => [l.name, l.qty])).toEqual([
+      ['Cola', 1],
+      ['Beer', 1],
+    ]);
+  });
+
+  it('is the whole move when every piece is chosen', async () => {
+    const { part, cola, beer, billOf, billId } = await party();
+
+    const answer = await part('t2', [
+      { lineId: cola.id, qty: 3 },
+      { lineId: beer.id, qty: 1 },
+    ]);
+
+    expect(answer.body).toEqual({ bill: { id: billId, tableId: 't2' }, joined: false, rest: null });
+    expect(await billOf('t1')).toBeNull();
+  });
+
+  it('tells the kitchen only about orders that moved completely', async () => {
+    const { part, cola, beer, events, moved, first, second } = await party();
+
+    await part('t2', [
+      { lineId: cola.id, qty: 1 }, // the first order keeps 2 Cola
+      { lineId: beer.id, qty: 1 }, // the second order has nothing left on B1
+    ]);
+    await events.idle();
+
+    expect(moved[0]!.orderIds).toEqual([second.id]);
+    expect(moved[0]!.orderIds).not.toContain(first.id);
+  });
+
+  it('refuses what does not fit, and changes nothing', async () => {
+    const { part, cola, send, billOf, billId } = await party();
+    const foreign = (await send('t2', [{ itemId: 'beer', qty: 1 }]).then(() => billOf('t2')))!
+      .lines[0]!;
+
+    expect((await part('t2', [{ lineId: cola.id, qty: 4 }])).body.error.code).toBe(
+      'orders.partTooMany',
+    );
+    expect((await part('t2', [{ lineId: foreign.id, qty: 1 }])).body.error.code).toBe(
+      'orders.lineNotFound',
+    );
+    for (const lines of [[], [{ lineId: cola.id, qty: 0 }], [{ lineId: 7, qty: 1 }]])
+      expect((await part('t2', lines as never)).body.error.code).toBe('orders.invalidParts');
+    expect((await part('t1', [{ lineId: cola.id, qty: 1 }])).body.error.code).toBe(
+      'orders.sameTable',
+    );
+    expect((await billOf('t1'))!.lines.find((l) => l.id === cola.id)!.qty).toBe(3);
+    expect((await billOf('t1'))!.id).toBe(billId);
+  });
+
+  it('asks the guards with the lines that move, and a refusal changes nothing', async () => {
+    const { part, cola, hooks, billOf, billId } = await party();
+    let seen: unknown;
+    hooks.scoped('other').guard('orders.bill.moving', async (payload) => {
+      seen = payload;
+      throw new Reject('other.notYet');
+    });
+
+    const answer = await part('t2', [{ lineId: cola.id, qty: 1 }]);
+
+    expect(answer.body.error.code).toBe('other.notYet');
+    expect(seen).toEqual({
+      billId,
+      fromTableId: 't1',
+      toTableId: 't2',
+      intoBillId: null,
+      lineIds: [cola.id],
+    });
+    expect(await billOf('t2')).toBeNull();
+    expect((await billOf('t1'))!.lines.find((l) => l.id === cola.id)!.qty).toBe(3);
+  });
+
+  it('can be paid separately afterwards, each bill with its own pieces', async () => {
+    const { part, cola, billOf, call, billId, paid, events } = await party();
+    await part('t2', [{ lineId: cola.id, qty: 1 }]);
+    const there = (await billOf('t2'))!;
+
+    await call('POST', `/bills/${there.id}/pay`, 'waiter', {});
+    await call('POST', `/bills/${billId}/pay`, 'waiter', {});
+    await events.idle();
+
+    expect(paid.map((bill) => bill.totalCents).sort()).toEqual([350, 1100].sort());
   });
 });

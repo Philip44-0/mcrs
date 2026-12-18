@@ -2,11 +2,11 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { BILL_CONTEXT, DIALOG_SERVICE, TranslatePipe, TranslateService } from '@mcrs/core-client';
-import type { MoveResult, TableBill, WaiterTable } from '@mcrs/shared';
+import { mergeLines, type MoveResult, type TableBill } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 import { formatCents } from './bill.store';
-import { DraftService } from './draft.service';
-import { MoveSheet, type MoveSheetData } from './move-sheet';
+import { DraftService, lineKey } from './draft.service';
+import { MoveSheet, type MoveRow, type MovePick, type MoveSheetData } from './move-sheet';
 
 /** Server error codes of moving a bill and the translation key that says it. */
 const REFUSALS: Record<string, string> = {
@@ -35,6 +35,9 @@ const REFUSALS: Record<string, string> = {
       >
         {{ 'orders.move' | t }}
       </button>
+      @if (done(); as text) {
+        <p class="mcrs-orders-move-done" role="status">{{ text }}</p>
+      }
       @if (error(); as key) {
         <p class="mcrs-orders-move-error" role="alert">{{ key | t }}</p>
       }
@@ -53,6 +56,10 @@ const REFUSALS: Record<string, string> = {
     .mcrs-orders-move:disabled {
       opacity: 0.5;
     }
+    .mcrs-orders-move-done {
+      margin: var(--mcrs-space-2) 0 0;
+      font-weight: 600;
+    }
     .mcrs-orders-move-error {
       margin: var(--mcrs-space-2) 0 0;
       color: var(--mcrs-color-danger);
@@ -68,69 +75,129 @@ export class MoveButton {
   private readonly translate = inject(TranslateService);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** After a part moved: what moved where, until the next action. */
+  protected readonly done = signal<string | null>(null);
 
   protected async start(): Promise<void> {
-    // Without an open bill only the unsent items of this phone move (nothing is on the server).
     const billId = this.bill.billId();
     if (this.busy() || (billId === null && this.bill.newCount() === 0)) return;
     const t = (key: string, params?: Record<string, string>) => this.translate.t(key, params);
     const fromId = this.bill.tableId();
     const from = this.bill.tableLabel() || fromId;
     this.error.set(null);
+    this.done.set(null);
     this.busy.set(true);
     try {
-      const to = await this.dialogs.open<WaiterTable, MoveSheetData>(MoveSheet, {
+      const picked = await this.dialogs.open<MovePick, MoveSheetData>(MoveSheet, {
         title: t('orders.move.title'),
         size: 'small',
-        data: { fromTableId: fromId },
+        data: { fromTableId: fromId, sent: this.sentRows(), unsent: this.unsentRows(fromId) },
       }).closed;
-      if (to === undefined) return;
+      if (picked === undefined) return;
+      const { table: to, sent, unsent } = picked;
+      // Without an open bill only unsent items can move (nothing is on the server).
+      const wholeBill = billId !== null && sent === null;
+      const partBill = billId !== null && sent !== null && sent.length > 0;
+      const everything = !partBill && unsent === null;
+      const money = formatCents(picked.totalCents);
       const join = billId !== null && to.openBillId !== null;
       const ok = await this.dialogs.confirm(
-        join
+        partBill
           ? {
-              title: t('orders.move.join.title', { from, to: to.label }),
-              message: t('orders.move.join.message', {
-                from,
-                fromTotal: formatCents(this.bill.sentCents()),
-                to: to.label,
-                toTotal: formatCents(await this.totalOf(to.id)),
-              }),
-              confirmLabel: t('orders.move.join.confirm'),
-            }
-          : {
-              title:
-                billId === null
-                  ? t('orders.move.unsent.title', { from, to: to.label })
-                  : t('orders.move.title.free', { from, to: to.label }),
+              title: t('orders.move.part.title', { from, to: to.label }),
+              message: t(
+                to.openBillId !== null
+                  ? 'orders.move.part.joinMessage'
+                  : 'orders.move.part.message',
+                { count: String(picked.count), total: money, from, to: to.label },
+              ),
               confirmLabel: t('orders.move.confirm'),
-            },
+            }
+          : wholeBill && join
+            ? {
+                title: t('orders.move.join.title', { from, to: to.label }),
+                message: t('orders.move.join.message', {
+                  from,
+                  fromTotal: formatCents(this.bill.sentCents()),
+                  to: to.label,
+                  toTotal: formatCents(await this.totalOf(to.id)),
+                }),
+                confirmLabel: t('orders.move.join.confirm'),
+              }
+            : {
+                title: wholeBill
+                  ? t('orders.move.title.free', { from, to: to.label })
+                  : unsent === null
+                    ? t('orders.move.unsent.title', { from, to: to.label })
+                    : t('orders.move.unsentSome.title', { from, to: to.label }),
+                confirmLabel: t('orders.move.confirm'),
+              },
       );
       if (!ok) return;
-      try {
-        if (billId !== null)
+      if (wholeBill || partBill) {
+        try {
           await firstValueFrom(
-            this.http.post<MoveResult>(`/api/orders/bills/${billId}/move`, { tableId: to.id }),
+            this.http.post<MoveResult>(`/api/orders/bills/${billId}/move`, {
+              tableId: to.id,
+              ...(partBill ? { lines: sent } : {}),
+            }),
           );
-      } catch (failure) {
-        const code =
-          failure instanceof HttpErrorResponse
-            ? (failure.error as { error?: { code?: string } } | null)?.error?.code
-            : undefined;
-        this.error.set((code && REFUSALS[code]) || 'orders.move.failed');
-        if (code === 'orders.billPaid') await this.bill.reload();
-        return;
+        } catch (failure) {
+          const code =
+            failure instanceof HttpErrorResponse
+              ? (failure.error as { error?: { code?: string } } | null)?.error?.code
+              : undefined;
+          this.error.set((code && REFUSALS[code]) || 'orders.move.failed');
+          if (
+            code === 'orders.billPaid' ||
+            code === 'orders.partTooMany' ||
+            code === 'orders.lineNotFound'
+          )
+            await this.bill.reload();
+          return;
+        }
       }
-      this.draft.moveTo(fromId, to.id);
-      // The old table's bill leaves the history: the menu of the new table takes its place, and the
-      // bill comes on top, so Back leads to the new table and not to the one the bill left.
-      await this.router.navigate(['/waiter/t', to.id], { replaceUrl: true });
-      await this.router.navigate(['/waiter/t', to.id, 'bill']);
+      if (unsent === null) this.draft.moveTo(fromId, to.id);
+      else if (unsent.length > 0) this.draft.moveParts(fromId, to.id, unsent);
+      if (everything) {
+        // The old table's bill leaves the history: the menu of the new table takes its place, and the
+        // bill comes on top, so Back leads to the new table and not to the one the bill left.
+        await this.router.navigate(['/waiter/t', to.id], { replaceUrl: true });
+        await this.router.navigate(['/waiter/t', to.id, 'bill']);
+      } else {
+        // The rest is still here: stay, and say what moved where.
+        if (partBill) await this.bill.reload();
+        this.done.set(t('orders.move.done', { count: String(picked.count), to: to.label }));
+      }
     } catch {
       this.error.set('orders.move.failed');
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** The sent lines as rows (the same item from several orders is one row, as on the bill). */
+  private sentRows(): MoveRow[] {
+    const stored = new Map(this.bill.sentLines().map((line) => [line.id, line.qty]));
+    return mergeLines(this.bill.sentLines().map((line) => ({ ...line, lineIds: [line.id] }))).map(
+      (row) => ({
+        key: row.lineIds.join(','),
+        name: row.name,
+        priceCents: row.priceCents,
+        qty: row.qty,
+        lines: row.lineIds.map((id) => ({ id, qty: stored.get(id) ?? 0 })),
+      }),
+    );
+  }
+
+  private unsentRows(tableId: string): MoveRow[] {
+    return this.draft.lines(tableId).map((line) => ({
+      key: lineKey(line),
+      name: line.note ? `${line.name} (${line.note})` : line.name,
+      priceCents: line.priceCents,
+      qty: line.qty,
+      lines: [],
+    }));
   }
 
   /** What the bill of the other table adds up to now (for the question before joining). */

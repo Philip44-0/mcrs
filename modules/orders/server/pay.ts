@@ -125,7 +125,7 @@ export async function closeBill<T>(
 }
 
 /** The pieces a part takes from the lines of a bill, and what they cost; null when they are all of it. */
-function pick(
+export function pick(
   lines: LineRecord[],
   parts: PayPart[],
 ): { pieces: Array<{ line: LineRecord; qty: number }>; totalCents: number } | null {

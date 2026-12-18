@@ -239,7 +239,9 @@ const orders: ServerModule = {
       access: staff,
       handler: async (request, response) => {
         const toTableId = parseTarget(request.body);
-        response.json(await moveBill(deps, String(request.params.billId), toTableId));
+        response.json(
+          await moveBill(deps, String(request.params.billId), toTableId, parseParts(request.body)),
+        );
       },
     });
 

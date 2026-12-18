@@ -55,6 +55,8 @@ export interface GuardPayloads {
     toTableId: string;
     /** The open bill of the target table that this one is joined into; null for a free table. */
     intoBillId: string | null;
+    /** The lines that move, when only a part of the bill does (spec 13.3, step 8); null for the whole bill. */
+    lineIds: string[] | null;
   };
   /** Before sent lines are cancelled; a guard may refuse (approval rules). */
   'orders.order.cancelling': {

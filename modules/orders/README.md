@@ -92,8 +92,12 @@ bill of the new table, and the unsent items of this phone go along. **Move** als
 unsent items; nothing is sent to the server. A join cannot be undone; **Pay
 only some items** is how a group leaves a joined bill again.
 
-API: `POST /api/orders/bills/:billId/move` `{ tableId }` → `{ bill: { id, tableId }, joined }`; guard
-`orders.bill.moving`, event `orders.bill.moved`.
+**Move only some items** in the sheet shows the sent rows and the unsent items with − and +. The chosen
+pieces become a new open bill on a free table, or are added to the open bill of the table; the rest
+stays on the old bill, and the waiter stays on it. Unsent items can be moved in part too.
+
+API: `POST /api/orders/bills/:billId/move` `{ tableId, lines? }` → `{ bill: { id, tableId }, joined,
+rest }`; guard `orders.bill.moving` (with `lineIds`), event `orders.bill.moved`.
 
 ## Noting instead of paying
 

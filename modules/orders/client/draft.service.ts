@@ -225,6 +225,26 @@ export class DraftService implements OrderDraft {
     this.save(fromId, []);
   }
 
+  /**
+   * Puts only some pieces of the draft of one table on another (a part of the bill moved there):
+   * `parts` names lines (`lineKey`) and how many pieces of each, at most what the line has. The rest
+   * stays; the pieces join the target's lines like in `moveTo`.
+   */
+  moveParts(fromId: string, toId: string, parts: Array<{ key: string; qty: number }>): void {
+    if (fromId === toId) return;
+    const taking = new Map(parts.map((part) => [part.key, part.qty]));
+    const taken: DraftLine[] = [];
+    const left: DraftLine[] = [];
+    for (const line of this.lines(fromId)) {
+      const qty = Math.min(line.qty, taking.get(lineKey(line)) ?? 0);
+      if (qty > 0) taken.push({ ...line, qty });
+      if (line.qty - qty > 0) left.push({ ...line, qty: line.qty - qty });
+    }
+    if (taken.length === 0) return;
+    this.save(toId, merged([...this.lines(toId), ...taken]));
+    this.save(fromId, left);
+  }
+
   /** Forgets the table's draft. */
   clear(tableId: string): void {
     this.save(tableId, []);
