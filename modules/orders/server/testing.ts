@@ -50,6 +50,8 @@ export async function startOrders(
   tables: TableInfo[],
   storage: StorageProvider = createMemoryStorage(),
   items: Orderable[] = [],
+  /** More capabilities, for example `features@1`. */
+  extra: Record<string, unknown> = {},
 ) {
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
@@ -72,6 +74,7 @@ export async function startOrders(
     'catalog@1': {
       getOrderable: async (id: string) => items.find((item) => item.id === id) ?? null,
     },
+    ...extra,
   };
   const provided = new Map<string, unknown>();
   const context = {

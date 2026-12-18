@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { LiveService, TranslatePipe } from '@mcrs/core-client';
+import { FeatureFlags, LiveService, TranslatePipe } from '@mcrs/core-client';
 import type { WaiterTable } from '@mcrs/shared';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import { DraftService } from './draft.service';
@@ -38,7 +38,7 @@ import { DraftService } from './draft.service';
                 @if (table.openBillId !== null) {
                   <span class="mcrs-orders-badge">{{ 'orders.openBill' | t }}</span>
                 }
-                @if (draft.count(table.id) > 0) {
+                @if (flags.on('orders.unsentMarker') && draft.count(table.id) > 0) {
                   <span class="mcrs-orders-badge mcrs-orders-unsent">{{
                     'orders.unsent' | t
                   }}</span>
@@ -125,6 +125,7 @@ export class WaiterTablesPage implements OnInit {
   private readonly http = inject(HttpClient);
   /** This phone's own drafts: the marker needs no request and works offline. */
   protected readonly draft = inject(DraftService);
+  protected readonly flags = inject(FeatureFlags);
   protected readonly list = signal<WaiterTable[] | undefined>(undefined);
   protected readonly failed = signal(false);
 

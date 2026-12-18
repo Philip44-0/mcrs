@@ -14,6 +14,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import {
   BILL_CONTEXT,
   DIALOG_SERVICE,
+  FeatureFlags,
   billLineInjector,
   SlotOutlet,
   TranslatePipe,
@@ -95,14 +96,16 @@ function refused(error: unknown): boolean {
               </li>
             }
           </ul>
-          <button
-            type="button"
-            class="mcrs-orders-clear-all"
-            [disabled]="sending()"
-            (click)="clearAll()"
-          >
-            {{ 'orders.clearAll' | t }}
-          </button>
+          @if (flags.on('orders.clearAll')) {
+            <button
+              type="button"
+              class="mcrs-orders-clear-all"
+              [disabled]="sending()"
+              (click)="clearAll()"
+            >
+              {{ 'orders.clearAll' | t }}
+            </button>
+          }
         }
       </section>
 
@@ -333,6 +336,7 @@ function refused(error: unknown): boolean {
   `,
 })
 export class BillPage implements BillContext {
+  protected readonly flags = inject(FeatureFlags);
   private readonly draft = inject(DraftService);
   private readonly store = inject(BillStore);
   private readonly orderQueue = inject(OrderQueue);

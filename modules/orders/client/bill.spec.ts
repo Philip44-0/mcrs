@@ -6,7 +6,12 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { DIALOG_SERVICE, provideClientModules, type ClientModule } from '@mcrs/core-client';
+import {
+  DIALOG_SERVICE,
+  FeatureFlags,
+  provideClientModules,
+  type ClientModule,
+} from '@mcrs/core-client';
 import type { ConfirmOptions, DialogOptions, DialogService, TableBill } from '@mcrs/shared';
 import { BillBar, tableOf } from './bill-bar';
 import { DraftService } from './draft.service';
@@ -1361,3 +1366,57 @@ describe('moving only some items of a table (#232)', () => {
 
 /** The key of a draft line without a note (`lineKey`). */
 const lineKeyOf = (itemId: string) => `${itemId}\u0000`;
+
+describe('switched-off features (#233)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  const footer = (page: HTMLElement, selector: string) =>
+    page.querySelector(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
+
+  it('are on at first: Move, Clear all and the part choices are there', async () => {
+    const { draft, go, page } = await start();
+    draft.add('t1', cola);
+    await go('/waiter/t/t1/bill');
+
+    expect(footer(page(), '.mcrs-orders-move')).not.toBeNull();
+    expect(page().querySelector('.mcrs-orders-clear-all')).not.toBeNull();
+  });
+
+  it('hide Move when the phone switched orders.move off', async () => {
+    const { go, page } = await start();
+    TestBed.inject(FeatureFlags).setChoice('orders.move', false);
+    await go('/waiter/t/t1/bill');
+
+    expect(footer(page(), '.mcrs-orders-move')).toBeNull();
+  });
+
+  it('hide Clear all when orders.clearAll is off', async () => {
+    const { draft, go, page } = await start();
+    draft.add('t1', cola);
+    TestBed.inject(FeatureFlags).setChoice('orders.clearAll', false);
+    await go('/waiter/t/t1/bill');
+
+    expect(page().querySelector('.mcrs-orders-clear-all')).toBeNull();
+  });
+
+  it('hide the choice of items in the pay panel and the note panel, one by one', async () => {
+    const { go, page, settle } = await start();
+    const flags = TestBed.inject(FeatureFlags);
+    flags.setChoice('orders.payPart', false);
+    await go('/waiter/t/t1/bill');
+
+    (footer(page(), '.mcrs-orders-pay') as HTMLButtonElement).click();
+    await settle();
+    expect(footer(page(), '.mcrs-orders-pay-confirm')).not.toBeNull(); // the panel is open
+    expect(footer(page(), '.mcrs-orders-pay-some')).toBeNull(); // but no choice of items
+
+    (footer(page(), '.mcrs-orders-note-open') as HTMLButtonElement).click();
+    await settle();
+    expect(footer(page(), '.mcrs-orders-pay-some')).not.toBeNull(); // notePart is still on
+
+    flags.setChoice('orders.notePart', false);
+    await settle();
+    expect(footer(page(), '.mcrs-orders-pay-some')).toBeNull();
+  });
+});

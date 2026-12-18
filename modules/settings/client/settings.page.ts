@@ -1,5 +1,13 @@
 import { NgComponentOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  computed,
+  inject,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
 import { CURRENT_USER, SETTINGS_SECTIONS, TranslatePipe, canSeeSection } from '@mcrs/core-client';
 
 /**
@@ -90,6 +98,7 @@ import { CURRENT_USER, SETTINGS_SECTIONS, TranslatePipe, canSeeSection } from '@
 export class SettingsPage {
   private readonly all = inject(SETTINGS_SECTIONS, { optional: true }) ?? [];
   private readonly user = inject(CURRENT_USER);
+  private readonly injector = inject(Injector);
 
   /** The ids of the open sections. */
   protected readonly opened = signal<ReadonlySet<string>>(new Set());
@@ -99,6 +108,11 @@ export class SettingsPage {
     return this.all
       .map((section, index) => ({ section, index }))
       .filter(({ section }) => canSeeSection(section, user))
+      .filter(
+        ({ section }) =>
+          section.available === undefined ||
+          runInInjectionContext(this.injector, section.available),
+      )
       .sort((a, b) => (a.section.order ?? 100) - (b.section.order ?? 100) || a.index - b.index)
       .map(({ section }) => section);
   });

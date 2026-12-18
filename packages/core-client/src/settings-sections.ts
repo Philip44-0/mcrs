@@ -21,6 +21,11 @@ export interface SettingsSection {
   component: Type<unknown>;
   /** Lower numbers come first. Default 100. */
   order?: number;
+  /**
+   * Asked in an injection context each time the page is built: a section that says false is not
+   * listed (for example "Features" while no module registered a feature). Default: shown.
+   */
+  available?: () => boolean;
 }
 
 export const SETTINGS_SECTIONS = new InjectionToken<SettingsSection[]>('mcrs settings sections');

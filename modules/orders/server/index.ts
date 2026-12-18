@@ -1,5 +1,5 @@
 import type { ServerModule } from '@mcrs/core-server';
-import { ApiError, Reject, type Tx } from '@mcrs/shared';
+import { ApiError, Reject, type FeaturesProvider, type Tx } from '@mcrs/shared';
 import { cancelLines } from './cancel';
 import { moveBill, parseTarget } from './move';
 import { paidBills } from './paid-bills';
@@ -130,6 +130,8 @@ const orders: ServerModule = {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     const tables = context.capabilities.get<TablesProvider>('tables@1');
     const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
+    // What an admin switched off (spec 12.2, #233) is refused here too, not only hidden in the app.
+    const features = context.capabilities.tryGet<FeaturesProvider>('features@1');
     await storage.defineCollection(BILLS);
     await storage.defineCollection(ORDERS);
     await storage.defineCollection(LINES);
@@ -221,12 +223,14 @@ const orders: ServerModule = {
       access: staff,
       handler: async (request, response) => {
         const user = response.locals.user as AuthUser;
+        const parts = parseParts(request.body);
+        if (parts !== undefined) await features?.require('orders.payPart');
         const bill = await payBill(
           deps,
           String(request.params.billId),
           user.id,
           parseTip(request.body),
-          parseParts(request.body),
+          parts,
         );
         response.json({ bill });
       },
@@ -238,6 +242,7 @@ const orders: ServerModule = {
       path: '/bills/:billId/move',
       access: staff,
       handler: async (request, response) => {
+        await features?.require('orders.move');
         const toTableId = parseTarget(request.body);
         response.json(
           await moveBill(deps, String(request.params.billId), toTableId, parseParts(request.body)),
@@ -253,13 +258,9 @@ const orders: ServerModule = {
       handler: async (request, response) => {
         const name = parseName(request.body);
         const user = response.locals.user as AuthUser;
-        const bill = await noteBill(
-          deps,
-          String(request.params.billId),
-          user.id,
-          name,
-          parseParts(request.body),
-        );
+        const parts = parseParts(request.body);
+        if (parts !== undefined) await features?.require('orders.notePart');
+        const bill = await noteBill(deps, String(request.params.billId), user.id, name, parts);
         response.json({ bill });
       },
     });

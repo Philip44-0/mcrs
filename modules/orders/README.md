@@ -170,3 +170,10 @@ and paying while orders arrive.
 
 `tables` holds only active tables, in the order of `tables@1`. `openBillId` is null when the table
 has no open bill.
+
+## Features an admin can switch off
+
+`orders.move` (Move, also in part), `orders.payPart` and `orders.notePart` (the choice of items when
+paying or noting), `orders.clearAll` and `orders.unsentMarker`. All are on by default. When an admin
+switches one off in the settings (spec 11.7) its button is gone and the server refuses it (403
+`features.off`); paying and noting the whole bill always work.
