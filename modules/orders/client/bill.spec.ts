@@ -1046,8 +1046,16 @@ describe('clearing all new lines of a table (#224)', () => {
 describe('moving a bill to another table (#227)', () => {
   const find = <T extends Element>(page: HTMLElement, selector: string) =>
     page.querySelector<T & HTMLElement>(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
-  const b2 = { id: 't2', label: 'B2', openBillId: null };
-  const b2Open = { id: 't2', label: 'B2', openBillId: 'b2' };
+  /** What the sheet answers when everything moves (nothing was chosen item by item). */
+  const whole = (table: { id: string; label: string; openBillId: string | null }) => ({
+    table,
+    sent: null,
+    unsent: null,
+    count: 0,
+    totalCents: 0,
+  });
+  const b2 = whole({ id: 't2', label: 'B2', openBillId: null });
+  const b2Open = whole({ id: 't2', label: 'B2', openBillId: 'b2' });
 
   async function open() {
     const app = await start();
@@ -1228,3 +1236,128 @@ describe('moving a bill to another table (#227)', () => {
     expect(url()).toBe('/waiter/t/t1/bill');
   });
 });
+
+describe('moving only some items of a table (#232)', () => {
+  const find = <T extends Element>(page: HTMLElement, selector: string) =>
+    page.querySelector<T & HTMLElement>(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
+  const t2 = { id: 't2', label: 'B2', openBillId: null };
+  const t2Open = { id: 't2', label: 'B2', openBillId: 'b2' };
+
+  async function open() {
+    const app = await start();
+    await app.go('/waiter/t/t1/bill');
+    const tap = async (picked: unknown) => {
+      app.dialogs.next = picked;
+      find<HTMLButtonElement>(app.page(), '.mcrs-orders-move')!.click();
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    return { ...app, tap };
+  }
+
+  it('gives the sheet the sent rows and the unsent lines to choose from', async () => {
+    const { tap, draft, dialogs } = await open();
+    draft.add('t1', cola);
+
+    await tap(undefined);
+
+    expect(dialogs.opened[0]?.options?.data).toMatchObject({
+      fromTableId: 't1',
+      sent: [{ name: 'Beer', priceCents: 400, qty: 2, lines: [{ id: 'l1', qty: 2 }] }],
+      unsent: [{ name: 'Cola', priceCents: 350, qty: 1 }],
+    });
+  });
+
+  it('moves some sent pieces, stays on the bill and says what moved where', async () => {
+    const { tap, dialogs, http, page, settle, url, draft } = await open();
+    draft.add('t1', cola);
+
+    await tap({
+      table: t2,
+      sent: [{ lineId: 'l1', qty: 1 }],
+      unsent: [],
+      count: 1,
+      totalCents: 400,
+    });
+
+    expect(dialogs.confirmed[0]).toMatchObject({
+      title: 'Move part of the bill of B1 to B2?',
+      message: '1 pieces, 4.00. They become an open bill on B2. The rest stays on B1.',
+    });
+    const request = http.expectOne('/api/orders/bills/b1/move');
+    expect(request.request.body).toEqual({ tableId: 't2', lines: [{ lineId: 'l1', qty: 1 }] });
+    request.flush({ bill: { id: 'b9', tableId: 't2' }, joined: false, rest: { id: 'b1' } });
+    await settle();
+
+    expect(url()).toBe('/waiter/t/t1/bill'); // the rest is still here
+    expect(
+      find(page(), '.mcrs-orders-move-done')!.textContent!.replace(/\s+/g, ' ').trim(),
+    ).toContain('Moved 1 pieces to B2.');
+    expect(draft.count('t1')).toBe(1); // no unsent items chosen: they stay
+  });
+
+  it('says that the pieces are added when the other table has an open bill', async () => {
+    const { tap, dialogs } = await open();
+
+    await tap({
+      table: t2Open,
+      sent: [{ lineId: 'l1', qty: 2 }],
+      unsent: [],
+      count: 2,
+      totalCents: 800,
+    });
+
+    expect(dialogs.confirmed[0]?.message).toBe(
+      '2 pieces, 8.00. B2 has an open bill: they are added to it. The rest stays on B1.',
+    );
+  });
+
+  it('takes the chosen unsent items along, and keeps the others', async () => {
+    const { tap, http, draft, settle } = await open();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.add('t1', water);
+
+    await tap({
+      table: t2,
+      sent: [{ lineId: 'l1', qty: 1 }],
+      unsent: [{ key: lineKeyOf('i1'), qty: 1 }],
+      count: 2,
+      totalCents: 750,
+    });
+    http
+      .expectOne('/api/orders/bills/b1/move')
+      .flush({ bill: { id: 'b9', tableId: 't2' }, joined: false, rest: { id: 'b1' } });
+    await settle();
+
+    expect(draft.lines('t1').map((l) => [l.itemId, l.qty])).toEqual([
+      ['i1', 1],
+      ['i2', 1],
+    ]);
+    expect(draft.lines('t2').map((l) => [l.itemId, l.qty])).toEqual([['i1', 1]]);
+  });
+
+  it('moves only some unsent items without a request, and stays', async () => {
+    const { tap, dialogs, http, draft, page, settle, url } = await open();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+
+    await tap({
+      table: t2,
+      sent: [],
+      unsent: [{ key: lineKeyOf('i1'), qty: 1 }],
+      count: 1,
+      totalCents: 350,
+    });
+    await settle();
+
+    expect(dialogs.confirmed[0]?.title).toBe('Move some of the unsent items of B1 to B2?');
+    http.expectNone('/api/orders/bills/b1/move');
+    expect(draft.count('t1')).toBe(1);
+    expect(draft.count('t2')).toBe(1);
+    expect(url()).toBe('/waiter/t/t1/bill');
+    expect(find(page(), '.mcrs-orders-move-done')).not.toBeNull();
+  });
+});
+
+/** The key of a draft line without a note (`lineKey`). */
+const lineKeyOf = (itemId: string) => `${itemId}\u0000`;

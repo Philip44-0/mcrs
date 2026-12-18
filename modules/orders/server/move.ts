@@ -1,6 +1,14 @@
-import { ApiError, type BillMoved, type MoveResult, type TablesProvider } from '@mcrs/shared';
-import type { BillRecord, LineRecord, OrderRecord } from './index';
-import type { Deps } from './pay';
+import {
+  ApiError,
+  type BillMoved,
+  type MoveResult,
+  type PayPart,
+  type StorageProvider,
+  type TablesProvider,
+  type Tx,
+} from '@mcrs/shared';
+import { lineView, type BillRecord, type LineRecord, type OrderRecord } from './index';
+import { pick, type Deps } from './pay';
 
 /** What moving a bill also needs: the tables, to check the target and name both. */
 export interface MoveDeps extends Deps {
@@ -15,17 +23,35 @@ export function parseTarget(body: unknown): string {
   return tableId;
 }
 
+/** The next place of a bill: after its last line, also one that a cancellation removed. */
+async function nextPosition(storage: StorageProvider, billId: string, tx: Tx): Promise<number> {
+  const [last] = await storage.collection<LineRecord>('orders_lines').list(
+    {
+      where: { billId },
+      orderBy: [['position', 'desc']],
+      limit: 1,
+      includeDeleted: true,
+    },
+    { tx },
+  );
+  return last === undefined ? 0 : last.position + 1;
+}
+
 /**
  * Moves an open bill to another table (spec 13.3, step 8), in one transaction. The bill has to exist
  * and be open, the target an active table other than its own; the guards `orders.bill.moving` run.
  * A free target simply gets the bill. A target with an open bill gets the lines of this one (after
  * its own, with the same ids), the orders point to it from now on, and this bill is closed as
- * `merged`. Only after the commit is `orders.bill.moved` announced.
+ * `merged`. With `parts` only those pieces move (#232): they become a new open bill on a free target
+ * or are added to its open bill, a line that moves in part is split like when paying a part, and the
+ * old bill stays open with the rest; all pieces chosen is the whole move. Only after the commit is
+ * `orders.bill.moved` announced.
  */
 export async function moveBill(
   deps: MoveDeps,
   billId: string,
   toTableId: string,
+  parts?: PayPart[],
 ): Promise<MoveResult> {
   const { storage, tables, hooks } = deps;
   const outbox = deps.outbox();
@@ -54,6 +80,11 @@ export async function moveBill(
         });
       const from = await tables.getTable(bill.tableId, tx);
       const [open] = await bills.list({ where: { tableId: toTableId, status: 'open' } }, { tx });
+      const ofBill = await lines.list(
+        { where: { billId }, orderBy: [['position', 'asc']] },
+        { tx },
+      );
+      const part = parts === undefined ? null : pick(ofBill, parts);
 
       await hooks.runGuards(
         'orders.bill.moving',
@@ -62,45 +93,91 @@ export async function moveBill(
           fromTableId: bill.tableId,
           toTableId,
           intoBillId: open?.id ?? null,
+          lineIds: part === null ? null : part.pieces.map(({ line }) => line.id),
         },
         tx,
       );
 
       const ordersOfBill = await orders.list({ where: { billId } }, { tx });
+      const fromTable = { id: bill.tableId, label: from?.label ?? bill.tableId };
+      const toTable = { id: toTableId, label: target.label };
+
+      if (part !== null) {
+        const receiver =
+          open ?? (await bills.insert({ tableId: toTableId, status: 'open' }, { tx }));
+        let next = open === undefined ? 0 : await nextPosition(storage, receiver.id, tx);
+        const moved: LineRecord[] = [];
+        for (const { line, qty } of [...part.pieces].sort(
+          (a, b) => a.line.position - b.line.position,
+        )) {
+          if (qty === line.qty) {
+            moved.push(
+              await lines.update(line.id, { billId: receiver.id, position: next++ }, { tx }),
+            );
+            continue;
+          }
+          await lines.update(line.id, { qty: line.qty - qty }, { tx });
+          moved.push(
+            await lines.insert(
+              {
+                orderId: line.orderId,
+                billId: receiver.id,
+                itemId: line.itemId,
+                parentId: line.parentId ?? null,
+                name: line.name,
+                priceCents: line.priceCents,
+                qty,
+                note: line.note ?? null,
+                position: next++,
+              },
+              { tx },
+            ),
+          );
+        }
+        // The kitchen hears only of orders that moved completely: nothing of them stays behind.
+        const taken = new Map(part.pieces.map(({ line, qty }) => [line.id, qty]));
+        const stays = new Set(
+          ofBill.filter((line) => line.qty - (taken.get(line.id) ?? 0) > 0).map((l) => l.orderId),
+        );
+        const movedOrders = new Set(part.pieces.map(({ line }) => line.orderId));
+        outbox.emit('orders.bill.moved', {
+          billId,
+          intoBillId: receiver.id,
+          fromTable,
+          toTable,
+          orderIds: [...movedOrders].filter((id) => !stays.has(id)),
+          lines: moved.map(lineView),
+        } satisfies BillMoved);
+        return {
+          bill: { id: receiver.id, tableId: toTableId },
+          joined: open !== undefined,
+          rest: { id: billId },
+        };
+      }
+
       if (open === undefined) {
         await bills.update(billId, { tableId: toTableId }, { tx });
       } else {
-        // After the last place of the target, also one that a cancellation removed.
-        const [last] = await lines.list(
-          {
-            where: { billId: open.id },
-            orderBy: [['position', 'desc']],
-            limit: 1,
-            includeDeleted: true,
-          },
-          { tx },
-        );
-        let next = last === undefined ? 0 : last.position + 1;
-        const moving = await lines.list(
-          { where: { billId }, orderBy: [['position', 'asc']] },
-          { tx },
-        );
-        for (const line of moving)
+        let next = await nextPosition(storage, open.id, tx);
+        for (const line of ofBill)
           await lines.update(line.id, { billId: open.id, position: next++ }, { tx });
         for (const order of ordersOfBill)
           await orders.update(order.id, { billId: open.id }, { tx });
         await bills.update(billId, { status: 'merged', mergedInto: open.id }, { tx });
       }
 
-      const moved: BillMoved = {
+      outbox.emit('orders.bill.moved', {
         billId,
         intoBillId: open?.id ?? null,
-        fromTable: { id: bill.tableId, label: from?.label ?? bill.tableId },
-        toTable: { id: toTableId, label: target.label },
+        fromTable,
+        toTable,
         orderIds: ordersOfBill.map((order) => order.id),
+      } satisfies BillMoved);
+      return {
+        bill: { id: open?.id ?? billId, tableId: toTableId },
+        joined: open !== undefined,
+        rest: null,
       };
-      outbox.emit('orders.bill.moved', moved);
-      return { bill: { id: open?.id ?? billId, tableId: toTableId }, joined: open !== undefined };
     });
     outbox.flush();
     return result;

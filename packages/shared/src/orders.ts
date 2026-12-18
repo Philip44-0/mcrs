@@ -93,15 +93,22 @@ export interface BillMoved {
   intoBillId: string | null;
   fromTable: MovedTable;
   toTable: MovedTable;
-  /** The orders (rounds) of the moved bill, whose kitchen tickets show the new table. */
+  /**
+   * The orders (rounds) whose pieces moved completely, so their kitchen tickets show the new table.
+   * When only some pieces of an order moved, the order is not named.
+   */
   orderIds: string[];
+  /** For a part (spec 13.3, step 8): the pieces that moved, as lines of the open bill they went to. */
+  lines?: BillLine[];
 }
 
 /** The answer of moving a bill: the open bill that holds the lines now, on the new table. */
 export interface MoveResult {
   bill: { id: string; tableId: string };
-  /** True when the bill was joined into another open bill. */
+  /** True when the bill (or the part) was added to an open bill that the target table had. */
   joined: boolean;
+  /** For a part: the bill on the old table, which still has the rest; null otherwise. */
+  rest: { id: string } | null;
 }
 
 /** A paid bill: the answer of paying and the payload of the event `orders.bill.paid`. */

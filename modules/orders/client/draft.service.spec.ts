@@ -188,4 +188,37 @@ describe('the draft bill', () => {
 
     expect(draft.count('t1')).toBe(1);
   });
+
+  it('moves only some pieces of the draft to another table (#232)', () => {
+    const draft = service();
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.add('t1', cola);
+    draft.add('t1', water);
+    draft.add('t2', cola);
+
+    draft.moveParts('t1', 't2', [
+      { key: lineKey({ itemId: 'i1' }), qty: 2 },
+      { key: lineKey({ itemId: 'i2' }), qty: 1 }, // the whole line: it goes away
+    ]);
+
+    expect(draft.lines('t1').map((l) => [l.itemId, l.qty])).toEqual([['i1', 1]]);
+    expect(draft.lines('t2').map((l) => [l.itemId, l.qty])).toEqual([
+      ['i1', 3],
+      ['i2', 1],
+    ]);
+  });
+
+  it('ignores parts that name no line, and more pieces than a line has', () => {
+    const draft = service();
+    draft.add('t1', cola);
+
+    draft.moveParts('t1', 't2', [
+      { key: 'nothing', qty: 1 },
+      { key: lineKey({ itemId: 'i1' }), qty: 5 },
+    ]);
+
+    expect(draft.count('t1')).toBe(0);
+    expect(draft.count('t2')).toBe(1); // at most what there was
+  });
 });
