@@ -1,11 +1,18 @@
 import type { ServerModule } from '@mcrs/core-server';
-import { ApiError, Reject, type FeaturesProvider, type Tx } from '@mcrs/shared';
+import {
+  ApiError,
+  Reject,
+  type FeaturesProvider,
+  type SettingsProvider,
+  type Tx,
+} from '@mcrs/shared';
 import { cancelLines } from './cancel';
 import { addDiscount, removeDiscount } from './discount';
 import { moveBill, parseTarget } from './move';
 import { paidBills } from './paid-bills';
 import { listNoted, noteBill, parseName, settleBill } from './note';
 import { parseParts, parseTip, payBill } from './pay';
+import { checkQuickNotes, readQuickNotes } from './quick-notes';
 import { parseOrder, sendOrder } from './send';
 import type {
   AuthUser,
@@ -150,6 +157,7 @@ const orders: ServerModule = {
     const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
     // What an admin switched off (spec 12.2, #233) is refused here too, not only hidden in the app.
     const features = context.capabilities.tryGet<FeaturesProvider>('features@1');
+    const settings = context.capabilities.tryGet<SettingsProvider>('settings@1');
     await storage.defineCollection(BILLS);
     await storage.defineCollection(ORDERS);
     await storage.defineCollection(LINES);
@@ -174,6 +182,17 @@ const orders: ServerModule = {
             openBillId: billOf.get(table.id) ?? null,
           }));
         response.json({ tables: list });
+      },
+    });
+
+    // The quick notes the waiters tap (spec 13.3): the admin edits them in the settings of this module.
+    context.hooks.guard('settings.values.saving', checkQuickNotes);
+    context.routes.add({
+      method: 'GET',
+      path: '/quick-notes',
+      access: staff,
+      handler: async (_request, response) => {
+        response.json({ notes: await readQuickNotes(settings) });
       },
     });
 

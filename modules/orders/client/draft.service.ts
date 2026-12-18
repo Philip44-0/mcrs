@@ -9,6 +9,8 @@ export interface DraftLine {
   priceCents: number;
   qty: number;
   note?: string;
+  /** The top-level category it was picked in (quick notes are offered per category). */
+  categoryId?: string;
 }
 
 type Drafts = Record<string, DraftLine[]>;
@@ -166,6 +168,7 @@ export class DraftService implements OrderDraft {
       name: item.name,
       priceCents: item.priceCents,
       qty: 1,
+      ...(item.categoryId === undefined ? {} : { categoryId: item.categoryId }),
     };
     this.save(tableId, merged([...this.lines(tableId), line]));
   }

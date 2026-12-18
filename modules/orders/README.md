@@ -30,6 +30,16 @@ dialog; an empty note removes it. Lines of the same item with different notes ar
 lines that end up with the same note are joined. With more than one piece, the dialog can give the
 note to one piece only. A tap in the menu always adds to the line without a note.
 
+**Quick notes.** An admin keeps ready-made notes ("no onions", "well done", "without ice") under
+**Quick notes** on the admin home page (`/admin/quick-notes`): add, edit, delete, move, and choose
+the top-level categories where a note is offered (none = everywhere). In the note dialog the notes
+for the item's category are buttons above the text field: a tap adds the text ("no onions, well
+done"), another tap takes it away, and typing still works. The note stays plain text, so tickets and
+receipts do not change. Every text can be used once and has 1 to 200 characters; at most 50 notes.
+The list is the setting `quickNotes` of this module (admins save it through the settings API);
+`GET /api/orders/quick-notes` gives it to waiters and admins. The phones keep the last list for
+offline use and get a new one when the admin saves.
+
 ## Bill bar and bill view
 
 Below a table, the bill bar (slot `shell.bottom`) sticks to the bottom of the screen. It shows how many

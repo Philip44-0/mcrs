@@ -63,6 +63,10 @@ device.get<{ mode: string }>('theme'); // null when nothing is saved or storage 
 - `PUT` replaces all values: read them first and send them back changed. Defaults of the schema are
   filled in; unknown fields and wrong values are refused with 400 `settings.invalid` and
   `details.problems`.
+- Before a save is stored, the guard `settings.values.saving` (`{ moduleId, values }`) runs in the same
+  transaction, so a module can check what a schema cannot say (the quick notes of `orders` must be
+  unique). A refusal is a 409 with the guard's code, and nothing is stored. After the save, with
+  `live@1`, every phone gets the live message `settings.changed` (`{ moduleId }`).
 - 404 `settings.unknownModule` for a module that is not installed, `settings.notConfigurable` for one
   without `configSchema`.
 - In the client: `GlobalSettings` from `@mcrs/core-client` (`get(moduleId)`, `save(moduleId, values)`).

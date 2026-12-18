@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
+  HookRegistry,
   createHttpApp,
   createLogger,
   type InstalledModule,
@@ -13,7 +14,7 @@ import type {
   SettingsProvider,
   StorageProvider,
 } from '@mcrs/shared';
-import { computeFingerprints } from '@mcrs/shared';
+import { Reject, computeFingerprints } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
 import settings from './index';
@@ -73,16 +74,21 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
   const http = createHttpApp({ log: createLogger('http', silent), auth: () => auth });
   const provided = new Map<string, unknown>();
   const published: Array<{ topic: string; options?: unknown }> = [];
+  const payloads: unknown[] = [];
   const live = {
-    publish: (topic: string, _payload?: unknown, options?: unknown) =>
-      void published.push({ topic, options }),
+    publish: (topic: string, payload?: unknown, options?: unknown) => {
+      published.push({ topic, options });
+      payloads.push(payload);
+    },
   };
+  const hooks = new HookRegistry(createLogger('hooks', silent));
   const context = {
     id: 'settings',
     config: {},
     dataDir: '/data',
     log: silent,
     routes: http.routes.scoped('settings'),
+    hooks: hooks.scoped('settings'),
     modules,
     capabilities: {
       get: () => storage,
@@ -115,10 +121,51 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
     call,
     storage,
     published,
+    payloads,
+    hooks,
     provider: () => provided.get('settings@1') as SettingsProvider,
     features: () => provided.get('features@1') as FeaturesProvider,
   };
 }
+
+describe('global settings, announced and checked by others (#229)', () => {
+  it('are announced to everybody, with the module, after they are saved', async () => {
+    const { call, published, payloads } = await start();
+
+    await call('PUT', 'output', 'admin', { values: { host: 'x' } });
+
+    expect(published).toEqual([{ topic: 'settings.changed', options: undefined }]);
+    expect(payloads).toEqual([{ moduleId: 'output' }]);
+  });
+
+  it('are not announced when they are refused', async () => {
+    const { call, published } = await start();
+
+    await call('PUT', 'output', 'admin', { values: { port: 'no' } });
+
+    expect(published).toEqual([]);
+  });
+
+  it('go through the guard settings.values.saving, which can refuse and then nothing is saved', async () => {
+    const { call, hooks, published } = await start();
+    const seen: unknown[] = [];
+    hooks.scoped('output').guard('settings.values.saving', (payload) => {
+      seen.push(payload);
+      if (payload.values['host'] === 'bad') throw new Reject('output.host.invalid');
+    });
+
+    const refused = await call('PUT', 'output', 'admin', { values: { host: 'bad' } });
+    const accepted = await call('PUT', 'output', 'admin', { values: { host: 'good' } });
+
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe('output.host.invalid');
+    expect(accepted.status).toBe(200);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toEqual({ moduleId: 'output', values: { host: 'good', port: 9100 } });
+    expect((await call('GET', 'output', 'admin')).body.values.host).toBe('good');
+    expect(published).toHaveLength(1);
+  });
+});
 
 describe('global settings', () => {
   it('are only for admins', async () => {

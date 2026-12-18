@@ -520,7 +520,7 @@ export class BillPage implements BillContext {
     const result = await this.dialogs.open<NoteDialogResult, NoteDialogData>(NoteDialog, {
       title: this.translate.t('orders.note'),
       size: 'small',
-      data: { name: line.name, note: line.note, qty: line.qty },
+      data: { name: line.name, note: line.note, qty: line.qty, categoryId: line.categoryId },
     }).closed;
     if (result === undefined) return;
     this.draft.setNote(this.id(), lineKey(line), result.note, result.single);

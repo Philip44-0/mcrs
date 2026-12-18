@@ -248,8 +248,8 @@ describe('the waiter screens of the catalog', () => {
     await tap('Water');
 
     expect(draft.added).toEqual([
-      { tableId: 't1', item: { id: 'i2', name: 'Water', priceCents: 200 } },
-      { tableId: 't1', item: { id: 'i2', name: 'Water', priceCents: 200 } },
+      { tableId: 't1', item: { id: 'i2', name: 'Water', priceCents: 200, categoryId: 'c1' } },
+      { tableId: 't1', item: { id: 'i2', name: 'Water', priceCents: 200, categoryId: 'c1' } },
     ]);
     expect(water().querySelector('.mcrs-catalog-count')!.textContent!.trim()).toBe('2');
     expect(water().querySelector('.mcrs-catalog-count')!.getAttribute('aria-label')).toBe(
@@ -336,7 +336,10 @@ describe('choosing a choice of an item (#180)', () => {
     ]);
     await app.tap('Schnitzel with chips');
     expect(app.draft.added).toEqual([
-      { tableId: 't1', item: { id: 'v1', name: 'Schnitzel with chips', priceCents: 1200 } },
+      {
+        tableId: 't1',
+        item: { id: 'v1', name: 'Schnitzel with chips', priceCents: 1200, categoryId: 'c1' },
+      },
     ]);
   });
 
