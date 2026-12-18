@@ -51,6 +51,11 @@ export const TICK_MS = 30_000;
                 <span class="mcrs-kitchen-table">{{
                   'kitchen-display.table' | t: { label: ticket.table.label }
                 }}</span>
+                @if (ticket.movedFrom) {
+                  <span class="mcrs-kitchen-moved">{{
+                    'kitchen-display.movedFrom' | t: { label: ticket.movedFrom }
+                  }}</span>
+                }
                 <span class="mcrs-kitchen-age">{{
                   age(ticket) < 1
                     ? ('kitchen-display.justNow' | t)
@@ -151,6 +156,10 @@ export const TICK_MS = 30_000;
       align-items: baseline;
       justify-content: space-between;
       gap: var(--mcrs-space-2);
+    }
+    .mcrs-kitchen-moved {
+      color: var(--mcrs-color-muted);
+      font-size: 0.875rem;
     }
     .mcrs-kitchen-table {
       font-size: 2rem;

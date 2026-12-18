@@ -20,6 +20,11 @@ display. It is an output target of the `output` module, so the routing rules dec
 - Large type and big buttons, readable from a distance and usable with a touch screen. The page uses the
   whole width of the screen (the other pages stay narrow).
 
+## Moved bills
+
+When a bill moves to another table (event `orders.bill.moved`), its open tickets show the new table
+and "was B1".
+
 ## Cancellations
 
 When sent lines are cancelled (event `orders.order.cancelled`, module `cancellations`), the open

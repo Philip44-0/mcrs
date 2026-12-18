@@ -214,6 +214,17 @@ export class DraftService implements OrderDraft {
     return this.lines(tableId).reduce((sum, line) => sum + line.qty * line.priceCents, 0);
   }
 
+  /**
+   * Puts the draft of one table on another one (its bill moved there): the lines come after the ones
+   * the other table has, and lines with the same item and note join. The first table's draft is gone.
+   */
+  moveTo(fromId: string, toId: string): void {
+    const lines = this.lines(fromId);
+    if (fromId === toId || lines.length === 0) return;
+    this.save(toId, merged([...this.lines(toId), ...lines]));
+    this.save(fromId, []);
+  }
+
   /** Forgets the table's draft. */
   clear(tableId: string): void {
     this.save(tableId, []);

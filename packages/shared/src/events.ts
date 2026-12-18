@@ -1,5 +1,12 @@
 import type { Orderable } from './catalog';
-import type { NotedBill, OrderCancelled, PaidBill, SendOrderLine, SentOrder } from './orders';
+import type {
+  BillMoved,
+  NotedBill,
+  OrderCancelled,
+  PaidBill,
+  SendOrderLine,
+  SentOrder,
+} from './orders';
 import type { TillClosing, TillClosingCheck } from './till';
 
 /**
@@ -23,6 +30,8 @@ export interface EventPayloads {
   'orders.bill.paid': PaidBill;
   /** After the commit of noting a bill (somebody pays it later). */
   'orders.bill.noted': NotedBill;
+  /** After the commit of moving or joining an open bill (spec 13.3, step 8). */
+  'orders.bill.moved': BillMoved;
   /** After the commit of a cancellation (spec 13.7), for example to restock. */
   'orders.order.cancelled': OrderCancelled;
   /** After the till was closed (spec 13.10), for example to clear the kitchen display. */
@@ -39,6 +48,14 @@ export interface GuardPayloads {
   };
   /** Before a bill is closed (paid or noted); a guard may refuse (for example while something is still open). */
   'orders.bill.paying': { billId: string; tableId: string; totalCents: number };
+  /** Before an open bill moves to another table or is joined into the bill there; a guard may refuse. */
+  'orders.bill.moving': {
+    billId: string;
+    fromTableId: string;
+    toTableId: string;
+    /** The open bill of the target table that this one is joined into; null for a free table. */
+    intoBillId: string | null;
+  };
   /** Before sent lines are cancelled; a guard may refuse (approval rules). */
   'orders.order.cancelling': {
     billId: string;

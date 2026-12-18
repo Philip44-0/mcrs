@@ -15,10 +15,12 @@ import {
  */
 export const TICKETS: CollectionDef = {
   name: 'kitchen-display_tickets',
-  schemaVersion: 1,
+  schemaVersion: 2, // 2: movedFrom (the storage adds the empty column)
+  migrations: { 2: async () => {} },
   fields: {
     tableId: 'string',
     tableLabel: 'string',
+    movedFrom: 'string',
     orderId: 'string',
     lines: 'json',
     sentAt: 'datetime',
@@ -28,6 +30,7 @@ export const TICKETS: CollectionDef = {
 interface TicketRecord extends BaseRecord {
   tableId: string;
   tableLabel: string;
+  movedFrom?: string | null;
   orderId: string | null;
   lines: KitchenTicket['lines'];
   sentAt: string;
@@ -36,6 +39,7 @@ interface TicketRecord extends BaseRecord {
 const view = (record: TicketRecord): KitchenTicket => ({
   id: record.id,
   table: { id: record.tableId, label: record.tableLabel },
+  ...(record.movedFrom ? { movedFrom: record.movedFrom } : {}),
   orderId: record.orderId ?? null,
   lines: record.lines,
   createdAt: record.sentAt,
@@ -125,6 +129,25 @@ const kitchenDisplay: ServerModule = {
         return any;
       });
       if (marked) changed();
+    });
+
+    // The bill moved to another table (spec 13.3, step 8): its open tickets show the new table.
+    context.events.on('orders.bill.moved', async (moved) => {
+      const changedAny = await storage.transaction(async (tx) => {
+        const found = await tickets().list({ where: { orderId: { in: moved.orderIds } } }, { tx });
+        for (const ticket of found)
+          await tickets().update(
+            ticket.id,
+            {
+              tableId: moved.toTable.id,
+              tableLabel: moved.toTable.label,
+              movedFrom: moved.fromTable.label,
+            },
+            { tx },
+          );
+        return found.length > 0;
+      });
+      if (changedAny) changed();
     });
 
     context.events.on('till.closed', async () => {

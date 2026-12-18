@@ -1,6 +1,7 @@
 import type { ServerModule } from '@mcrs/core-server';
 import { ApiError, Reject, type Tx } from '@mcrs/shared';
 import { cancelLines } from './cancel';
+import { moveBill, parseTarget } from './move';
 import { paidBills } from './paid-bills';
 import { listNoted, noteBill, parseName, settleBill } from './note';
 import { parseParts, parseTip, payBill } from './pay';
@@ -25,8 +26,8 @@ import type {
  */
 export const BILLS: CollectionDef = {
   name: 'orders_bills',
-  schemaVersion: 4,
-  // 2: paidAt and paidBy; 3: noted bills; 4: tips (the storage adds the empty columns)
+  schemaVersion: 5,
+  // 2: paidAt and paidBy; 3: noted bills; 4: tips; 5: merged bills (the storage adds the empty columns)
   fields: {
     tableId: 'string',
     status: 'string',
@@ -36,8 +37,9 @@ export const BILLS: CollectionDef = {
     notedBy: 'string',
     noteName: 'string',
     tipCents: 'number',
+    mergedInto: 'string',
   },
-  migrations: { 2: async () => {}, 3: async () => {}, 4: async () => {} },
+  migrations: { 2: async () => {}, 3: async () => {}, 4: async () => {}, 5: async () => {} },
   indexes: [['status'], ['tableId']],
 };
 
@@ -54,6 +56,8 @@ export interface BillRecord extends BaseRecord {
   noteName?: string | null;
   /** The tip given with the payment; null or 0 without one. */
   tipCents?: number | null;
+  /** For a merged bill: the open bill its lines were joined into. */
+  mergedInto?: string | null;
 }
 
 /** The orders ("rounds") sent for a bill. Their ids are chosen by the client (spec 13.3). */
@@ -225,6 +229,17 @@ const orders: ServerModule = {
           parseParts(request.body),
         );
         response.json({ bill });
+      },
+    });
+
+    // Moving an open bill to another table, or joining it into the bill there (spec 13.3, step 8).
+    context.routes.add({
+      method: 'POST',
+      path: '/bills/:billId/move',
+      access: staff,
+      handler: async (request, response) => {
+        const toTableId = parseTarget(request.body);
+        response.json(await moveBill(deps, String(request.params.billId), toTableId));
       },
     });
 

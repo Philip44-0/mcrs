@@ -232,6 +232,38 @@ describe('the kitchen display', () => {
     expect(published).toHaveLength(3);
   });
 
+  it('shows the new table on the tickets of a bill that moved, and says where from (#227)', async () => {
+    const { target, call, published, events } = await start();
+    await target.send(job('B1', '2026-11-30T12:00:00.000Z'));
+    await target.send(job('B7', '2026-11-30T12:05:00.000Z'));
+    published.length = 0;
+    const moved = async (orderIds: string[]) => {
+      events.scoped('orders').emit('orders.bill.moved', {
+        billId: 'b1',
+        intoBillId: null,
+        fromTable: { id: 't-B1', label: 'B1' },
+        toTable: { id: 't-B3', label: 'B3' },
+        orderIds,
+      });
+      await events.idle();
+    };
+
+    await moved(['o-B1']);
+
+    const tickets = (await call('GET', '/tickets')).body.tickets;
+    expect(tickets[0]).toMatchObject({
+      table: { id: 't-B3', label: 'B3' },
+      movedFrom: 'B1',
+    });
+    expect(tickets[1].table.label).toBe('B7'); // another bill's ticket
+    expect(tickets[1].movedFrom).toBeUndefined();
+    expect(published).toHaveLength(1);
+
+    // Orders without an open ticket change nothing, not even a live message.
+    await moved(['gone']);
+    expect(published).toHaveLength(1);
+  });
+
   it('is for display screens and admins only', async () => {
     const { call } = await start();
     expect((await call('GET', '/tickets', 'admin')).status).toBe(200);

@@ -8,6 +8,7 @@
   "kitchen-display.doneLabel": "Table {label}: done",
   "kitchen-display.loadFailed": "The orders could not be loaded. Retrying…",
   "kitchen-display.open": "{count} open",
+  "kitchen-display.movedFrom": "was {label}",
   "kitchen-display.changed": "Changed",
   "kitchen-display.cancelled": "Cancelled"
 }
