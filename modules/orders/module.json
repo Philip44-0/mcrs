@@ -1,10 +1,31 @@
 {
   "id": "orders",
   "name": "Orders",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
   "provides": ["orders@1"],
   "requires": ["storage@1", "auth@1", "catalog@1", "tables@1", "dialog@1"],
-  "optional": ["features@1"]
+  "optional": ["features@1", "settings@1", "live@1"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "quickNotes": {
+        "type": "array",
+        "maxItems": 50,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "categories": { "type": "array", "items": { "type": "string" }, "default": [] }
+          },
+          "required": ["id", "text"],
+          "additionalProperties": false
+        },
+        "default": []
+      }
+    },
+    "additionalProperties": false
+  }
 }

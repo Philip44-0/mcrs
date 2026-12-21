@@ -217,11 +217,19 @@ const settings: ServerModule = {
           );
 
         await storage.transaction(async (tx) => {
+          // What the schema cannot say, a module checks (#229): a Reject refuses the save.
+          await context.hooks.runGuards(
+            'settings.values.saving',
+            { moduleId: module.id, values: value },
+            tx,
+          );
           const record = (await values.list({ where: { module: module.id }, limit: 1 }, { tx }))[0];
           if (record === undefined)
             await values.insert({ module: module.id, values: value }, { tx });
           else await values.update(record.id, { values: value }, { tx });
         });
+        // A phone that shows something made of the settings (quick notes) loads them again.
+        live?.publish('settings.changed', { moduleId: module.id });
         const answer: GlobalSettingsAnswer = {
           moduleId: module.id,
           values: value,
