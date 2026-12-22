@@ -1,4 +1,4 @@
-import type { ApiRequest, ApiResponse, ModuleRoutes } from '@mcrs/core-server';
+import type { ApiRequest, ApiResponse, ModuleEvents, ModuleRoutes } from '@mcrs/core-server';
 import {
   ApiError,
   type AuthUser,
@@ -30,6 +30,7 @@ export function addUserRoutes(
   users: Users,
   sessions: Sessions,
   storage: StorageProvider,
+  events: ModuleEvents,
 ): void {
   const admin = { roles: ['admin'] };
 
@@ -128,11 +129,19 @@ export function addUserRoutes(
       const id = param(request);
       await existing(users, id);
       await confirm(sessions, users, response, object(request.body ?? {}).adminPassword);
-      await storage.transaction(async (tx) => {
-        const current = await existing(users, id, { tx });
-        await keepAnAdmin(users, current, false, { tx });
-        await users.remove(current, { tx });
-      });
+      const outbox = events.outbox();
+      try {
+        await storage.transaction(async (tx) => {
+          const current = await existing(users, id, { tx });
+          await keepAnAdmin(users, current, false, { tx });
+          await users.remove(current, { tx });
+          outbox.emit('auth.user.deleted', { userId: current.id });
+        });
+        outbox.flush();
+      } catch (error) {
+        outbox.discard();
+        throw error;
+      }
       response.status(204).end();
     },
   });

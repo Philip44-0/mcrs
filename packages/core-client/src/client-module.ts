@@ -14,6 +14,7 @@ import coreEn from '../i18n/en.json';
 import { provideTranslations } from './translate';
 import { AreaHome, areaGuard, type GuardedArea } from './areas';
 import { HandshakeService } from './handshake';
+import { PersonalSettings } from './personal-settings';
 import { slotToken, type SlotContribution, type SlotEntry } from './slots';
 import { StartPage } from './start-page';
 
@@ -145,6 +146,8 @@ export function provideClientModules(
     ...slots,
     ...modules.flatMap((module) => module.providers ?? []),
     provideEnvironmentInitializer(() => addStyles(inject(DOCUMENT), modules)),
+    // Personal settings follow the person to every phone (spec 12.2, #237): ready before anybody logs in.
+    provideEnvironmentInitializer(() => void inject(PersonalSettings)),
     ...(options.versions === undefined
       ? []
       : [provideAppInitializer(() => inject(HandshakeService).run(options.versions ?? []))]),

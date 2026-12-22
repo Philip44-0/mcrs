@@ -31,6 +31,7 @@ export type { SettingsSection } from './settings-sections';
 export { TRANSLATIONS, TranslatePipe, TranslateService, provideTranslations } from './translate';
 export type { TranslateParams, Translations } from './translate';
 export { DeviceSettings, GlobalSettings, deviceSettingsKey } from './settings-store';
+export { PersonalSettings, personalSettingsIds } from './personal-settings';
 export { FEATURES, FEATURE_CHOICES_ID, FeatureFlags, provideFeature } from './features';
 export type { FeatureDef } from './features';
 export { DIALOG_DATA, DIALOG_REF, DIALOG_SERVICE } from './dialog';

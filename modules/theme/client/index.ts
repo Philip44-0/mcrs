@@ -14,7 +14,7 @@ const theme: ClientModule = {
     provideSettingsSection({
       id: 'theme.mode',
       titleKey: 'theme.title',
-      scope: 'device',
+      scope: 'user',
       roles: [],
       component: ThemeSection,
       order: 10,

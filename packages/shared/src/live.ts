@@ -6,9 +6,14 @@
 export interface LiveProvider {
   /**
    * Sends `payload` (anything JSON can hold) to every connected client under `topic`, for example
-   * `stock.changed`. With `roles`, only users with one of these roles get it.
+   * `stock.changed`. With `roles`, only users with one of these roles get it; with `userIds`, only
+   * these users (on every phone they are logged in on). With both, a user has to fit both.
    */
-  publish(topic: string, payload?: unknown, options?: { roles?: string[] }): void;
+  publish(
+    topic: string,
+    payload?: unknown,
+    options?: { roles?: string[]; userIds?: string[] },
+  ): void;
 }
 
 /** One message on the wire: the `data` of an SSE event (the event's `id` is sent alongside). */

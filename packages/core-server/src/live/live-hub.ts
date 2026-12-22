@@ -16,6 +16,7 @@ interface Entry {
   id: string;
   message: LiveMessage;
   roles: string[] | null;
+  userIds: string[] | null;
 }
 
 interface Client {
@@ -33,7 +34,8 @@ const TOPIC = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/;
  * - The last messages stay in a ring buffer. A client that reconnects with `Last-Event-ID` gets what it
  *   missed; if its id is unknown (another server start, or too old) it gets `live.reset` instead and
  *   has to load its data again.
- * - `roles` limits who gets a message, also when it is sent again on a reconnect.
+ * - `roles` and `userIds` limit who gets a message (both must fit when both are given), also when it
+ *   is sent again on a reconnect. `userIds` is for what belongs to one person, on all their phones.
  * - A comment line every 25 s keeps idle connections open.
  */
 export class LiveHub implements LiveProvider {
@@ -55,7 +57,11 @@ export class LiveHub implements LiveProvider {
     return this.clients.size;
   }
 
-  publish(topic: string, payload: unknown = null, options: { roles?: string[] } = {}): void {
+  publish(
+    topic: string,
+    payload: unknown = null,
+    options: { roles?: string[]; userIds?: string[] } = {},
+  ): void {
     if (!TOPIC.test(topic))
       throw new Error(`live topic "${topic}" has to look like "module.what" (lowercase, dots)`);
     const seq = ++this.seq;
@@ -64,6 +70,7 @@ export class LiveHub implements LiveProvider {
       id: `${this.epoch}-${seq}`,
       message: { topic, payload },
       roles: options.roles && options.roles.length > 0 ? [...options.roles] : null,
+      userIds: options.userIds && options.userIds.length > 0 ? [...options.userIds] : null,
     };
     this.buffer.push(entry);
     if (this.buffer.length > this.bufferSize) this.buffer.shift();
@@ -134,6 +141,7 @@ export class LiveHub implements LiveProvider {
 }
 
 function allowed(entry: Entry, user: AuthUser): boolean {
+  if (entry.userIds !== null && !entry.userIds.includes(user.id)) return false;
   return entry.roles === null || entry.roles.some((role) => user.roles.includes(role));
 }
 

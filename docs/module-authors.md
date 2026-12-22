@@ -173,7 +173,7 @@ const dailySpecial: ClientModule = {
     provideSettingsSection({
       id: 'daily-special.settings',
       titleKey: 'daily-special.title',
-      scope: 'global', // stored on the server; 'device' for this phone only
+      scope: 'global', // stored on the server; 'user' follows the person to every phone; 'device' for this phone only
       roles: ['admin'],
       component: SpecialSettings,
     }),

@@ -10,6 +10,29 @@ export interface SettingsProvider {
   get(moduleId: string): Promise<Record<string, unknown> | null>;
 }
 
+/** The most a module's personal settings can hold, in bytes of JSON (spec 12.2, #237). */
+export const MAX_PERSONAL_BYTES = 16 * 1024;
+
+/** How many modules' personal settings one user can have saved on the server. */
+export const MAX_PERSONAL_MODULES = 50;
+
+/** One module's personal settings of the logged-in user, as `GET /api/settings/_me` shows them. */
+export interface PersonalSettingsEntry {
+  values: Record<string, unknown>;
+  /** Goes up with every change; send it back as `ifRev` to notice a change made on another phone. */
+  rev: number;
+}
+
+/** `GET /api/settings/_me` answers with this: by settings id (a module id, or for example `features`). */
+export interface PersonalSettingsAnswer {
+  modules: Record<string, PersonalSettingsEntry>;
+}
+
+/** `PUT /api/settings/_me/:moduleId` answers with this. */
+export interface PersonalSettingsSaved extends PersonalSettingsEntry {
+  moduleId: string;
+}
+
 /** `GET` and `PUT /api/settings/:moduleId` answer with this. */
 export interface GlobalSettingsAnswer {
   moduleId: string;

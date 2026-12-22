@@ -30,7 +30,7 @@ const theme: ClientModule = {
     provideSettingsSection({
       id: 'theme.mode',
       titleKey: 'theme.mode',
-      scope: 'device', // stored on this device; 'global': on the server, admins only
+      scope: 'user', // personal: on this phone and saved per user on the server; 'device': this phone only; 'global': on the server, admins only
       roles: [], // empty: everybody the scope allows
       component: ThemeSettings,
       order: 10, // lower comes first, default 100
@@ -41,8 +41,11 @@ const theme: ClientModule = {
 
 ## Where settings are kept
 
-**Device settings** (`scope: 'device'`): in this browser, under `mcrs.settings.<moduleId>`, through
-`DeviceSettings` from `@mcrs/core-client`:
+**Personal settings** (`scope: 'user'`, spec 12.2): theme, language and the feature choices. They
+follow the person to another phone: see [Personal settings](#personal-settings) below.
+
+**Device settings** (`scope: 'device'`, also the local copy of the personal settings): in this
+browser, under `mcrs.settings.<moduleId>`, through `DeviceSettings` from `@mcrs/core-client`:
 
 ```ts
 const device = inject(DeviceSettings);
@@ -77,6 +80,36 @@ device.get<{ mode: string }>('theme'); // null when nothing is saved or storage 
 
 The values are stored in the collection `settings_values`, one record per module.
 
+## Personal settings
+
+A section with `scope: 'user'` keeps its settings under its `settingsId` (default: the part of its
+`id` before the first dot) in `DeviceSettings` on the phone, and `PersonalSettings` from
+`@mcrs/core-client` also saves them per user on the server, so a waiter who logs in on another phone,
+or on a phone that was cleared, gets their theme, language and feature choices back.
+
+| Request                        | Body                 | Answer                                     |
+| ------------------------------ | -------------------- | ------------------------------------------ |
+| `GET /api/settings/_me`        |                      | `{ modules: { "<id>": { values, rev } } }` |
+| `PUT /api/settings/_me/:id`    | `{ values, ifRev? }` | `{ moduleId, values, rev }`                |
+| `DELETE /api/settings/_me/:id` |                      | 204 (also when there is nothing to remove) |
+
+- Every logged-in user, only their own: nobody reads another user's settings, an admin neither.
+- `values` is an object of at most 16 KiB of JSON; at most 50 ids per user; the id looks like a
+  module id. Otherwise 400 `settings.invalid`. A stale `ifRev` is 409 `settings.conflict`; without it
+  the last save wins.
+- Collection `settings_user` (`userId`, `moduleId`, `values`), not part of the export file. When
+  `auth` announces `auth.user.deleted` the records of that user are removed.
+- Live message `settings.me.changed` (`{ moduleId }`) goes to the same user only, so their other
+  phones follow at once.
+- **Which copy wins:** at login the copy of the server replaces the one on the phone. What the server
+  does not have yet is created from the phone's copy, but only when that copy is nobody's yet (the
+  first login after the update) or the user's own; on a phone that another person used it is removed,
+  so settings are never mixed. A change is sent at once; when the server does not answer it waits
+  (also after a restart) and is sent when the phone is online again, the latest change winning. After
+  a logout the phone shows the defaults again.
+- Before the login answers, the phone's copy is used, so there is no flash of the wrong theme and the
+  app works offline.
+
 ## The page
 
 - Sections are accordions (`<details>`), closed at first; several can be open at once. A section's
@@ -89,7 +122,7 @@ The values are stored in the collection `settings_values`, one record per module
 
 Modules register functions as **features** (`provideFeature`, spec 11.7). The admin decides per feature
 whether it is **allowed** at all and what the **default** is; a waiter can change an allowed feature on
-their own phone (a device setting) and **Reset to default**. Not allowed means off for everybody, and
+themselves (a personal setting, saved on the server, so it follows them to another phone) and **Reset to default**. Not allowed means off for everybody, and
 the server refuses it too (`features@1`, 403 `features.off`). The sections **Features** (everybody)
 and **Features: what is allowed** (admins) are built from the registered features.
 

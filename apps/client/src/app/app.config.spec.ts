@@ -24,6 +24,11 @@ describe('the HTTP client of the app', () => {
       providers: [...appConfig.providers, provideHttpClientTesting()],
     });
     document.cookie = 'mcrs_csrf=token-from-the-server; path=/';
+    // The personal settings (#237) are ready before anybody logs in, so the app asks who is logged in
+    // right at the start. That is not what these tests count.
+    TestBed.inject(ApplicationInitStatus);
+    for (const request of TestBed.inject(HttpTestingController).match('/api/auth/me'))
+      request.flush(null);
   });
 
   afterEach(() => {

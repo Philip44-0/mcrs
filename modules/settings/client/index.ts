@@ -34,7 +34,8 @@ const settings: ClientModule = {
     provideSettingsSection({
       id: 'settings.features',
       titleKey: 'settings.features',
-      scope: 'device',
+      scope: 'user',
+      settingsId: 'features', // the choices are kept under this id (`FEATURE_CHOICES_ID`)
       roles: [],
       component: FeaturesDeviceSection,
       order: 900,

@@ -118,6 +118,56 @@ describe('the live hub (GET /api/_core/events)', () => {
     expect(bert.events().map((e) => e.topic)).toEqual(['tables.changed']);
   });
 
+  it('delivers a message with userIds only to those users, on every phone they have (#237)', async () => {
+    const { hub, open, until } = await start();
+    const anna = open('admin');
+    const bert = open('waiter');
+    const bert2 = open('waiter');
+    await until(() => hub.connections === 3);
+
+    hub.publish('settings.me.changed', { moduleId: 'theme' }, { userIds: ['2'] });
+    hub.publish('tables.changed');
+    await until(() => bert.events().length === 2 && bert2.events().length === 2);
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(anna.events().map((e) => e.topic)).toEqual(['tables.changed']);
+    expect(bert.events().map((e) => e.topic)).toEqual(['settings.me.changed', 'tables.changed']);
+    expect(bert2.events().map((e) => e.topic)).toEqual(['settings.me.changed', 'tables.changed']);
+  });
+
+  it('keeps a message for one user from others that reconnect later (#237)', async () => {
+    const { hub, open, until } = await start();
+    const first = open('admin');
+    await until(() => hub.connections === 1);
+    hub.publish('stock.changed', { n: 1 });
+    await until(() => first.events().length === 1);
+    const lastId = first.events()[0]!.id!;
+
+    hub.publish('settings.me.changed', { moduleId: 'theme' }, { userIds: ['2'] });
+    hub.publish('stock.changed', { n: 2 });
+    const annaBack = open('admin', { 'last-event-id': lastId });
+    const bertBack = open('waiter', { 'last-event-id': lastId });
+    await until(() => annaBack.events().length === 1 && bertBack.events().length === 2);
+
+    expect(annaBack.events().map((e) => e.topic)).toEqual(['stock.changed']);
+    expect(bertBack.events().map((e) => e.topic)).toEqual(['settings.me.changed', 'stock.changed']);
+  });
+
+  it('needs both when roles and userIds are given (#237)', async () => {
+    const { hub, open, until } = await start();
+    const bert = open('waiter');
+    const anna = open('admin');
+    await until(() => hub.connections === 2);
+
+    hub.publish('stock.changed', null, { roles: ['admin'], userIds: ['2'] });
+    hub.publish('tables.changed');
+    await until(() => bert.events().length === 1 && anna.events().length === 1);
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(bert.events().map((e) => e.topic)).toEqual(['tables.changed']);
+    expect(anna.events().map((e) => e.topic)).toEqual(['tables.changed']);
+  });
+
   it('sends what a client missed when it comes back with Last-Event-ID, still by role', async () => {
     const { hub, open, until } = await start();
     const first = open('waiter');

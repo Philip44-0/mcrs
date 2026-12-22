@@ -14,7 +14,7 @@ const i18n: ClientModule = {
     provideSettingsSection({
       id: 'i18n.language',
       titleKey: 'i18n.title',
-      scope: 'device',
+      scope: 'user',
       roles: [],
       component: LanguageSection,
       order: 5,

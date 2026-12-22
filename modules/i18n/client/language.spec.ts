@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  DeviceSettings,
   TranslatePipe,
   TranslateService,
   provideClientModules,
@@ -90,6 +91,39 @@ describe('the i18n module', () => {
     await service.choose('en');
     page.detectChanges();
     expect(text()).toBe('Hello Ana');
+  });
+
+  it('follows a copy that replaces the choice, and goes back to English when it is removed (#237)', async () => {
+    const { page, text, service } = start();
+    const device = TestBed.inject(DeviceSettings);
+
+    device.set('i18n', { language: 'de' });
+    await new Promise((resolve) => setTimeout(resolve));
+    page.detectChanges();
+    expect(service.language()).toBe('de');
+    expect(text()).toBe('Hallo Ana');
+
+    device.remove('i18n');
+    await new Promise((resolve) => setTimeout(resolve));
+    page.detectChanges();
+    expect(service.language()).toBe('en');
+    expect(text()).toBe('Hello Ana');
+  });
+
+  it('does not load the texts again for the choice it just made itself (#237)', async () => {
+    const { service } = start();
+
+    await service.choose('de');
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(requested.filter((url) => url === textsUrl('demo', 'de'))).toHaveLength(1);
+  });
+
+  it('is a personal setting: the section follows the person (#237)', () => {
+    const entries = i18n.providers!.flat(Infinity as 1) as Array<{
+      useValue?: { id?: string; scope?: string };
+    }>;
+    expect(entries.find((p) => p.useValue?.id === 'i18n.language')?.useValue?.scope).toBe('user');
   });
 
   it('shows the saved language when the app starts', async () => {

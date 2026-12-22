@@ -12,10 +12,17 @@ export interface SettingsSection {
   /** Translation key of the title (see TranslateService). */
   titleKey: string;
   /**
-   * `device`: stored on this phone or browser, every waiter has their own (theme, language).
+   * `user`: personal settings (theme, language, feature choices). They are kept on this phone and
+   * saved per user on the server, so they follow the person to another phone (`PersonalSettings`).
+   * `device`: stored on this phone or browser only, for what describes the device itself.
    * `global`: stored on the server, for admins only (printer setup, stock rules).
    */
-  scope: 'device' | 'global';
+  scope: 'user' | 'device' | 'global';
+  /**
+   * For `user` sections: the id under which the phone keeps the settings (`DeviceSettings`), and under
+   * which the server saves them. Default: the module id, the part of `id` before the first dot.
+   */
+  settingsId?: string;
   /** Only users with one of these roles see the section; an empty list means everybody allowed by the scope. */
   roles: string[];
   component: Type<unknown>;

@@ -77,7 +77,7 @@ const auth: ServerModule = {
 
     addSetupRoutes(context.routes, users, storage);
     addSessionRoutes(context.routes, users, sessions);
-    addUserRoutes(context.routes, users, sessions, storage);
+    addUserRoutes(context.routes, users, sessions, storage, context.events);
   },
 
   stop() {

@@ -278,6 +278,32 @@ describe('resetting passwords', () => {
   });
 });
 
+describe('deleting users announces it (#237)', () => {
+  it('announces auth.user.deleted after the commit, with the id', async () => {
+    const { admin, bert, events } = await start();
+    const seen: unknown[] = [];
+    events.on('auth.user.deleted', (payload) => void seen.push(payload));
+
+    await admin('DELETE', `/auth/users/${bert.id}`, { adminPassword: 'correct horse' });
+    await events.idle();
+
+    expect(seen).toEqual([{ userId: bert.id }]);
+  });
+
+  it('announces nothing when the deletion was refused', async () => {
+    const { admin, anna, bert, events } = await start();
+    const seen: unknown[] = [];
+    events.on('auth.user.deleted', (payload) => void seen.push(payload));
+
+    await admin('DELETE', `/auth/users/${bert.id}`, { adminPassword: 'wrong' }); // wrong password
+    await admin('DELETE', `/auth/users/${anna.id}`, { adminPassword: 'correct horse' }); // last admin
+    await admin('DELETE', '/auth/users/nobody', { adminPassword: 'correct horse' }); // no such user
+    await events.idle();
+
+    expect(seen).toEqual([]);
+  });
+});
+
 describe('deleting users', () => {
   it('needs the admin password, removes the user and frees the username', async () => {
     const { admin, as, bert, users } = await start();

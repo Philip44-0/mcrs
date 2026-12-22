@@ -3,7 +3,13 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { CSRF_COOKIE, createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
+import {
+  CSRF_COOKIE,
+  EventBus,
+  createHttpApp,
+  createLogger,
+  type ModuleContext,
+} from '@mcrs/core-server';
 import type { AuthProvider, StorageProvider } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import auth from './index';
@@ -55,12 +61,14 @@ export async function startAuth(options: StartOptions = {}) {
   const dataDir = options.dataDir ?? (await tempDir());
   let provider: AuthProvider | undefined;
   const http = createHttpApp({ log: createLogger('http', silent), auth: () => provider });
+  const events = new EventBus(createLogger('events', silent));
   const context = {
     id: 'auth',
     config: { minPasswordLength: 8, secureCookie: 'auto', sessionHours: 12, ...options.config },
     dataDir,
     log: silent,
     routes: http.routes.scoped('auth'),
+    events: events.scoped('auth'),
     capabilities: {
       get: () => storage,
       provide: (name: string, implementation: AuthProvider) => {
@@ -111,5 +119,5 @@ export async function startAuth(options: StartOptions = {}) {
     };
   }
 
-  return { call, storage, dataDir, provider: () => provider! };
+  return { call, storage, dataDir, events, provider: () => provider! };
 }

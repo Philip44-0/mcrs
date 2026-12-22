@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideClientModules } from '@mcrs/core-client';
+import { DeviceSettings, provideClientModules } from '@mcrs/core-client';
 // The Angular build reads files as text this way (esbuild's text loader). TypeScript sees a .js
 // file without types; it is text here.
 // @ts-expect-error TS7016: no declaration for a plain script imported as text
@@ -86,5 +86,30 @@ describe('the theme module', () => {
       run();
       expect(html().hasAttribute('data-theme')).toBe(false);
     }
+  });
+
+  it('follows a copy that replaces the choice (login on another phone, a change made there) (#237)', () => {
+    const { service, radios, fixture } = render();
+    const device = TestBed.inject(DeviceSettings);
+
+    device.set('theme', { mode: 'dark' });
+    fixture.detectChanges();
+    expect(service.mode()).toBe('dark');
+    expect(html().getAttribute('data-theme')).toBe('dark');
+    expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+
+    device.remove('theme');
+    fixture.detectChanges();
+    expect(service.mode()).toBe('system');
+    expect(html().hasAttribute('data-theme')).toBe(false);
+  });
+
+  it('is a personal setting: the section follows the person, the key stays the same (#237)', () => {
+    const section = theme.providers!.flat(Infinity as 1) as Array<{
+      useValue?: { id?: string; scope?: string };
+    }>;
+    const entry = section.find((p) => p.useValue?.id === 'theme.mode');
+
+    expect(entry?.useValue?.scope).toBe('user');
   });
 });

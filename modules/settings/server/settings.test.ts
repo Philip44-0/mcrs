@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
+  EventBus,
   HookRegistry,
   createHttpApp,
   createLogger,
@@ -61,6 +62,7 @@ const modules: InstalledModule[] = [
 const users: Record<string, AuthUser> = {
   admin: { id: '1', username: 'anna', displayName: 'Anna', roles: ['admin'] },
   waiter: { id: '2', username: 'bert', displayName: 'Bert', roles: ['waiter'] },
+  waiter2: { id: '4', username: 'carl', displayName: 'Carl', roles: ['waiter'] },
 };
 /** A stand-in for the auth module: the user is named in the header X-Test-User. */
 const auth: AuthProvider = {
@@ -82,6 +84,7 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
     },
   };
   const hooks = new HookRegistry(createLogger('hooks', silent));
+  const events = new EventBus(createLogger('events', silent));
   const context = {
     id: 'settings',
     config: {},
@@ -89,6 +92,7 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
     log: silent,
     routes: http.routes.scoped('settings'),
     hooks: hooks.scoped('settings'),
+    events: events.scoped('settings'),
     modules,
     capabilities: {
       get: () => storage,
@@ -115,7 +119,8 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: response.status, body: await response.json() };
+    const text = await response.text();
+    return { status: response.status, body: text === '' ? null : JSON.parse(text) };
   }
   return {
     call,
@@ -123,6 +128,7 @@ async function start(storage: StorageProvider = createMemoryStorage()) {
     published,
     payloads,
     hooks,
+    events,
     provider: () => provided.get('settings@1') as SettingsProvider,
     features: () => provided.get('features@1') as FeaturesProvider,
   };
@@ -164,6 +170,173 @@ describe('global settings, announced and checked by others (#229)', () => {
     expect(seen[1]).toEqual({ moduleId: 'output', values: { host: 'good', port: 9100 } });
     expect((await call('GET', 'output', 'admin')).body.values.host).toBe('good');
     expect(published).toHaveLength(1);
+  });
+});
+
+describe('personal settings (#237)', () => {
+  const dark = { values: { mode: 'dark' } };
+
+  it('are for the logged-in user only, and start empty', async () => {
+    const { call } = await start();
+
+    expect((await call('GET', '_me')).status).toBe(401);
+    expect((await call('PUT', '_me/theme', undefined, dark)).status).toBe(401);
+    expect(await call('GET', '_me', 'waiter')).toEqual({ status: 200, body: { modules: {} } });
+  });
+
+  it('are saved per user and per module, and nobody else can see them', async () => {
+    const { call } = await start();
+
+    const saved = await call('PUT', '_me/theme', 'waiter', dark);
+    await call('PUT', '_me/i18n', 'waiter', { values: { language: 'de' } });
+    await call('PUT', '_me/theme', 'waiter2', { values: { mode: 'light' } });
+
+    expect(saved).toEqual({
+      status: 200,
+      body: { moduleId: 'theme', values: { mode: 'dark' }, rev: 1 },
+    });
+    expect((await call('GET', '_me', 'waiter')).body).toEqual({
+      modules: {
+        theme: { values: { mode: 'dark' }, rev: 1 },
+        i18n: { values: { language: 'de' }, rev: 1 },
+      },
+    });
+    expect((await call('GET', '_me', 'waiter2')).body).toEqual({
+      modules: { theme: { values: { mode: 'light' }, rev: 1 } },
+    });
+    // an admin has no way to read another user's: the routes only know the caller
+    expect((await call('GET', '_me', 'admin')).body).toEqual({ modules: {} });
+  });
+
+  it('take the id of anything a phone keeps, also of what is no module (features)', async () => {
+    const { call } = await start();
+
+    expect(
+      (await call('PUT', '_me/features', 'waiter', { values: { 'orders.move': false } })).status,
+    ).toBe(200);
+  });
+
+  it('are replaced by the last save, and a stale ifRev is refused', async () => {
+    const { call } = await start();
+    await call('PUT', '_me/theme', 'waiter', dark);
+
+    const second = await call('PUT', '_me/theme', 'waiter', {
+      values: { mode: 'light' },
+      ifRev: 1,
+    });
+    const stale = await call('PUT', '_me/theme', 'waiter', {
+      values: { mode: 'system' },
+      ifRev: 1,
+    });
+    const latest = await call('PUT', '_me/theme', 'waiter', { values: { mode: 'system' } });
+
+    expect(second.body.rev).toBe(2);
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.code).toBe('settings.conflict');
+    expect(latest.body).toEqual({ moduleId: 'theme', values: { mode: 'system' }, rev: 3 });
+    expect((await call('GET', '_me', 'waiter')).body.modules.theme.values).toEqual({
+      mode: 'system',
+    });
+  });
+
+  it('refuse an ifRev for settings that are not there', async () => {
+    const { call } = await start();
+
+    const answer = await call('PUT', '_me/theme', 'waiter', { values: {}, ifRev: 1 });
+
+    expect(answer.status).toBe(409);
+    expect(answer.body.error.code).toBe('settings.conflict');
+  });
+
+  it('refuse values that are not an object, a bad id, and too many bytes', async () => {
+    const { call } = await start();
+    const code = async (path: string, body: unknown) => {
+      const answer = await call('PUT', path, 'waiter', body);
+      return [answer.status, answer.body.error?.code];
+    };
+
+    expect(await code('_me/theme', {})).toEqual([400, 'settings.invalid']);
+    expect(await code('_me/theme', { values: [1] })).toEqual([400, 'settings.invalid']);
+    expect(await code('_me/theme', { values: 'dark' })).toEqual([400, 'settings.invalid']);
+    expect(await code('_me/theme', { values: null })).toEqual([400, 'settings.invalid']);
+    expect(await code('_me/theme', { values: { mode: 'x' }, ifRev: 'one' })).toEqual([
+      400,
+      'settings.invalid',
+    ]);
+    expect(await code('_me/Bad_Id', dark)).toEqual([400, 'settings.invalid']);
+    expect(await code('_me/_features', dark)).toEqual([400, 'settings.invalid']);
+    expect(await code('_me/theme', { values: { text: 'x'.repeat(16 * 1024) } })).toEqual([
+      400,
+      'settings.invalid',
+    ]);
+    // just below the limit still works
+    expect(await code('_me/theme', { values: { text: 'x'.repeat(16 * 1024 - 20) } })).toEqual([
+      200,
+      undefined,
+    ]);
+  });
+
+  it('are limited to 50 modules for a user; changing one of them still works', async () => {
+    const { call } = await start();
+    for (let i = 0; i < 50; i++)
+      expect((await call('PUT', `_me/m${i}`, 'waiter', dark)).status).toBe(200);
+
+    const over = await call('PUT', '_me/m50', 'waiter', dark);
+    const again = await call('PUT', '_me/m3', 'waiter', { values: { mode: 'light' } });
+
+    expect(over.status).toBe(400);
+    expect(over.body.error.code).toBe('settings.invalid');
+    expect(again.status).toBe(200);
+    // another user has their own 50
+    expect((await call('PUT', '_me/m50', 'waiter2', dark)).status).toBe(200);
+  });
+
+  it('can be removed again (reset to default), also when there is nothing to remove', async () => {
+    const { call } = await start();
+    await call('PUT', '_me/theme', 'waiter', dark);
+    await call('PUT', '_me/theme', 'waiter2', dark);
+
+    expect((await call('DELETE', '_me/theme', 'waiter')).status).toBe(204);
+    expect((await call('DELETE', '_me/theme', 'waiter')).status).toBe(204);
+
+    expect((await call('GET', '_me', 'waiter')).body).toEqual({ modules: {} });
+    expect(Object.keys((await call('GET', '_me', 'waiter2')).body.modules)).toEqual(['theme']);
+    // saved again after a removal: a fresh start
+    expect((await call('PUT', '_me/theme', 'waiter', dark)).body.rev).toBe(1);
+  });
+
+  it('are announced to the same user only, on all their phones', async () => {
+    const { call, published, payloads } = await start();
+
+    await call('PUT', '_me/theme', 'waiter', dark);
+    await call('DELETE', '_me/theme', 'waiter');
+    await call('DELETE', '_me/theme', 'waiter'); // nothing there: nothing to announce
+
+    expect(published).toEqual([
+      { topic: 'settings.me.changed', options: { userIds: ['2'] } },
+      { topic: 'settings.me.changed', options: { userIds: ['2'] } },
+    ]);
+    expect(payloads).toEqual([{ moduleId: 'theme' }, { moduleId: 'theme' }]);
+  });
+
+  it('are removed with the user (auth.user.deleted), and only theirs', async () => {
+    const { call, events } = await start();
+    await call('PUT', '_me/theme', 'waiter', dark);
+    await call('PUT', '_me/i18n', 'waiter', dark);
+    await call('PUT', '_me/theme', 'waiter2', dark);
+
+    events.scoped('auth').emit('auth.user.deleted', { userId: '2' });
+    await events.idle();
+
+    expect((await call('GET', '_me', 'waiter')).body).toEqual({ modules: {} });
+    expect(Object.keys((await call('GET', '_me', 'waiter2')).body.modules)).toEqual(['theme']);
+  });
+
+  it('do not clash with the settings of a module, and a module id _me is no module', async () => {
+    const { call } = await start();
+
+    expect((await call('GET', 'output', 'admin')).body.moduleId).toBe('output');
+    expect((await call('GET', '_me', 'admin')).body.moduleId).toBeUndefined();
   });
 });
 

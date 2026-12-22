@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   CLIENT_MODULES,
   DeviceSettings,
@@ -40,6 +41,17 @@ export class LanguageService {
   private readonly modules = inject(CLIENT_MODULES, { optional: true }) ?? [];
   readonly language = signal('en');
   readonly loading = signal(false);
+
+  constructor() {
+    // The copy of this device is replaced when the person logs in, or changes it on another phone
+    // (#237): the language follows it, and no copy means English.
+    this.settings.changes.pipe(takeUntilDestroyed()).subscribe((id) => {
+      if (id !== 'i18n') return;
+      const saved = this.settings.get<{ language?: unknown }>('i18n')?.language;
+      const wanted = typeof saved === 'string' && saved in LANGUAGES ? saved : 'en';
+      if (wanted !== this.language()) void this.show(wanted);
+    });
+  }
 
   /** Shows the saved language when the app starts (English after a short wait at most). */
   async start(): Promise<void> {
