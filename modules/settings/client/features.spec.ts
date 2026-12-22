@@ -90,6 +90,19 @@ describe('the features section for every waiter (#233)', () => {
     expect(row('Move').querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true');
   });
 
+  it('shows each feature with a toggle switch on the right, on when the feature is on by default', async () => {
+    const { row } = await render(FeaturesDeviceSection, {});
+    const move = row('Move').querySelector<HTMLButtonElement>('[role="switch"]')!;
+
+    expect(move.querySelector('.mcrs-features-track')).not.toBeNull();
+    expect(move.getAttribute('aria-checked')).toBe('true');
+    expect(move.textContent!.trim()).toBe(''); // the switch says it, not a word on a button
+    expect(move.getAttribute('aria-label')).toBe('Use for me: Move');
+    // after the name, so it sits on the right
+    const name = row('Move').querySelector('.mcrs-features-name')!;
+    expect(name.compareDocumentPosition(move) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('changes the choice of this phone, and goes back to the default with Reset', async () => {
     const { row, settle } = await render(FeaturesDeviceSection, {});
     const toggle = () => row('Clear all').querySelector<HTMLButtonElement>('[role="switch"]')!;
@@ -140,6 +153,52 @@ describe('the features section for admins (#233)', () => {
       ['Allowed: Clear all', 'true', false], // nobody decided yet
       ['Default on: Clear all', 'false', false],
     ]);
+  });
+
+  const boxes = (row: HTMLElement) =>
+    [...row.querySelectorAll<HTMLButtonElement>('.mcrs-features-box')].map((box) => ({
+      title: box.querySelector('.mcrs-features-title')!.textContent!.trim(),
+      checked: box.getAttribute('aria-checked'),
+      track: box.querySelector('.mcrs-features-track') !== null,
+      role: box.getAttribute('role'),
+    }));
+
+  it('has two boxes on the right of each feature, each a toggle switch with a title that says its state', async () => {
+    const { row } = await render(FeaturesAdminSection, {
+      'demo.move': { allowed: true, defaultOn: true },
+      'demo.clear': { allowed: false, defaultOn: false },
+    });
+
+    expect(boxes(row('Move'))).toEqual([
+      { title: 'Allowed', checked: 'true', track: true, role: 'switch' },
+      { title: 'Default on', checked: 'true', track: true, role: 'switch' },
+    ]);
+    expect(boxes(row('Clear all'))).toEqual([
+      { title: 'Not allowed', checked: 'false', track: true, role: 'switch' },
+      { title: 'Default off', checked: 'false', track: true, role: 'switch' },
+    ]);
+    const name = row('Move').querySelector('.mcrs-features-name')!;
+    const first = row('Move').querySelector('.mcrs-features-box')!;
+    expect(name.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('changes the title with the switch', async () => {
+    const { row, http, settle } = await render(FeaturesAdminSection, {});
+    const answer = async () => {
+      const request = http.expectOne('/api/settings/_features');
+      request.flush({ features: request.request.body.features });
+      await settle();
+    };
+
+    row('Move').querySelectorAll<HTMLButtonElement>('[role="switch"]')[1]!.click(); // the default
+    await settle();
+    await answer();
+    expect(boxes(row('Move')).map((box) => box.title)).toEqual(['Allowed', 'Default off']);
+
+    row('Move').querySelectorAll<HTMLButtonElement>('[role="switch"]')[0]!.click(); // not allowed
+    await settle();
+    await answer();
+    expect(boxes(row('Move')).map((box) => box.title)).toEqual(['Not allowed', 'Default off']);
   });
 
   it('saves every change with all decisions, and keeps those of features nobody registers', async () => {
