@@ -10,6 +10,7 @@ import {
 import { AREA_START, areaOfUrl, type GuardedArea } from './areas';
 import { HandshakeService } from './handshake';
 import { LiveService } from './live';
+import { Logo } from './logo';
 import { MismatchScreen } from './mismatch-screen';
 import { SlotOutlet } from './slots';
 
@@ -30,12 +31,12 @@ function moduleOf(root: ActivatedRouteSnapshot): string | null {
  */
 @Component({
   selector: 'mcrs-shell',
-  imports: [MismatchScreen, RouterLink, RouterOutlet, SlotOutlet],
+  imports: [Logo, MismatchScreen, RouterLink, RouterOutlet, SlotOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="mcrs-topbar">
       <mcrs-slot class="mcrs-topbar-side" name="shell.topbar.left" />
-      <a class="mcrs-topbar-title" [routerLink]="home()">MCRS</a>
+      <a class="mcrs-topbar-title" aria-label="MCRS" [routerLink]="home()"><mcrs-logo /></a>
       <mcrs-slot class="mcrs-topbar-side mcrs-topbar-end" name="shell.topbar.right" />
     </header>
     <main class="mcrs-page" [attr.data-mcrs-module]="pageModule()">
@@ -84,8 +85,7 @@ function moduleOf(root: ActivatedRouteSnapshot): string | null {
       display: flex;
       align-items: center;
       justify-content: center;
-      color: inherit;
-      font-weight: 600;
+      min-width: 0;
       text-decoration: none;
     }
     .mcrs-bottombar {
@@ -120,7 +120,7 @@ export class ShellComponent {
   private readonly starts = inject(AREA_START, { optional: true }) ?? {};
   /** The area of the current page, or of the last page in an area (on /settings, for example). */
   private readonly area = signal<GuardedArea | null>(null);
-  /** Where the "MCRS" title leads: the start page of that area, or `/` before any area. */
+  /** Where the logo ("MCRS") leads: the start page of that area, or `/` before any area. */
   protected readonly home = computed(() => {
     const area = this.area();
     return area === null ? '/' : (this.starts[area] ?? `/${area}`);

@@ -1,0 +1,10 @@
+<!-- MCRS: the icon of the browser tab. The letters are drawn, so no font is needed. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="7" fill="#1f6feb" />
+  <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M0 8V0L4 4.5L8 0V8" transform="translate(5 5)" />
+    <path d="M8 0H2Q0 0 0 2V6Q0 8 2 8H8" transform="translate(19 5)" />
+    <path d="M0 8V0H6Q8 0 8 2Q8 4 6 4H0M4.5 4L8 8" transform="translate(5 19)" />
+    <path d="M8 0H2Q0 0 0 2Q0 4 2 4H6Q8 4 8 6Q8 8 6 8H0" transform="translate(19 19)" />
+  </g>
+</svg>
