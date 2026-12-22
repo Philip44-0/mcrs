@@ -31,6 +31,21 @@ describe('the shell', () => {
     });
   });
 
+  it('shows the name as a logo in the top bar, and still says "MCRS" to screen readers', () => {
+    const fixture = TestBed.createComponent(ShellComponent);
+    fixture.detectChanges();
+    const title = (fixture.nativeElement as HTMLElement).querySelector('a.mcrs-topbar-title')!;
+
+    expect(title.getAttribute('aria-label')).toBe('MCRS');
+    const mark = title.querySelector('mcrs-logo img')!;
+    expect(mark.getAttribute('src')).toBe('logo-mark.svg'); // the same drawing as the file
+    expect(mark.getAttribute('alt')).toBe(''); // the link has the name
+    const name = title.querySelector('mcrs-logo svg')!;
+    expect(name.getAttribute('aria-hidden')).toBe('true');
+    expect(name.querySelectorAll('.mcrs-logo-name path')).toHaveLength(4); // M C R S
+    expect(title.textContent!.trim()).toBe(''); // drawn, not typed
+  });
+
   it('has a top bar with the two slots and a router outlet', async () => {
     const fixture = TestBed.createComponent(ShellComponent);
     fixture.detectChanges();

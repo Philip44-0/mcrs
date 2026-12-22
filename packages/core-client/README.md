@@ -8,6 +8,7 @@ tokens.
 src/
   client-module.ts  ClientModule, provideClientModules(), buildRoutes(), CLIENT_MODULES
   slots.ts          slot tokens (slotToken, SHELL_TOPBAR_LEFT/RIGHT, SHELL_BOTTOM) and <mcrs-slot>
+  logo.ts           <mcrs-logo>: the name as a drawing, in the top bar
   shell.ts          <mcrs-shell>: top bar with the two slots, router outlet or mismatch screen,
                     shell.bottom kept at the bottom of the screen
   areas.ts          AREA_ACCESS guards for /admin and /waiter, and their home page
