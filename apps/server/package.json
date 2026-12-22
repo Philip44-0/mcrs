@@ -14,14 +14,14 @@
     "@eslint/js": "^10.0.1",
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.4",
-    "eslint": "^10.12.0",
+    "eslint": "^10.17.0",
     "typescript": "~7.1.2",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.76.0"
   },
   "dependencies": {
     "@mcrs/core-server": "*",
     "express": "^5.2.1",
     "helmet": "^9.0.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }
