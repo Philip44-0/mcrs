@@ -29,6 +29,8 @@ export interface EventPayloads {
   'tables.table.changed': { tableId: string };
   /** After the commit of a sent order, with the stored lines (snapshots of name and price). */
   'orders.order.sent': SentOrder;
+  /** After the commit of deleting a user (spec 13.4), for example to delete what belongs to them. */
+  'auth.user.deleted': { userId: string };
   /** After the commit of paying a bill. */
   'orders.bill.paid': PaidBill;
   /** After the commit of noting a bill (somebody pays it later). */

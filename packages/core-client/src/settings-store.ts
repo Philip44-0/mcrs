@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { GlobalSettingsAnswer } from '@mcrs/shared';
-import { firstValueFrom } from 'rxjs';
+import { Subject, firstValueFrom } from 'rxjs';
 
 /** The browser storage key of a module's device settings. */
 export const deviceSettingsKey = (moduleId: string): string => `mcrs.settings.${moduleId}`;
@@ -13,6 +13,13 @@ export const deviceSettingsKey = (moduleId: string): string => `mcrs.settings.${
  */
 @Injectable({ providedIn: 'root' })
 export class DeviceSettings {
+  private readonly changed = new Subject<string>();
+  /**
+   * The id of the module whose settings were saved or removed, also when `PersonalSettings` replaced
+   * them with the copy of the server: whoever shows a setting listens to it and reads it again.
+   */
+  readonly changes = this.changed.asObservable();
+
   /** The saved values of a module, or null when there are none (or they cannot be read). */
   get<T = Record<string, unknown>>(moduleId: string): T | null {
     try {
@@ -27,10 +34,11 @@ export class DeviceSettings {
   set(moduleId: string, values: unknown): boolean {
     try {
       localStorage.setItem(deviceSettingsKey(moduleId), JSON.stringify(values));
-      return true;
     } catch {
       return false;
     }
+    this.changed.next(moduleId);
+    return true;
   }
 
   remove(moduleId: string): void {
@@ -38,7 +46,9 @@ export class DeviceSettings {
       localStorage.removeItem(deviceSettingsKey(moduleId));
     } catch {
       // Nothing to remove when storage is not allowed.
+      return;
     }
+    this.changed.next(moduleId);
   }
 }
 

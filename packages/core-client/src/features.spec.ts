@@ -7,6 +7,7 @@ import { Subject } from 'rxjs';
 import { FeatureFlags, provideFeature } from './features';
 import { LiveService } from './live';
 import { CURRENT_USER } from './settings-sections';
+import { DeviceSettings } from './settings-store';
 
 const anna: AuthUser = { id: '1', username: 'anna', displayName: 'Anna', roles: ['admin'] };
 
@@ -60,6 +61,20 @@ describe('feature switches (#233)', () => {
     await answer({ 'orders.clearAll': { allowed: true, defaultOn: true } });
 
     expect(flags.on('orders.clearAll')).toBe(true); // the admin's default
+  });
+
+  it('follow a copy of the choices that replaces the local one (#237)', async () => {
+    const { flags } = start();
+    const device = TestBed.inject(DeviceSettings);
+    expect(flags.on('orders.move')).toBe(true);
+
+    device.set('features', { 'orders.move': false, bad: 'x' });
+    expect(flags.choice('orders.move')).toBe(false);
+    expect(flags.on('orders.move')).toBe(false);
+
+    device.remove('features');
+    expect(flags.choice('orders.move')).toBeNull();
+    expect(flags.on('orders.move')).toBe(true);
   });
 
   it('are off for everybody when the admin does not allow them, whatever a phone chose', async () => {

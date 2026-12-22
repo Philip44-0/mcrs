@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DeviceSettings, TranslatePipe } from '@mcrs/core-client';
 
 /** `system` follows the device (prefers-color-scheme); `light` and `dark` override it. */
@@ -8,8 +9,8 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
 /**
- * The appearance chosen on this device (spec 11.4): kept in the device settings of the module `theme`
- * (`mcrs.settings.theme`, `{ mode }`) and applied as `data-theme` on `<html>`, which the design tokens
+ * The appearance chosen by the person (spec 11.4): kept in the device settings of the module `theme`
+ * (`mcrs.settings.theme`, `{ mode }`, and saved per user on the server, #237) and applied as `data-theme` on `<html>`, which the design tokens
  * read. The module's boot script (`client/boot.js`, in `/boot.js`) applies the saved choice before
  * the app starts.
  */
@@ -18,6 +19,17 @@ export class ThemeService {
   private readonly settings = inject(DeviceSettings);
   private readonly document = inject(DOCUMENT);
   readonly mode = signal<ThemeMode>(this.saved());
+
+  constructor() {
+    // The copy of this device is replaced when the person logs in, or changes it on another phone (#237).
+    this.settings.changes.pipe(takeUntilDestroyed()).subscribe((id) => {
+      if (id !== 'theme') return;
+      const saved = this.saved();
+      if (saved === this.mode()) return;
+      this.mode.set(saved);
+      this.apply();
+    });
+  }
 
   /** Applies the saved choice (also when the boot script did not run). */
   apply(): void {

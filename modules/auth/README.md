@@ -171,6 +171,9 @@ The client's page for the API above (role `admin`; it needs `dialog@1` for its d
   messages. A wrong admin password empties the password field.
 - Every control is at least 44 px high; the cards are one column on a phone.
 
+After the commit of deleting a user the module announces `auth.user.deleted` (`{ userId }`), so other
+modules can remove what belongs to them (the settings module removes the personal settings).
+
 ## Users
 
 Collection `auth_users`: `username`, `displayName`, `passwordHash`, `roles` (a list), `active`,

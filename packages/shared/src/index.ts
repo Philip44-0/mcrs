@@ -9,6 +9,7 @@ export * from './orders';
 export * from './output';
 export * from './reports';
 export type * from './settings';
+export { MAX_PERSONAL_BYTES, MAX_PERSONAL_MODULES } from './settings';
 export * from './stock';
 export type * from './tables';
 export type * from './till';

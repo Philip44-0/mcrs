@@ -6,8 +6,11 @@ import {
 } from '@mcrs/core-server';
 import {
   ApiError,
+  MAX_PERSONAL_BYTES,
+  MAX_PERSONAL_MODULES,
   computeFingerprints,
   type ModuleOverview,
+  type AuthUser,
   type BaseRecord,
   type CollectionDef,
   type FeaturesAnswer,
@@ -15,6 +18,8 @@ import {
   type FeatureSetting,
   type GlobalSettingsAnswer,
   type LiveProvider,
+  type PersonalSettingsAnswer,
+  type PersonalSettingsSaved,
   type SettingsProvider,
   type StorageProvider,
 } from '@mcrs/shared';
@@ -26,6 +31,27 @@ export const SETTINGS_VALUES: CollectionDef = {
   fields: { module: 'string', values: 'json' },
   unique: [['module']],
 };
+
+/**
+ * The personal settings of the users (spec 12.2, #237): one record per user and settings id (a module
+ * id, or what a client keeps under its own id such as `features`). Only the owner reads or writes them.
+ */
+export const SETTINGS_USER: CollectionDef = {
+  name: 'settings_user',
+  schemaVersion: 1,
+  fields: { userId: 'string', moduleId: 'string', values: 'json' },
+  unique: [['userId', 'moduleId']],
+  indexes: [['userId']],
+};
+
+interface UserRecord extends BaseRecord {
+  userId: string;
+  moduleId: string;
+  values: Record<string, unknown>;
+}
+
+/** What the id of personal settings looks like; "_" cannot start it, as for `_features` and `_me`. */
+const PERSONAL_ID = /^[a-z][a-z0-9-]{0,63}$/;
 
 interface ValuesRecord extends BaseRecord {
   module: string;
@@ -81,6 +107,7 @@ const settings: ServerModule = {
   async register(context) {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     await storage.defineCollection(SETTINGS_VALUES);
+    await storage.defineCollection(SETTINGS_USER);
     // Its part of the export file (spec 15).
     context.capabilities.provide(
       'export.section@1',
@@ -186,6 +213,99 @@ const settings: ServerModule = {
             feature: featureId,
           });
       },
+    });
+
+    // The personal settings of the logged-in user (spec 12.2, #237): saved on the server so they follow
+    // the person to another phone. The routes know only the caller, nobody reads another user's.
+    const mine = storage.collection<UserRecord>(SETTINGS_USER.name);
+    const owner = (response: { locals: Record<string, unknown> }) =>
+      (response.locals.user as AuthUser).id;
+    const personalId = (request: { params: Record<string, unknown> }): string => {
+      const id = String(request.params.moduleId);
+      if (!PERSONAL_ID.test(id))
+        throw new ApiError(400, 'settings.invalid', 'The id of the settings is not valid.');
+      return id;
+    };
+    context.routes.add({
+      method: 'GET',
+      path: '/_me',
+      access: 'authenticated',
+      handler: async (_request, response) => {
+        const records = await mine.list({ where: { userId: owner(response) } });
+        const answer: PersonalSettingsAnswer = { modules: {} };
+        for (const record of records)
+          answer.modules[record.moduleId] = { values: record.values, rev: record.rev };
+        response.json(answer);
+      },
+    });
+    context.routes.add({
+      method: 'PUT',
+      path: '/_me/:moduleId',
+      access: 'authenticated',
+      handler: async (request, response) => {
+        const moduleId = personalId(request);
+        const userId = owner(response);
+        const body = request.body as { values?: unknown; ifRev?: unknown } | null;
+        const values = body?.values;
+        if (typeof values !== 'object' || values === null || Array.isArray(values))
+          throw new ApiError(400, 'settings.invalid', 'The body needs "values", an object.');
+        if (body?.ifRev !== undefined && !Number.isInteger(body.ifRev))
+          throw new ApiError(400, 'settings.invalid', '"ifRev" has to be a whole number.');
+        if (Buffer.byteLength(JSON.stringify(values)) > MAX_PERSONAL_BYTES)
+          throw new ApiError(
+            400,
+            'settings.invalid',
+            `Personal settings can have at most ${MAX_PERSONAL_BYTES} bytes per module.`,
+          );
+        const saved = await storage.transaction(async (tx) => {
+          const own = await mine.list({ where: { userId } }, { tx });
+          const record = own.find((entry) => entry.moduleId === moduleId);
+          if (body?.ifRev !== undefined && record?.rev !== body.ifRev)
+            throw new ApiError(
+              409,
+              'settings.conflict',
+              'These settings were changed on another phone.',
+            );
+          if (record !== undefined)
+            return mine.update(record.id, { values: values as Record<string, unknown> }, { tx });
+          if (own.length >= MAX_PERSONAL_MODULES)
+            throw new ApiError(
+              400,
+              'settings.invalid',
+              `At most ${MAX_PERSONAL_MODULES} modules can have personal settings.`,
+            );
+          return mine.insert(
+            { userId, moduleId, values: values as Record<string, unknown> },
+            { tx },
+          );
+        });
+        live?.publish('settings.me.changed', { moduleId }, { userIds: [userId] });
+        const answer: PersonalSettingsSaved = { moduleId, values: saved.values, rev: saved.rev };
+        response.json(answer);
+      },
+    });
+    context.routes.add({
+      method: 'DELETE',
+      path: '/_me/:moduleId',
+      access: 'authenticated',
+      handler: async (request, response) => {
+        const moduleId = personalId(request);
+        const userId = owner(response);
+        const removed = await storage.transaction(async (tx) => {
+          const own = await mine.list({ where: { userId, moduleId } }, { tx });
+          for (const record of own) await mine.purge(record.id, { tx });
+          return own.length > 0;
+        });
+        if (removed) live?.publish('settings.me.changed', { moduleId }, { userIds: [userId] });
+        response.status(204).end();
+      },
+    });
+    // A deleted user takes their settings with them.
+    context.events.on('auth.user.deleted', async ({ userId }: { userId: string }) => {
+      await storage.transaction(async (tx) => {
+        for (const record of await mine.list({ where: { userId } }, { tx }))
+          await mine.purge(record.id, { tx });
+      });
     });
 
     context.routes.add({

@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, InjectionToken, effect, inject, signal, type Provider } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { FeaturesAnswer, FeatureSetting } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 import { LiveService } from './live';
@@ -64,6 +65,10 @@ export class FeatureFlags {
     inject(LiveService)
       .changes('features.changed')
       .subscribe(() => void this.load());
+    // The choices of this phone are replaced when the person logs in or changes them on another phone (#237).
+    this.device.changes.pipe(takeUntilDestroyed()).subscribe((id) => {
+      if (id === FEATURE_CHOICES_ID) this.choices.set(readChoices(this.device));
+    });
   }
 
   /** The registered features, in the order of their registration. */
