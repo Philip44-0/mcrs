@@ -12,6 +12,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: 'chore(deps)'
+    ignore:
+      # The types follow the Node version MCRS runs on (24, see ci.yml and release.yml). Take the
+      # major version of @types/node only together with a new Node version.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       # Angular packages have to move together.
       angular:
