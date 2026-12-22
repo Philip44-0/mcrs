@@ -148,6 +148,9 @@ const orders: ClientModule = {
       ['notePart', true],
       ['clearAll', true],
       ['unsentMarker', true],
+      ['payAmounts', true],
+      ['note', true],
+      ['lineNotes', true],
     ].map(([name, defaultOn]) =>
       provideFeature({
         id: `orders.${name}`,

@@ -184,9 +184,15 @@ has no open bill.
 ## Features an admin can switch off
 
 `orders.move` (Move, also in part), `orders.payPart` and `orders.notePart` (the choice of items when
-paying or noting), `orders.clearAll` and `orders.unsentMarker`. All are on by default. When an admin
-switches one off in the settings (spec 11.7) its button is gone and the server refuses it (403
-`features.off`); paying and noting the whole bill always work.
+paying or noting), `orders.clearAll`, `orders.unsentMarker`, `orders.payAmounts`, `orders.note` and
+`orders.lineNotes`. All are on by default. When an admin switches one off in the settings (spec 11.7)
+it is gone from the app and the server refuses it (403 `features.off`); paying the whole bill always
+works.
+
+- `orders.payAmounts`: the pay panel has only the total and **Paid**; the server stores no tip.
+- `orders.note`: no **Note**, also not for a whole bill. Noted bills stay on the admin page.
+- `orders.lineNotes`: no note button on new lines. Only the app hides it, so an order that waits on a
+  phone is never refused; notes that exist are still shown.
 
 ## Discount lines
 

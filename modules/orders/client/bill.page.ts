@@ -65,14 +65,16 @@ function refused(error: unknown): boolean {
                 @if (line.note) {
                   <span class="mcrs-orders-line-note">{{ line.note }}</span>
                 }
-                <button
-                  type="button"
-                  class="mcrs-orders-note"
-                  [attr.aria-label]="'orders.noteFor' | t: { name: line.name }"
-                  (click)="editNote(line)"
-                >
-                  ✎ {{ (line.note ? 'orders.editNote' : 'orders.addNote') | t }}
-                </button>
+                @if (flags.on('orders.lineNotes')) {
+                  <button
+                    type="button"
+                    class="mcrs-orders-note"
+                    [attr.aria-label]="'orders.noteFor' | t: { name: line.name }"
+                    (click)="editNote(line)"
+                  >
+                    ✎ {{ (line.note ? 'orders.editNote' : 'orders.addNote') | t }}
+                  </button>
+                }
                 <span class="mcrs-orders-stepper">
                   <button
                     type="button"

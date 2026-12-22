@@ -87,6 +87,34 @@ describe('switched-off features are refused by the server too (#233)', () => {
     }
   });
 
+  it('refuses noting a bill when orders.note is off, but not paying it (#240)', async () => {
+    const { post, call } = await start(['orders.note']);
+
+    const noted = await post('note', { name: 'Anna' });
+
+    expect(noted.status).toBe(403);
+    expect(noted.body.error).toMatchObject({
+      code: 'features.off',
+      details: { feature: 'orders.note' },
+    });
+    expect((await call('GET', '/bills/t1', 'waiter')).body.bill).not.toBeNull();
+    expect((await post('pay', {})).status).toBe(200);
+  });
+
+  it('stores no tip when orders.payAmounts is off, also when one is sent (#240)', async () => {
+    for (const [off, tip] of [
+      [['orders.payAmounts'], 0],
+      [[], 50],
+    ] as const) {
+      const { post } = await start([...off]);
+
+      const paid = await post('pay', { tipCents: 50 });
+
+      expect(paid.status).toBe(200);
+      expect(paid.body.bill.tipCents ?? 0).toBe(tip);
+    }
+  });
+
   it('only refuses the feature that is switched off', async () => {
     const { post, lineId } = await start(['orders.payPart']);
 
