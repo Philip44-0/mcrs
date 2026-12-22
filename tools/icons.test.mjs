@@ -73,6 +73,11 @@ test('the tab icon and the square mark leave the name out', () => {
     for (const letter of name) assert.ok(!text(file).includes(letter), file);
 });
 
+test('the folder logos/ holds the four logos, the very files the app serves', () => {
+  for (const name of ['favicon', 'logo-square', 'logo-mark', 'logo'])
+    assert.equal(text(`logos/${name}.svg`), text(at(name)), name);
+});
+
 // The pwa module can be removed or rewritten (spec 1): then it brings its own icons, or none.
 const manifest = 'modules/pwa/public/manifest.webmanifest';
 test(

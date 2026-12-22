@@ -1,0 +1,39 @@
+<!-- MCRS: the mark without the name, square. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 768" width="768" height="768">
+  <defs>
+    <linearGradient id="mcrs-bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0.45" stop-color="#022050" />
+      <stop offset="1" stop-color="#05447e" />
+    </linearGradient>
+  </defs>
+  <rect width="768" height="768" rx="115" fill="url(#mcrs-bg)" />
+  <g transform="translate(-198.03 -7.13) scale(1.0971)">
+    <path fill="#fff" d="M339 300V212C339 190 356 177 378 177H522C524 181 524 185 522 188C509 194 503 210 503 228V300Z" />
+    <g fill="#8497b2">
+      <rect x="391" y="207" width="91" height="15" rx="7.5" />
+      <rect x="366" y="238" width="111" height="15" rx="7.5" />
+      <rect x="363" y="268" width="84" height="15" rx="7.5" />
+    </g>
+    <path fill="#fff" d="M320 293H536C546 293 553 300 552 310L550 361H568C574 361 578 364 580 370L618 456C622 468 615 478 602 478H244C231 478 224 467 229 456L295 312C300 300 308 293 320 293Z" />
+    <path fill="#fff" d="M226 498H618V532C618 545 608 555 595 555H250C236 555 226 545 226 532Z" />
+    <g fill="#022050">
+      <path d="M329 310H519C528 310 534 317 532 326L520 382C518 390 511 395 503 395H309C299 395 293 386 297 377L314 320C317 314 322 310 329 310Z" />
+      <rect width="47" height="19" rx="9.5" transform="translate(290 412) skewX(-20)" />
+      <rect width="50" height="19" rx="9.5" transform="translate(274 440) skewX(-20)" />
+      <rect width="47" height="19" rx="9.5" transform="translate(360 412) skewX(-10)" />
+      <rect width="49" height="19" rx="9.5" transform="translate(352 440) skewX(-10)" />
+      <rect width="47" height="19" rx="9.5" transform="translate(433 412) skewX(0)" />
+      <rect width="49" height="19" rx="9.5" transform="translate(433 440) skewX(0)" />
+      <rect x="395" y="516" width="70" height="21" rx="10.5" />
+    </g>
+    <path fill="#ffab2e" d="M508 413H552C556 413 559 415 561 419L575 451C577 456 574 460 569 460H527C523 460 520 458 519 454L503 421C501 417 503 413 508 413Z" />
+    <g fill="#12d9ff">
+      <rect x="627" y="218" width="86" height="83" rx="18" />
+      <rect x="733" y="177" width="88" height="86" rx="18" />
+      <rect x="627" y="320" width="86" height="82" rx="18" />
+      <rect x="733" y="283" width="89" height="90" rx="18" />
+      <path d="M528 233C548 188 598 159 653 158C678 158 702 170 722 190C690 182 668 180 648 182C595 188 555 205 528 233Z" />
+      <path d="M835 357C842 397 828 441 798 478C760 523 700 549 637 551L648 522C698 514 745 488 781 450C809 420 826 390 835 357Z" />
+    </g>
+  </g>
+</svg>
