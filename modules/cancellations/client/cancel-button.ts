@@ -9,12 +9,16 @@ import {
 } from '@mcrs/core-client';
 import { firstValueFrom } from 'rxjs';
 import { CancelDialog, type CancelDialogData, type CancelDialogResult } from './cancel-dialog';
+import { CancelSettings } from './cancel-settings';
 
 /** Server error codes and the message shown for them. */
 const MESSAGES: Record<string, string> = {
   'orders.billPaid': 'cancellations.error.paid',
   'orders.lineNotFound': 'cancellations.error.changed',
   'orders.cancelTooMany': 'cancellations.error.changed',
+  'cancellations.tooLate': 'cancellations.error.tooLate',
+  'cancellations.notAllowed': 'cancellations.error.notAllowed',
+  'features.off': 'cancellations.error.notAllowed',
 };
 
 /**
@@ -30,7 +34,7 @@ const MESSAGES: Record<string, string> = {
       <span class="mcrs-cancel-error" role="alert">{{ key | t }}</span>
     }
     <!-- A discount is taken back with Remove (spec 13.11), not cancelled. -->
-    @if (line.kind !== 'discount') {
+    @if (line.kind !== 'discount' && settings.available()) {
       <button
         type="button"
         class="mcrs-cancel-button"
@@ -67,9 +71,14 @@ export class CancelButton {
   private readonly dialogs = inject(DIALOG_SERVICE);
   private readonly translate = inject(TranslateService);
   private readonly bill = inject(BILL_CONTEXT);
+  protected readonly settings = inject(CancelSettings);
   protected readonly line = inject(BILL_LINE);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  constructor() {
+    void this.settings.ensure();
+  }
 
   async cancel(): Promise<void> {
     this.error.set(null);
@@ -79,7 +88,12 @@ export class CancelButton {
         name: this.line.name,
       }),
       size: 'small',
-      data: { name: this.line.name, qty: this.line.qty },
+      data: {
+        name: this.line.name,
+        qty: this.line.qty,
+        onlyQuickReasons: this.settings.config()?.onlyQuickReasons ?? false,
+        quickReasons: this.settings.config()?.quickReasons ?? null,
+      },
     }).closed;
     if (result === undefined) return;
     this.busy.set(true);

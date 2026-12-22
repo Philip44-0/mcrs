@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe } from '@mcrs/core-client';
 import type { CancelLogEntry } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
+import { CancelRules } from './rules';
 
 /**
  * A period from the address (`?from&to`, ISO 8601, for example a closing of the till), or `null`
@@ -25,7 +26,7 @@ function periodOf(params: Record<string, unknown>): { from: string | null; to: s
  */
 @Component({
   selector: 'mcrs-cancellations-log',
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, CancelRules],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mcrs-cancel-log" data-mcrs-module="cancellations">
@@ -39,6 +40,8 @@ function periodOf(params: Record<string, unknown>): { from: string | null; to: s
             {{ 'cancellations.showAll' | t }}
           </button>
         </div>
+      } @else {
+        <mcrs-cancel-rules />
       }
       @if (failed()) {
         <p class="mcrs-cancel-log-error" role="alert">{{ 'cancellations.logFailed' | t }}</p>

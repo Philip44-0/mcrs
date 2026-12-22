@@ -24,15 +24,28 @@ With the till module installed, each closing there also shows the pieces cancell
 their value, and a link **Cancellations** to the log of that period (slots `till.closing.figures`
 and `till.closing.links`).
 
+## Rules
+
+On `/admin/cancellations`, above the log (saved as the global settings of the module):
+
+- **Waiters may cancel** (default on). Off: only admins cancel.
+- **Time limit for waiters** in minutes (1 to 1440, empty: none). Counts from when the order was sent.
+- **Only quick reasons**: no free text.
+- **Quick reasons**: add, rename, move, remove (up to 30). Until a list is saved, the four above.
+
+The feature `cancellations.use` (spec 11.7) switches **Cancel** off for everybody.
+
 ## Server
 
 | Request                                              | Roles             | Answer                                   |
 | ---------------------------------------------------- | ----------------- | ---------------------------------------- |
 | `POST /api/cancellations` `{ lineIds, qty, reason }` | `waiter`, `admin` | `{ cancelled }` (`OrderCancelled`)       |
 | `GET /api/cancellations/log?billId=&from=&to=`       | `admin`           | `{ entries }`, newest first, at most 200 |
+| `GET /api/cancellations/config`                      | `waiter`, `admin` | `{ mayCancel, onlyQuickReasons, ... }`   |
 
 The bill itself is changed by `orders` through `orders@1` `cancelLines`; this module writes the log
-in the same transaction. Errors come from there: 400 `orders.cancelInvalid`, 404
+in the same transaction. The rules refuse with 403 `cancellations.notAllowed` or `features.off`, 400
+`cancellations.reasonNotAllowed` and 409 `cancellations.tooLate`. Errors of the bill come from there: 400 `orders.cancelInvalid`, 404
 `orders.lineNotFound`, 409 `orders.billPaid`, 409 `orders.cancelTooMany`, or the code of a guard that
 refused.
 

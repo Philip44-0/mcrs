@@ -1,11 +1,16 @@
 import type { ServerModule } from '@mcrs/core-server';
 import {
   ApiError,
+  MAX_CANCEL_REASON,
   type AuthUser,
   type BaseRecord,
+  type CancelConfig,
   type CancelLogEntry,
   type CollectionDef,
+  type FeaturesProvider,
+  type OrderCancelled,
   type OrdersProvider,
+  type SettingsProvider,
   type StorageProvider,
   type Tx,
 } from '@mcrs/shared';
@@ -52,6 +57,9 @@ const view = (record: LogRecord): CancelLogEntry => ({
 /** How many log entries `GET /log` gives at most. */
 export const LOG_LIMIT = 200;
 
+/** The feature switch of the module (spec 11.7). */
+const FEATURE = 'cancellations.use';
+
 /** An ISO 8601 time from the query, `undefined` when absent; anything else is a 400. */
 function timeParam(value: unknown): number | undefined {
   if (value === undefined || value === '') return undefined;
@@ -72,10 +80,14 @@ function timeParam(value: unknown): number | undefined {
  * in the same transaction.
  *
  * - `POST /api/cancellations` `{ lineIds, qty, reason }` → `{ cancelled }` (waiter, admin)
+ * - `GET /api/cancellations/config` → what the rules mean for this user (waiter, admin)
  * - `GET /api/cancellations/log?billId=&from=&to=` → `{ entries }`, newest first, at most 200
  *   (admin); `from` (included) and `to` (excluded) are ISO 8601 times and can be used alone
  * - with `till` installed, the guard `till.closing` adds the pieces and the value cancelled in the
  *   period of the closing to the closing (`figures.cancellations`, spec 13.10)
+ *
+ * Settings of the module (global, admins): `waitersMayCancel`, `waiterMinutes`, `onlyQuickReasons`,
+ * `quickReasons`. The feature `cancellations.use` (spec 11.7) switches it off for everybody.
  *
  * Without the module, sent lines stay read-only.
  */
@@ -85,6 +97,39 @@ const cancellations: ServerModule = {
     const orders = context.capabilities.get<OrdersProvider>('orders@1');
     await storage.defineCollection(LOG);
     const log = () => storage.collection<LogRecord>(LOG.name);
+    const settings = context.capabilities.tryGet<SettingsProvider>('settings@1');
+    const features = context.capabilities.tryGet<FeaturesProvider>('features@1');
+
+    /** The rules as they are now; without a settings module everybody may cancel anything. */
+    const read = async () => {
+      const values = (await settings?.get('cancellations')) ?? {};
+      const list = Array.isArray(values['quickReasons'])
+        ? (values['quickReasons'] as unknown[]).filter((r): r is string => typeof r === 'string')
+        : null;
+      return {
+        waitersMayCancel: values['waitersMayCancel'] !== false,
+        waiterMinutes: typeof values['waiterMinutes'] === 'number' ? values['waiterMinutes'] : null,
+        onlyQuickReasons: values['onlyQuickReasons'] === true && list !== null && list.length > 0,
+        quickReasons: list,
+      };
+    };
+    const isAdmin = (user: AuthUser) => user.roles.includes('admin');
+
+    context.routes.add({
+      method: 'GET',
+      path: '/config',
+      access: { roles: ['waiter', 'admin'] },
+      handler: async (_request, response) => {
+        const user = response.locals.user as AuthUser;
+        const rules = await read();
+        const config: CancelConfig = {
+          mayCancel: isAdmin(user) || rules.waitersMayCancel,
+          onlyQuickReasons: rules.onlyQuickReasons,
+          quickReasons: rules.quickReasons,
+        };
+        response.json(config);
+      },
+    });
 
     context.routes.add({
       method: 'POST',
@@ -93,34 +138,51 @@ const cancellations: ServerModule = {
       handler: async (request, response) => {
         const user = response.locals.user as AuthUser;
         const body = (request.body ?? {}) as { lineIds?: unknown; qty?: unknown; reason?: unknown };
-        const cancelled = await orders.cancelLines(
-          {
-            lineIds: body.lineIds as string[],
-            qty: body.qty as number,
-            reason: body.reason as string,
-            userId: user.id,
-          },
-          async (done, tx) => {
-            for (const line of done.lines)
-              await log().insert(
-                {
-                  billId: done.billId,
-                  tableId: done.tableId,
-                  lineId: line.lineId,
-                  orderId: line.orderId,
-                  itemId: line.itemId,
-                  name: line.name,
-                  priceCents: line.priceCents,
-                  qty: line.qty,
-                  reason: done.reason,
-                  userId: done.userId,
-                  userName: user.displayName,
-                  cancelledAt: done.cancelledAt,
-                },
-                { tx },
-              );
-          },
-        );
+        await features?.require(FEATURE);
+        const rules = await read();
+        if (!isAdmin(user) && !rules.waitersMayCancel)
+          throw new ApiError(403, 'cancellations.notAllowed', 'Only admins may cancel.');
+        const reason = typeof body.reason === 'string' ? body.reason.trim() : body.reason;
+        if (rules.onlyQuickReasons && !rules.quickReasons!.includes(reason as string))
+          throw new ApiError(
+            400,
+            'cancellations.reasonNotAllowed',
+            `Choose one of the quick reasons (at most ${MAX_CANCEL_REASON} characters).`,
+          );
+        const asked = {
+          lineIds: body.lineIds as string[],
+          qty: body.qty as number,
+          reason: reason as string,
+          userId: user.id,
+          ...(isAdmin(user) || rules.waiterMinutes === null
+            ? {}
+            : { sentAfter: new Date(Date.now() - rules.waiterMinutes * 60_000).toISOString() }),
+        };
+        const record = async (done: OrderCancelled, tx: Tx) => {
+          for (const line of done.lines)
+            await log().insert(
+              {
+                billId: done.billId,
+                tableId: done.tableId,
+                lineId: line.lineId,
+                orderId: line.orderId,
+                itemId: line.itemId,
+                name: line.name,
+                priceCents: line.priceCents,
+                qty: line.qty,
+                reason: done.reason,
+                userId: done.userId,
+                userName: user.displayName,
+                cancelledAt: done.cancelledAt,
+              },
+              { tx },
+            );
+        };
+        const cancelled = await orders.cancelLines(asked, record).catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === 'orders.cancelTooLate')
+            throw new ApiError(409, 'cancellations.tooLate', 'These were sent too long ago.');
+          throw error;
+        });
         response.json({ cancelled });
       },
     });

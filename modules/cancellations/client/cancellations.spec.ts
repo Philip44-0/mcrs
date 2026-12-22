@@ -8,6 +8,7 @@ import {
   DIALOG_DATA,
   DIALOG_REF,
   DIALOG_SERVICE,
+  FeatureFlags,
   SlotOutlet,
   TILL_CLOSING,
   billLineInjector,
@@ -421,5 +422,186 @@ describe('the cancellations link on a closing of the till (slot till.closing.lin
     expect(link(null, '2026-11-29T22:00:00.000Z')).toBe(
       '/admin/cancellations?to=2026-11-29T22:00:00.000Z',
     );
+  });
+});
+
+describe('the rules on the bill and in the dialog (#241)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  const config = (over: object = {}) => ({
+    mayCancel: true,
+    onlyQuickReasons: false,
+    quickReasons: null,
+    ...over,
+  });
+
+  it('takes Cancel away from a waiter who may not cancel', async () => {
+    const { http, settle, buttons } = openBill([line('l1', 'o1')]);
+
+    http.expectOne('/api/cancellations/config').flush(config({ mayCancel: false }));
+    await settle();
+
+    expect(buttons()).toEqual([]);
+  });
+
+  it('takes Cancel away when the feature is off', async () => {
+    const { settle, buttons } = openBill([line('l1', 'o1')]);
+
+    TestBed.inject(FeatureFlags).setChoice('cancellations.use', false);
+    await settle();
+
+    expect(buttons()).toEqual([]);
+  });
+
+  it('gives the dialog the quick reasons of the admin', async () => {
+    const { http, dialogs, settle, buttons } = openBill([line('l1', 'o1')]);
+    http
+      .expectOne('/api/cancellations/config')
+      .flush(config({ onlyQuickReasons: true, quickReasons: ['Spilled'] }));
+    await settle();
+
+    buttons()[0]!.click();
+    await settle();
+
+    expect(dialogs.opened[0]!.options!.data).toEqual({
+      name: 'Cola',
+      qty: 1,
+      onlyQuickReasons: true,
+      quickReasons: ['Spilled'],
+    });
+  });
+
+  it('says when the line was sent too long ago', async () => {
+    const { http, dialogs, settle, page, buttons } = openBill([line('l1', 'o1')]);
+    dialogs.next = { qty: 1, reason: 'x' };
+
+    buttons()[0]!.click();
+    await settle();
+    http
+      .expectOne('/api/cancellations')
+      .flush({ error: { code: 'cancellations.tooLate' } }, { status: 409, statusText: 'Conflict' });
+    await settle();
+
+    expect(page().querySelector('.mcrs-cancel-error')!.textContent).toContain('too long ago');
+  });
+
+  it('shows only the quick reasons, without free text, when the admin wants that', () => {
+    const closed: unknown[] = [];
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([cancellations]),
+        {
+          provide: DIALOG_DATA,
+          useValue: { name: 'Cola', qty: 1, onlyQuickReasons: true, quickReasons: ['Spilled'] },
+        },
+        { provide: DIALOG_REF, useValue: { close: (value: unknown) => closed.push(value) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CancelDialog);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('input[name="reason"]')).toBeNull();
+    const chips = [...element.querySelectorAll<HTMLButtonElement>('.mcrs-cancel-chip')];
+    expect(chips.map((chip) => chip.textContent!.trim())).toEqual(['Spilled']);
+    chips[0]!.click();
+    fixture.detectChanges();
+    expect(chips[0]!.getAttribute('aria-pressed')).toBe('true');
+    element.querySelector<HTMLButtonElement>('.mcrs-cancel-confirm')!.click();
+    expect(closed).toEqual([{ qty: 1, reason: 'Spilled' }]);
+  });
+});
+
+describe('the rules on the admin page (#241)', () => {
+  async function openRules(values: object = {}) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([cancellations]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/admin/cancellations');
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    };
+    http
+      .expectOne('/api/settings/cancellations')
+      .flush({ moduleId: 'cancellations', values, source: 'stored' });
+    await settle();
+    const page = () => harness.routeNativeElement as HTMLElement;
+    const get = <T extends HTMLElement>(selector: string) => page().querySelector<T>(selector)!;
+    const type = async (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await settle();
+    };
+    const reasons = () =>
+      [...page().querySelectorAll<HTMLInputElement>('.mcrs-cancel-reason-text')].map(
+        (input) => input.value,
+      );
+    const save = async () => {
+      get<HTMLButtonElement>('.mcrs-cancel-save').click();
+      await settle();
+    };
+    return { http, settle, page, get, type, reasons, save };
+  }
+
+  it('starts with the four reasons of before, and saves them unchanged', async () => {
+    const { http, reasons, save } = await openRules();
+    const four = ['Wrong item', 'Wrong table', 'Guest changed their mind', 'Complaint'];
+    expect(reasons()).toEqual(four);
+
+    await save();
+
+    const put = http.expectOne('/api/settings/cancellations');
+    expect(put.request.body).toEqual({
+      values: { waitersMayCancel: true, onlyQuickReasons: false, quickReasons: four },
+    });
+  });
+
+  it('adds, renames, moves and removes reasons and saves the rules', async () => {
+    const { http, get, type, reasons, save, page, settle } = await openRules({
+      quickReasons: ['A', 'B'],
+    });
+
+    await type(get<HTMLInputElement>('.mcrs-cancel-new'), 'C');
+    get<HTMLButtonElement>('.mcrs-cancel-add-button').click();
+    await settle();
+    page().querySelectorAll<HTMLButtonElement>('.mcrs-cancel-down')[0]!.click();
+    await settle();
+    page().querySelectorAll<HTMLButtonElement>('.mcrs-cancel-delete')[0]!.click();
+    await settle();
+    await type(page().querySelector<HTMLInputElement>('.mcrs-cancel-reason-text')!, 'A2');
+    get<HTMLInputElement>('.mcrs-cancel-waiters').click();
+    get<HTMLInputElement>('.mcrs-cancel-only').click();
+    await type(get<HTMLInputElement>('.mcrs-cancel-minutes'), '15');
+    expect(reasons()).toEqual(['A2', 'C']);
+    await save();
+
+    expect(http.expectOne('/api/settings/cancellations').request.body).toEqual({
+      values: {
+        waitersMayCancel: false,
+        onlyQuickReasons: true,
+        waiterMinutes: 15,
+        quickReasons: ['A2', 'C'],
+      },
+    });
+  });
+
+  it('does not save minutes that are not 1 to 1440', async () => {
+    const { http, get, type, save, page } = await openRules();
+
+    for (const wrong of ['0', '1441', '1.5', 'x']) {
+      await type(get<HTMLInputElement>('.mcrs-cancel-minutes'), wrong);
+      await save();
+      http.expectNone('/api/settings/cancellations');
+      expect(page().querySelector('[role="alert"]')!.textContent).toContain('1 to 1440');
+    }
   });
 });
