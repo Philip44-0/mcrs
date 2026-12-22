@@ -268,7 +268,8 @@ const orders: ServerModule = {
           deps,
           String(request.params.billId),
           user.id,
-          parseTip(request.body),
+          // Without the amounts feature a tip in the request is ignored (#240).
+          (await features?.allowed('orders.payAmounts')) === false ? 0 : parseTip(request.body),
           parts,
         );
         response.json({ bill });
@@ -295,6 +296,7 @@ const orders: ServerModule = {
       path: '/bills/:billId/note',
       access: staff,
       handler: async (request, response) => {
+        await features?.require('orders.note');
         const name = parseName(request.body);
         const user = response.locals.user as AuthUser;
         const parts = parseParts(request.body);

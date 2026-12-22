@@ -14,7 +14,7 @@ import {
 } from '@mcrs/core-client';
 import type { ConfirmOptions, DialogOptions, DialogService, TableBill } from '@mcrs/shared';
 import { BillBar, tableOf } from './bill-bar';
-import { DraftService } from './draft.service';
+import { DraftService, lineKey } from './draft.service';
 import { NoteDialog } from './note-dialog';
 import orders from './index';
 
@@ -1418,6 +1418,80 @@ describe('switched-off features (#233)', () => {
     flags.setChoice('orders.notePart', false);
     await settle();
     expect(footer(page(), '.mcrs-orders-pay-some')).toBeNull();
+  });
+});
+
+describe('switches for amounts, Note and line notes (#240)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  const footer = <T extends HTMLElement>(page: HTMLElement, selector: string) =>
+    page.querySelector<T>(`mcrs-slot[name="bill.footer.actions"] ${selector}`);
+
+  async function panel(off: string[]) {
+    const app = await start();
+    for (const id of off) TestBed.inject(FeatureFlags).setChoice(id, false);
+    await app.go('/waiter/t/t1/bill');
+    footer(app.page(), '.mcrs-orders-pay')!.click();
+    await app.settle();
+    return app;
+  }
+
+  it('show all of it at first', async () => {
+    const { page } = await panel([]);
+
+    expect(footer(page(), '.mcrs-orders-pay-agreed')).not.toBeNull();
+    expect(footer(page(), '.mcrs-orders-pay-received')).not.toBeNull();
+    expect(footer(page(), '.mcrs-orders-note-open')).not.toBeNull();
+  });
+
+  it('leave only the total and Paid without orders.payAmounts, and pay without a tip', async () => {
+    const { page, http, settle } = await panel(['orders.payAmounts']);
+
+    expect(footer(page(), '.mcrs-orders-pay-total')).not.toBeNull();
+    expect(footer(page(), '.mcrs-orders-pay-agreed')).toBeNull();
+    expect(footer(page(), '.mcrs-orders-pay-received')).toBeNull();
+    expect(footer(page(), '.mcrs-orders-quick')).toBeNull();
+    footer(page(), '.mcrs-orders-pay-confirm')!.click();
+    await settle();
+
+    const request = http.expectOne('/api/orders/bills/b1/pay');
+    expect(request.request.body).toEqual({});
+  });
+
+  it('forget a typed tip when the switch goes off while the panel is open', async () => {
+    const { page, http, settle } = await panel([]);
+    const agreed = footer<HTMLInputElement>(page(), '.mcrs-orders-pay-agreed')!;
+    agreed.value = '99';
+    agreed.dispatchEvent(new Event('input'));
+    await settle();
+
+    TestBed.inject(FeatureFlags).setChoice('orders.payAmounts', false);
+    await settle();
+    footer(page(), '.mcrs-orders-pay-confirm')!.click();
+    await settle();
+
+    expect(http.expectOne('/api/orders/bills/b1/pay').request.body).toEqual({});
+  });
+
+  it('take Note away without orders.note, and leave Pay', async () => {
+    const { go, page } = await start();
+    TestBed.inject(FeatureFlags).setChoice('orders.note', false);
+    await go('/waiter/t/t1/bill');
+
+    expect(footer(page(), '.mcrs-orders-note-open')).toBeNull();
+    expect(footer(page(), '.mcrs-orders-pay')).not.toBeNull();
+  });
+
+  it('take the note button from new lines without orders.lineNotes, and keep the notes there are', async () => {
+    const { draft, go, page } = await start();
+    draft.add('t1', cola);
+    draft.setNote('t1', lineKey(draft.lines('t1')[0]!), 'no ice');
+    TestBed.inject(FeatureFlags).setChoice('orders.lineNotes', false);
+    await go('/waiter/t/t1/bill');
+
+    expect(page().querySelector('.mcrs-orders-note')).toBeNull();
+    expect(page().querySelector('.mcrs-orders-draft-line')!.textContent).toContain('no ice');
   });
 });
 

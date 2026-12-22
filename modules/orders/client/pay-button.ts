@@ -30,7 +30,7 @@ function parseAmount(text: string): number | null {
  * optional amounts (what the guest pays with tip, and what was received) and the tip and change that
  * follow from them. "Paid" closes the bill (`POST /api/orders/bills/:billId/pay`); when there is
  * change it stays on screen until "Finished". Then back to the table selection, where the table is free
- * again. Shown only when the table has an open bill; not while an order is still unconfirmed. New
+ * again. The two amounts, "Note" and the choice of items are switches (spec 11.7). Shown only when the table has an open bill; not while an order is still unconfirmed. New
  * lines that were not sent are named in the panel and discarded.
  *
  * Next to it, "Note" (step 7): a text field says who will pay, and the bill is closed under that name
@@ -132,15 +132,17 @@ function parseAmount(text: string): number | null {
         >
           {{ (paying() ? 'orders.paying' : 'orders.pay') | t }}
         </button>
-        <button
-          type="button"
-          class="mcrs-orders-note-open"
-          [attr.aria-expanded]="noting()"
-          [disabled]="bill.pending() || paying()"
-          (click)="open('note')"
-        >
-          {{ 'orders.noteBill' | t }}
-        </button>
+        @if (flags.on('orders.note')) {
+          <button
+            type="button"
+            class="mcrs-orders-note-open"
+            [attr.aria-expanded]="noting()"
+            [disabled]="bill.pending() || paying()"
+            (click)="open('note')"
+          >
+            {{ 'orders.noteBill' | t }}
+          </button>
+        }
       </div>
       @if (asking()) {
         <form
@@ -152,48 +154,50 @@ function parseAmount(text: string): number | null {
             <strong>{{ money(total()) }}</strong>
           </p>
           <ng-container *ngTemplateOutlet="chooser" />
-          <label>
-            <span>{{ 'orders.pay.agreed' | t }}</span>
-            <input
-              class="mcrs-orders-pay-agreed"
-              inputmode="decimal"
-              autocomplete="off"
-              [value]="agreed()"
-              (input)="agreed.set($any($event.target).value)"
-            />
-          </label>
-          <label>
-            <span>{{ 'orders.pay.received' | t }}</span>
-            <input
-              class="mcrs-orders-pay-received"
-              inputmode="decimal"
-              autocomplete="off"
-              [value]="received()"
-              (input)="received.set($any($event.target).value)"
-            />
-          </label>
-          <div class="mcrs-orders-quick">
-            <button type="button" (click)="received.set(money(amounts().dueCents))">
-              {{ 'orders.pay.exact' | t }}
-            </button>
-            @for (value of quick; track value) {
-              <button type="button" (click)="received.set('' + value)">{{ value }}</button>
-            }
-          </div>
-          @if (amounts().error; as key) {
-            <p class="mcrs-orders-pay-error" role="alert">{{ key | t }}</p>
-          } @else {
-            @if (amounts().tipCents > 0) {
-              <p class="mcrs-orders-pay-big mcrs-orders-pay-tip">
-                <span>{{ 'orders.pay.tip' | t }}</span>
-                <strong>{{ money(amounts().tipCents) }}</strong>
-              </p>
-            }
-            @if (amounts().changeCents !== null) {
-              <p class="mcrs-orders-pay-big mcrs-orders-pay-change">
-                <span>{{ 'orders.pay.change' | t }}</span>
-                <strong>{{ money(amounts().changeCents!) }}</strong>
-              </p>
+          @if (flags.on('orders.payAmounts')) {
+            <label>
+              <span>{{ 'orders.pay.agreed' | t }}</span>
+              <input
+                class="mcrs-orders-pay-agreed"
+                inputmode="decimal"
+                autocomplete="off"
+                [value]="agreed()"
+                (input)="agreed.set($any($event.target).value)"
+              />
+            </label>
+            <label>
+              <span>{{ 'orders.pay.received' | t }}</span>
+              <input
+                class="mcrs-orders-pay-received"
+                inputmode="decimal"
+                autocomplete="off"
+                [value]="received()"
+                (input)="received.set($any($event.target).value)"
+              />
+            </label>
+            <div class="mcrs-orders-quick">
+              <button type="button" (click)="received.set(money(amounts().dueCents))">
+                {{ 'orders.pay.exact' | t }}
+              </button>
+              @for (value of quick; track value) {
+                <button type="button" (click)="received.set('' + value)">{{ value }}</button>
+              }
+            </div>
+            @if (amounts().error; as key) {
+              <p class="mcrs-orders-pay-error" role="alert">{{ key | t }}</p>
+            } @else {
+              @if (amounts().tipCents > 0) {
+                <p class="mcrs-orders-pay-big mcrs-orders-pay-tip">
+                  <span>{{ 'orders.pay.tip' | t }}</span>
+                  <strong>{{ money(amounts().tipCents) }}</strong>
+                </p>
+              }
+              @if (amounts().changeCents !== null) {
+                <p class="mcrs-orders-pay-big mcrs-orders-pay-change">
+                  <span>{{ 'orders.pay.change' | t }}</span>
+                  <strong>{{ money(amounts().changeCents!) }}</strong>
+                </p>
+              }
             }
           }
           @if (bill.newCount() > 0) {
@@ -221,7 +225,7 @@ function parseAmount(text: string): number | null {
           </div>
         </form>
       }
-      @if (noting()) {
+      @if (noting() && flags.on('orders.note')) {
         <form class="mcrs-orders-note-panel" (submit)="$event.preventDefault(); note()">
           @if (choosing()) {
             <p class="mcrs-orders-pay-big mcrs-orders-pay-total">
@@ -287,6 +291,9 @@ function parseAmount(text: string): number | null {
       font: inherit;
       font-size: 1.125rem;
       font-weight: 700;
+    }
+    .mcrs-orders-close .mcrs-orders-pay:only-child {
+      grid-column: 1 / -1;
     }
     .mcrs-orders-close button:disabled {
       opacity: 0.5;
@@ -392,7 +399,7 @@ function parseAmount(text: string): number | null {
 })
 export class PayButton {
   protected readonly bill = inject(BILL_CONTEXT);
-  private readonly flags = inject(FeatureFlags);
+  protected readonly flags = inject(FeatureFlags);
   private readonly draft = inject(DraftService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
@@ -440,8 +447,10 @@ export class PayButton {
   /** Tip and change that follow from the two fields, or why they do not fit. */
   protected readonly amounts = computed(() => {
     const total = this.total();
-    const agreed = parseAmount(this.agreed());
-    const received = parseAmount(this.received());
+    // Switched off (#240): the fields are not there, so nothing typed before counts.
+    const on = this.flags.on('orders.payAmounts');
+    const agreed = on ? parseAmount(this.agreed()) : null;
+    const received = on ? parseAmount(this.received()) : null;
     const due = agreed ?? total;
     const error =
       Number.isNaN(agreed) || Number.isNaN(received) || due - total > MAX_TIP_CENTS
