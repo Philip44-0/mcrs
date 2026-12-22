@@ -59,6 +59,14 @@ test('every logo with the name spells MCRS with the same letters', () => {
   assert.deepEqual(letters('packages/core-client/src/logo.ts'), square);
 });
 
+test('the tab icon is the square mark itself, so it is never drawn in other proportions', () => {
+  const drawing = (name) =>
+    text(at(name))
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .trim();
+  assert.equal(drawing('favicon'), drawing('logo-mark'));
+});
+
 test('the tab icon and the square mark leave the name out', () => {
   const name = letters(at('logo-square'));
   for (const file of [at('favicon'), at('logo-mark')])

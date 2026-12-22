@@ -37,12 +37,12 @@ describe('the shell', () => {
     const title = (fixture.nativeElement as HTMLElement).querySelector('a.mcrs-topbar-title')!;
 
     expect(title.getAttribute('aria-label')).toBe('MCRS');
-    const drawing = title.querySelector('mcrs-logo svg')!;
-    expect(drawing.getAttribute('aria-hidden')).toBe('true');
-    const [, , width, height] = drawing.getAttribute('viewBox')!.split(' ').map(Number);
-    expect(width).toBeGreaterThan(2 * height!); // the mark with the name beside it
-    expect(drawing.querySelector('.mcrs-logo-mark rect')).not.toBeNull();
-    expect(drawing.querySelectorAll('.mcrs-logo-name path')).toHaveLength(4); // M C R S
+    const mark = title.querySelector('mcrs-logo img')!;
+    expect(mark.getAttribute('src')).toBe('logo-mark.svg'); // the same drawing as the file
+    expect(mark.getAttribute('alt')).toBe(''); // the link has the name
+    const name = title.querySelector('mcrs-logo svg')!;
+    expect(name.getAttribute('aria-hidden')).toBe('true');
+    expect(name.querySelectorAll('.mcrs-logo-name path')).toHaveLength(4); // M C R S
     expect(title.textContent!.trim()).toBe(''); // drawn, not typed
   });
 
