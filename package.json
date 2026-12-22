@@ -29,6 +29,6 @@
     "check:i18n": "node tools/check-i18n.mjs"
   },
   "devDependencies": {
-    "prettier": "^3.9.9"
+    "prettier": "^3.10.3"
   }
 }
