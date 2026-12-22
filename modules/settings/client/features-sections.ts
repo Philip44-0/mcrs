@@ -53,7 +53,8 @@ const STYLES = `
     color: var(--mcrs-color-muted);
     font-size: 0.875rem;
   }
-  .mcrs-features-what {
+  .mcrs-features-what,
+  .mcrs-features-default {
     grid-column: 1 / -1;
   }
   .mcrs-features-switches {
@@ -61,24 +62,63 @@ const STYLES = `
     gap: var(--mcrs-space-2);
   }
   .mcrs-features-switch {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--mcrs-space-1);
     min-width: var(--mcrs-tap-target);
     min-height: var(--mcrs-tap-target);
-    border: 1px solid var(--mcrs-color-border);
-    border-radius: var(--mcrs-radius);
-    background: var(--mcrs-color-surface);
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: var(--mcrs-color-text);
     font: inherit;
   }
-  .mcrs-features-switch[aria-checked='true'] {
-    border-color: var(--mcrs-color-accent);
+  /* A box with a title over the switch (admins): one width, so the boxes of all rows line up. */
+  .mcrs-features-box {
+    width: 5.5rem;
+    padding: var(--mcrs-space-1);
+    border: 1px solid var(--mcrs-color-border);
+    border-radius: var(--mcrs-radius);
+    font-size: 0.75rem;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .mcrs-features-track {
+    position: relative;
+    flex: none;
+    width: 2.75rem;
+    height: 1.5rem;
+    border-radius: 999px;
+    background: var(--mcrs-color-border);
+    transition: background 0.15s;
+  }
+  .mcrs-features-track::after {
+    content: '';
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background: var(--mcrs-color-surface);
+    transition: transform 0.15s;
+  }
+  .mcrs-features-switch[aria-checked='true'] .mcrs-features-track {
     background: var(--mcrs-color-accent);
-    color: var(--mcrs-color-on-accent);
+  }
+  .mcrs-features-switch[aria-checked='true'] .mcrs-features-track::after {
+    transform: translateX(1.25rem);
   }
   .mcrs-features-switch:disabled {
     opacity: 0.4;
   }
   .mcrs-features-reset {
+    grid-column: 1 / -1;
+    justify-self: start;
     min-height: var(--mcrs-tap-target);
+    padding: 0;
     border: 0;
     background: transparent;
     color: var(--mcrs-color-accent);
@@ -92,7 +132,7 @@ const STYLES = `
 
 /**
  * The settings section "Features" for everybody (spec 11.7): the features the admin allows, each with
- * a switch for this phone, what the default is, and **Reset to default** once this phone chose.
+ * a toggle switch for this person, what the default is, and **Reset to default** once this phone chose.
  * Features the admin switched off are not listed.
  */
 @Component({
@@ -115,7 +155,7 @@ const STYLES = `
               [attr.aria-label]="'settings.features.useFor' | t: { name: feature.titleKey | t }"
               (click)="flags.setChoice(feature.id, !flags.on(feature.id))"
             >
-              {{ (flags.on(feature.id) ? 'settings.features.on' : 'settings.features.off') | t }}
+              <span class="mcrs-features-track" aria-hidden="true"></span>
             </button>
             @if (feature.descriptionKey) {
               <p class="mcrs-features-what">{{ feature.descriptionKey | t }}</p>
@@ -155,9 +195,10 @@ export class FeaturesDeviceSection {
 }
 
 /**
- * The admin's section "Features" (spec 11.7): every registered feature with **Allowed** (off: nobody
- * can use it, waiters cannot turn it on, the server refuses it) and **Default on** (what a phone uses
- * until the waiter chooses). Every change is saved at once with all decisions; the decisions about
+ * The admin's section "Features" (spec 11.7): every registered feature with two toggle switches in
+ * boxes of their own, **Allowed** / **Not allowed** (off: nobody can use it, waiters cannot turn it
+ * on, the server refuses it) and **Default on** / **Default off** (what a waiter gets until they
+ * choose). Every change is saved at once with all decisions; the decisions about
  * features that no module registers now are kept.
  */
 @Component({
@@ -177,7 +218,7 @@ export class FeaturesDeviceSection {
               <button
                 type="button"
                 role="switch"
-                class="mcrs-features-switch"
+                class="mcrs-features-switch mcrs-features-box"
                 [attr.aria-checked]="flags.allowed(feature.id)"
                 [attr.aria-label]="
                   'settings.features.allowedFor' | t: { name: feature.titleKey | t }
@@ -185,12 +226,18 @@ export class FeaturesDeviceSection {
                 [disabled]="busy()"
                 (click)="change(feature.id, { allowed: !flags.allowed(feature.id) })"
               >
-                {{ 'settings.features.allowed' | t }}
+                <span class="mcrs-features-title">{{
+                  (flags.allowed(feature.id)
+                    ? 'settings.features.allowed'
+                    : 'settings.features.notAllowed'
+                  ) | t
+                }}</span>
+                <span class="mcrs-features-track" aria-hidden="true"></span>
               </button>
               <button
                 type="button"
                 role="switch"
-                class="mcrs-features-switch"
+                class="mcrs-features-switch mcrs-features-box"
                 [attr.aria-checked]="flags.defaultOn(feature.id)"
                 [attr.aria-label]="
                   'settings.features.defaultFor' | t: { name: feature.titleKey | t }
@@ -198,7 +245,13 @@ export class FeaturesDeviceSection {
                 [disabled]="busy() || !flags.allowed(feature.id)"
                 (click)="change(feature.id, { defaultOn: !flags.defaultOn(feature.id) })"
               >
-                {{ 'settings.features.defaultOn' | t }}
+                <span class="mcrs-features-title">{{
+                  (flags.defaultOn(feature.id)
+                    ? 'settings.features.defaultOn'
+                    : 'settings.features.defaultOff'
+                  ) | t
+                }}</span>
+                <span class="mcrs-features-track" aria-hidden="true"></span>
               </button>
             </span>
             @if (feature.descriptionKey) {
