@@ -60,10 +60,8 @@ test('every logo with the name spells MCRS with the same letters', () => {
 });
 
 test('the tab icon is the square mark itself, so it is never drawn in other proportions', () => {
-  const drawing = (name) =>
-    text(at(name))
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .trim();
+  // from the root element on: the comment above it says what each file is for
+  const drawing = (name) => text(at(name)).slice(text(at(name)).indexOf('<svg'));
   assert.equal(drawing('favicon'), drawing('logo-mark'));
 });
 
