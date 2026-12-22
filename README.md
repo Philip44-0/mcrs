@@ -12,7 +12,7 @@ A modular cash register and order system for clubs, voluntary fire brigades, res
 events. It runs on a PC or laptop on site; the waiters' phones are the order pads. Everything beyond
 a small skeleton is a replaceable module.
 
-> **Status:** version 1.11, all eleven milestones (M00 to M10) are done.
+> **Status:** version 1.12, all eleven milestones (M00 to M10) are done.
 > MCRS is not a certified fiscal cash register; check your local rules before using it for
 > commercial sales.
 
@@ -34,6 +34,8 @@ a small skeleton is a replaceable module.
   (CSV and JSON export); cancel sent lines with a reason and a log; close the till at the end of the
   day (backup first, the reports per closing); export and import the whole setup.
 - Every phone follows changes live: a sold-out item is greyed out everywhere within moments.
+- A waiter's own settings (theme, language, which functions they use) are saved on the server and
+  follow them to every phone they log in on.
 - Phone first, desktop too; light and dark mode; English and German; installable as an app (with
   HTTPS).
 - The app refuses to run against a server with other modules and says why.
