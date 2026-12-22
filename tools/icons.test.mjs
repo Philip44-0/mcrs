@@ -9,9 +9,22 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = (name) => path.join(root, name);
 const text = (name) => readFileSync(file(name), 'utf8');
 
-/** The letter drawings (path data) of a file, in their order. */
-const letters = (name) => [...text(name).matchAll(/<path[^>]*?\sd="([^"]+)"/g)].map((m) => m[1]);
+/** The letter drawings (path data) of a file: the paths of the group with `fill-rule="evenodd"`. */
+const letters = (name) => {
+  const group = text(name).match(/<g[^>]*fill-rule="evenodd"[^>]*>([\s\S]*?)<\/g>/)?.[1] ?? '';
+  return [...group.matchAll(/\sd="([^"]+)"/g)].map((m) => m[1]);
+};
 
+/** Width and height of the viewBox of a vector file. */
+const box = (name) => {
+  const [, , width, height] = text(name)
+    .match(/viewBox="([^"]+)"/)[1]
+    .split(' ')
+    .map(Number);
+  return { width, height };
+};
+
+const at = (name) => `apps/client/public/${name}.svg`;
 test('the page links the icon of the browser tab, as a vector and as .ico', () => {
   const page = text('apps/client/src/index.html');
   assert.match(page, /<link rel="icon" type="image\/svg\+xml" href="favicon\.svg"/);
@@ -25,11 +38,31 @@ test('favicon.ico holds 16, 32 and 48 pixel images', () => {
   assert.deepEqual(sizes, [16, 32, 48]);
 });
 
-test('the tab icon and the logo spell MCRS with the same letters', () => {
-  const favicon = letters('apps/client/public/favicon.svg');
-  assert.equal(favicon.length, 4);
-  assert.deepEqual(letters('apps/client/public/logo.svg'), favicon);
-  assert.deepEqual(letters('packages/core-client/src/logo.ts'), favicon);
+test('the tab icon and the two marks are square; the logo with the name beside it is wide', () => {
+  for (const name of ['favicon', 'logo-square', 'logo-mark']) {
+    const { width, height } = box(at(name));
+    assert.equal(width, height, name);
+  }
+  const { width, height } = box(at('logo'));
+  assert.ok(width > 2 * height);
+});
+
+test('no vector icon needs a font or a picture, so each stays sharp at every size', () => {
+  for (const name of ['favicon', 'logo-square', 'logo-mark', 'logo'])
+    assert.doesNotMatch(text(at(name)), /<text|<image|font-family/, name);
+});
+
+test('every logo with the name spells MCRS with the same letters', () => {
+  const square = letters(at('logo-square'));
+  assert.equal(square.length, 4);
+  assert.deepEqual(letters(at('logo')), square);
+  assert.deepEqual(letters('packages/core-client/src/logo.ts'), square);
+});
+
+test('the tab icon and the square mark leave the name out', () => {
+  const name = letters(at('logo-square'));
+  for (const file of [at('favicon'), at('logo-mark')])
+    for (const letter of name) assert.ok(!text(file).includes(letter), file);
 });
 
 // The pwa module can be removed or rewritten (spec 1): then it brings its own icons, or none.

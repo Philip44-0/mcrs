@@ -39,8 +39,10 @@ describe('the shell', () => {
     expect(title.getAttribute('aria-label')).toBe('MCRS');
     const drawing = title.querySelector('mcrs-logo svg')!;
     expect(drawing.getAttribute('aria-hidden')).toBe('true');
-    expect(drawing.querySelectorAll('rect')).toHaveLength(4); // one block per letter
-    expect(drawing.querySelectorAll('path')).toHaveLength(4);
+    const [, , width, height] = drawing.getAttribute('viewBox')!.split(' ').map(Number);
+    expect(width).toBeGreaterThan(2 * height!); // the mark with the name beside it
+    expect(drawing.querySelector('.mcrs-logo-mark rect')).not.toBeNull();
+    expect(drawing.querySelectorAll('.mcrs-logo-name path')).toHaveLength(4); // M C R S
     expect(title.textContent!.trim()).toBe(''); // drawn, not typed
   });
 

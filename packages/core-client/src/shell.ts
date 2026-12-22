@@ -86,6 +86,7 @@ function moduleOf(root: ActivatedRouteSnapshot): string | null {
       align-items: center;
       justify-content: center;
       min-width: 0;
+      color: inherit;
       text-decoration: none;
     }
     .mcrs-bottombar {
