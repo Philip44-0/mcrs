@@ -1,6 +1,11 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import {
+  TranslatePipe,
+  provideFeature,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
 import { CancelButton } from './cancel-button';
 import { ClosingFigures } from './closing-figures';
 import { ClosingLogLink } from './closing-link';
@@ -33,7 +38,7 @@ export class CancellationsMenuEntry {}
 
 /**
  * The client part of the cancellations module (spec 13.7): the cancel action on sent lines (slot
- * `bill.line.actions`), the audit log at /admin/cancellations (also for one period) and, when the
+ * `bill.line.actions`, feature `cancellations.use`), the rules and the audit log at /admin/cancellations (also for one period) and, when the
  * till module is installed, its figures on each closing (slot `till.closing.figures`) and a link to
  * the cancellations of that period (slot `till.closing.links`).
  */
@@ -53,7 +58,16 @@ const cancellations: ClientModule = {
     { slot: 'till.closing.figures', component: ClosingFigures },
     { slot: 'till.closing.links', component: ClosingLogLink, order: 10 },
   ],
-  providers: [provideTranslations(en)],
+  providers: [
+    provideTranslations(en),
+    provideFeature({
+      id: 'cancellations.use',
+      titleKey: 'cancellations.feature',
+      descriptionKey: 'cancellations.feature.what',
+      groupKey: 'cancellations.feature.group',
+      defaultOn: true,
+    }),
+  ],
 };
 
 export default cancellations;

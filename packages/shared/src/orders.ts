@@ -305,6 +305,8 @@ export interface DiscountAdjusted {
 
 /** What to cancel: `qty` pieces of these lines (one bill; for a merged row, all its lines). */
 export interface CancelRequest {
+  /** Only pieces of orders sent at or after this time (ISO 8601) may be cancelled (spec 13.7). */
+  sentAfter?: string;
   lineIds: string[];
   qty: number;
   /** Why, 1 to 200 characters. */
@@ -392,4 +394,13 @@ export function mergeLines<T extends MergeableLine>(lines: readonly T[]): T[] {
     } else merged.set(key, { ...line, ...(line.lineIds ? { lineIds: [...line.lineIds] } : {}) });
   }
   return [...merged.values()];
+}
+
+/** `GET /api/cancellations/config` (spec 13.7): what the rules mean for the user who asks. */
+export interface CancelConfig {
+  mayCancel: boolean;
+  /** Free text is switched off; never true while the list of quick reasons is empty. */
+  onlyQuickReasons: boolean;
+  /** The list the admin keeps; null: none saved, so the app offers its four translated ones. */
+  quickReasons: string[] | null;
 }

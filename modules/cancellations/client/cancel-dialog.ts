@@ -6,6 +6,10 @@ export interface CancelDialogData {
   name: string;
   /** How many pieces the row has. */
   qty: number;
+  /** Free text is switched off. */
+  onlyQuickReasons?: boolean;
+  /** The admin's list; null or absent: the four translated reasons. */
+  quickReasons?: string[] | null;
 }
 
 export interface CancelDialogResult {
@@ -13,7 +17,7 @@ export interface CancelDialogResult {
   reason: string;
 }
 
-/** Quick reasons (translation keys); the waiter can also type one. */
+/** The quick reasons (translation keys) while the admin saved no list of their own. */
 export const QUICK_REASONS = [
   'cancellations.reason.wrongItem',
   'cancellations.reason.wrongTable',
@@ -55,21 +59,30 @@ export const QUICK_REASONS = [
           </div>
         </div>
       }
-      <label class="mcrs-cancel-reason">
-        {{ 'cancellations.why' | t }}
-        <input
-          name="reason"
-          autocomplete="off"
-          enterkeyhint="done"
-          [attr.maxlength]="max"
-          [value]="reason()"
-          (input)="reason.set($any($event.target).value)"
-        />
-      </label>
+      @if (data.onlyQuickReasons) {
+        <span class="mcrs-cancel-why">{{ 'cancellations.why' | t }}</span>
+      } @else {
+        <label class="mcrs-cancel-reason">
+          {{ 'cancellations.why' | t }}
+          <input
+            name="reason"
+            autocomplete="off"
+            enterkeyhint="done"
+            [attr.maxlength]="max"
+            [value]="reason()"
+            (input)="reason.set($any($event.target).value)"
+          />
+        </label>
+      }
       <div class="mcrs-cancel-quick">
-        @for (key of quick; track key) {
-          <button type="button" class="mcrs-cancel-chip" (click)="pick(key)">
-            {{ key | t }}
+        @for (text of quick; track $index) {
+          <button
+            type="button"
+            class="mcrs-cancel-chip"
+            [attr.aria-pressed]="reason() === text"
+            (click)="reason.set(text)"
+          >
+            {{ text }}
           </button>
         }
       </div>
@@ -139,6 +152,14 @@ export const QUICK_REASONS = [
       color: var(--mcrs-color-text);
       font: inherit;
     }
+    .mcrs-cancel-chip[aria-pressed='true'] {
+      border-color: var(--mcrs-color-accent);
+      background: var(--mcrs-color-accent);
+      color: var(--mcrs-color-on-accent);
+    }
+    .mcrs-cancel-why {
+      font-weight: 500;
+    }
     .mcrs-cancel-confirm {
       width: 100%;
       min-height: var(--mcrs-tap-target);
@@ -158,15 +179,12 @@ export class CancelDialog {
   private readonly ref = inject(DIALOG_REF) as DialogRef<CancelDialogResult>;
   protected readonly data = inject(DIALOG_DATA) as CancelDialogData;
   protected readonly max = MAX_CANCEL_REASON;
-  protected readonly quick = QUICK_REASONS;
   protected readonly qty = signal(1);
   protected readonly reason = signal('');
   protected readonly ready = computed(() => this.reason().trim() !== '');
   private readonly translate = inject(TranslateService);
-
-  protected pick(key: string): void {
-    this.reason.set(this.translate.t(key));
-  }
+  protected readonly quick: string[] =
+    this.data.quickReasons ?? QUICK_REASONS.map((key) => this.translate.t(key));
 
   confirm(): void {
     if (!this.ready()) return;

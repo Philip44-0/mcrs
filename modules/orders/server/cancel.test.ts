@@ -7,7 +7,7 @@ import {
   type TableInfo,
 } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LINES, type LineRecord } from './index';
 import { startOrders, stopAll } from './testing';
 
@@ -55,6 +55,57 @@ const request = (lineIds: string[], qty: number, reason = 'wrong item') => ({
   qty,
   reason,
   userId: '2',
+});
+
+describe('orders@1 cancelLines with sentAfter (#241)', () => {
+  afterEach(() => vi.useRealTimers());
+  const at = (time: string) => vi.setSystemTime(new Date(`2026-12-01T${time}:00.000Z`));
+
+  async function twoOrders() {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const app = await start();
+    at('12:00');
+    const old = await app.send('t1', [{ itemId: 'cola', qty: 2 }]);
+    at('12:30');
+    const fresh = await app.send('t1', [{ itemId: 'cola', qty: 1 }]);
+    return { ...app, ids: [old.lines[0]!.id, fresh.lines[0]!.id] };
+  }
+  const sentAfter = '2026-12-01T12:20:00.000Z';
+
+  it('takes pieces of orders sent since then', async () => {
+    const { ids, orders, bill } = await twoOrders();
+
+    await orders.cancelLines({ ...request(ids, 1), sentAfter });
+
+    expect((await bill('t1'))!.lines.map((l) => [l.id, l.qty])).toEqual([[ids[0], 2]]);
+  });
+
+  it('refuses more pieces than were sent since then, and changes nothing', async () => {
+    const { ids, orders, bill, announced } = await twoOrders();
+
+    await expect(orders.cancelLines({ ...request(ids, 2), sentAfter })).rejects.toMatchObject({
+      code: 'orders.cancelTooLate',
+    });
+
+    expect((await bill('t1'))!.lines).toHaveLength(2);
+    expect(announced).toEqual([]);
+  });
+
+  it('keeps the age of a line that moved to another table', async () => {
+    const { ids, orders, call, bill } = await twoOrders();
+    const billId = (await bill('t1'))!.id;
+    at('12:40');
+    const moved = await call('POST', `/bills/${billId}/move`, 'waiter', {
+      tableId: 't2',
+      lines: [{ lineId: ids[0], qty: 1 }],
+    });
+    expect(moved.status).toBe(200);
+    const lineId = (await bill('t2'))!.lines[0]!.id;
+
+    await expect(orders.cancelLines({ ...request([lineId], 1), sentAfter })).rejects.toMatchObject({
+      code: 'orders.cancelTooLate',
+    });
+  });
 });
 
 describe('orders@1 cancelLines', () => {

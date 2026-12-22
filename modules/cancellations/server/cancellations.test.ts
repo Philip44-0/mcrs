@@ -36,7 +36,14 @@ const auth: AuthProvider = {
 const TOKEN = 't'.repeat(43);
 
 /** `orders@1` stand-in: answers with two cancelled lines, or fails when the reason is "fail". */
-async function start() {
+interface Options {
+  /** What the settings module would give for `cancellations`; undefined: no settings module. */
+  settings?: Record<string, unknown>;
+  /** Features that are switched off. */
+  off?: string[];
+}
+
+async function start({ settings, off = [] }: Options = {}) {
   const storage = createMemoryStorage();
   const asked: CancelRequest[] = [];
   let clock = 0;
@@ -45,6 +52,8 @@ async function start() {
       asked.push(request);
       if (request.reason === 'fail')
         throw new ApiError(409, 'orders.billPaid', 'This bill was paid already.');
+      if (request.reason === 'old' && request.sentAfter !== undefined)
+        throw new ApiError(409, 'orders.cancelTooLate', 'Too late.');
       const cancelled: OrderCancelled = {
         billId: request.lineIds[0] === 'x1' ? 'b2' : 'b1',
         tableId: 't1',
@@ -78,7 +87,21 @@ async function start() {
     routes: http.routes.scoped('cancellations'),
     hooks: hooks.scoped('cancellations'),
     modules: [],
-    capabilities: { get: (name: string) => capabilities[name], tryGet: () => undefined },
+    capabilities: {
+      get: (name: string) => capabilities[name],
+      tryGet: (name: string) => {
+        if (name === 'settings@1')
+          return settings === undefined ? undefined : { get: async () => settings };
+        if (name === 'features@1')
+          return {
+            allowed: async (id: string) => !off.includes(id),
+            require: async (id: string) => {
+              if (off.includes(id)) throw new ApiError(403, 'features.off', 'Switched off.');
+            },
+          };
+        return undefined;
+      },
+    },
   } as unknown as ModuleContext;
   await cancellations.register(context);
   await storage.migrate();
@@ -201,5 +224,83 @@ describe('cancellations', () => {
     expect(
       (await call('POST', '', 'screen', { lineIds: ['l1'], qty: 1, reason: 'x' })).status,
     ).toBe(403);
+  });
+});
+
+describe('the rules for cancelling (#241)', () => {
+  const body = (reason = 'wrong item') => ({ lineIds: ['l1'], qty: 1, reason });
+
+  it('lets everybody cancel anything at any time without settings', async () => {
+    const { call, asked } = await start();
+
+    expect((await call('GET', '/config', 'waiter')).body).toEqual({
+      mayCancel: true,
+      onlyQuickReasons: false,
+      quickReasons: null,
+    });
+    expect((await call('POST', '', 'waiter', body())).status).toBe(200);
+    expect(asked[0]!.sentAfter).toBeUndefined();
+  });
+
+  it('lets only admins cancel when waiters may not', async () => {
+    const { call, asked } = await start({ settings: { waitersMayCancel: false } });
+
+    const refused = await call('POST', '', 'waiter', body());
+
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe('cancellations.notAllowed');
+    expect(asked).toEqual([]);
+    expect((await call('GET', '/config', 'waiter')).body.mayCancel).toBe(false);
+    expect((await call('GET', '/config', 'admin')).body.mayCancel).toBe(true);
+    expect((await call('POST', '', 'admin', body())).status).toBe(200);
+  });
+
+  it('asks orders only for lines sent in the last minutes, for waiters', async () => {
+    const { call, asked } = await start({ settings: { waiterMinutes: 10 } });
+    const before = Date.now();
+
+    await call('POST', '', 'waiter', body());
+    await call('POST', '', 'admin', body());
+
+    const cut = Date.parse(asked[0]!.sentAfter!);
+    expect(cut).toBeGreaterThanOrEqual(before - 600_000);
+    expect(cut).toBeLessThanOrEqual(Date.now() - 600_000);
+    expect(asked[1]!.sentAfter).toBeUndefined();
+
+    const late = await call('POST', '', 'waiter', body('old'));
+    expect(late.status).toBe(409);
+    expect(late.body.error.code).toBe('cancellations.tooLate');
+    expect((await call('GET', '/log', 'admin')).body.entries).toHaveLength(2);
+  });
+
+  it('takes only the quick reasons when free text is off', async () => {
+    const settings = { onlyQuickReasons: true, quickReasons: ['Spilled'] };
+    const { call, asked } = await start({ settings });
+
+    const refused = await call('POST', '', 'admin', body('something else'));
+
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.code).toBe('cancellations.reasonNotAllowed');
+    expect(asked).toEqual([]);
+    expect((await call('POST', '', 'waiter', body(' Spilled '))).status).toBe(200);
+    expect((await call('GET', '/config', 'waiter')).body).toMatchObject(settings);
+  });
+
+  it('keeps free text while the list of quick reasons is empty', async () => {
+    const { call } = await start({ settings: { onlyQuickReasons: true, quickReasons: [] } });
+
+    expect((await call('GET', '/config', 'waiter')).body.onlyQuickReasons).toBe(false);
+    expect((await call('POST', '', 'waiter', body('anything'))).status).toBe(200);
+  });
+
+  it('refuses everybody when the feature is switched off', async () => {
+    const { call, asked } = await start({ off: ['cancellations.use'] });
+
+    for (const who of ['waiter', 'admin']) {
+      const refused = await call('POST', '', who, body());
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe('features.off');
+    }
+    expect(asked).toEqual([]);
   });
 });

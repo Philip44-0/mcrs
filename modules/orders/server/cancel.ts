@@ -10,7 +10,7 @@ import {
   type Tx,
 } from '@mcrs/shared';
 import { shrinkDiscounts } from './discount';
-import type { BillRecord, LineRecord } from './index';
+import type { BillRecord, LineRecord, OrderRecord } from './index';
 
 interface Deps {
   storage: StorageProvider;
@@ -35,7 +35,13 @@ export function parseCancel(request: CancelRequest): CancelRequest {
   const reason = typeof request.reason === 'string' ? request.reason.trim() : '';
   if (reason === '' || reason.length > MAX_CANCEL_REASON)
     throw invalid(`The reason needs 1 to ${MAX_CANCEL_REASON} characters.`);
-  return { lineIds: [...new Set(ids)], qty: request.qty, reason, userId: request.userId };
+  return {
+    lineIds: [...new Set(ids)],
+    qty: request.qty,
+    reason,
+    userId: request.userId,
+    ...(request.sentAfter === undefined ? {} : { sentAfter: request.sentAfter }),
+  };
 }
 
 /**
@@ -71,6 +77,21 @@ export async function cancelLines(
           available,
         });
 
+      // A line is as old as its order, also after it moved to another bill.
+      let eligible = found;
+      if (request.sentAfter !== undefined) {
+        const since = Date.parse(request.sentAfter);
+        const sent = await storage
+          .collection<OrderRecord>('orders_orders')
+          .list({ where: { id: { in: found.map((line) => line.orderId) } } }, { tx });
+        const fresh = new Set(
+          sent.filter((order) => Date.parse(order.createdAt) >= since).map((order) => order.id),
+        );
+        eligible = found.filter((line) => fresh.has(line.orderId));
+        if (request.qty > eligible.reduce((sum, line) => sum + line.qty, 0))
+          throw new ApiError(409, 'orders.cancelTooLate', 'These were sent too long ago.');
+      }
+
       await hooks.runGuards(
         'orders.order.cancelling',
         {
@@ -87,7 +108,7 @@ export async function cancelLines(
       // The newest pieces go first: the last order is the most likely mistake.
       let rest = request.qty;
       const lines: CancelledLine[] = [];
-      for (const line of [...found].sort((a, b) => b.position - a.position)) {
+      for (const line of [...eligible].sort((a, b) => b.position - a.position)) {
         if (rest === 0) break;
         const take = Math.min(rest, line.qty);
         rest -= take;
