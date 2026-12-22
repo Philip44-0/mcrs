@@ -20,7 +20,7 @@ async function fakePrinter() {
   const jobs: Buffer[] = [];
   const server = createServer((socket) => {
     const parts: Buffer[] = [];
-    socket.on('data', (part) => parts.push(part));
+    socket.on('data', (part) => parts.push(Buffer.from(part)));
     socket.on('end', () => {
       jobs.push(Buffer.concat(parts));
       socket.end();
