@@ -124,6 +124,18 @@ const STYLES = `
     color: var(--mcrs-color-accent);
     font: inherit;
   }
+  .mcrs-features-reset-all {
+    min-height: var(--mcrs-tap-target);
+    border: 1px solid var(--mcrs-color-border);
+    border-radius: var(--mcrs-radius);
+    background: var(--mcrs-color-surface);
+    color: var(--mcrs-color-accent);
+    font: inherit;
+    font-weight: 600;
+  }
+  .mcrs-features-reset-all:disabled {
+    opacity: 0.4;
+  }
   .mcrs-features-error {
     margin: 0;
     color: var(--mcrs-color-danger);
@@ -141,6 +153,16 @@ const STYLES = `
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: STYLES,
   template: `
+    @if (groups().length > 0) {
+      <button
+        type="button"
+        class="mcrs-features-reset-all"
+        [disabled]="!flags.hasChoices()"
+        (click)="flags.resetChoices()"
+      >
+        {{ 'settings.features.resetAll' | t }}
+      </button>
+    }
     @for (group of groups(); track group.label) {
       <h3 class="mcrs-features-group">{{ group.key ? (group.key | t) : group.label }}</h3>
       <ul class="mcrs-features-list">

@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import {
+  CURRENT_USER,
   FeatureFlags,
   provideSettingsSection,
   provideTranslations,
@@ -39,7 +40,8 @@ const settings: ClientModule = {
       roles: [],
       component: FeaturesDeviceSection,
       order: 900,
-      available: hasFeatures,
+      // Only for somebody who is logged in: the choices are a person's.
+      available: () => inject(CURRENT_USER)() !== null && hasFeatures(),
     }),
     provideSettingsSection({
       id: 'settings.featuresAdmin',

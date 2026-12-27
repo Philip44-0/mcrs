@@ -8,6 +8,7 @@
   "settings.features.defaultIsOn": "Default: on",
   "settings.features.defaultIsOff": "Default: off",
   "settings.features.reset": "Reset to default",
+  "settings.features.resetAll": "Set all to default",
   "settings.features.none": "Nothing to switch here.",
   "settings.features.useFor": "Use for me: {name}",
   "settings.features.allowed": "Allowed",

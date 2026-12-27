@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   CURRENT_USER,
   LiveService,
+  SETTINGS_SECTIONS,
   provideClientModules,
   provideFeature,
   provideTranslations,
@@ -130,6 +131,56 @@ describe('the features section for every waiter (#233)', () => {
 
     expect(element.querySelector('.mcrs-features-row')).toBeNull();
     expect(element.textContent).toContain('Nothing to switch here.');
+  });
+});
+
+describe('the Features tab while logged out', () => {
+  async function available(user: AuthUser | null) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([settings, demo]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CURRENT_USER, useValue: signal(user) },
+        { provide: LiveService, useValue: { changes: () => new Subject<string>() } },
+      ],
+    });
+    const section = TestBed.inject(SETTINGS_SECTIONS).find((s) => s.id === 'settings.features')!;
+    return TestBed.runInInjectionContext(() => section.available!());
+  }
+
+  it('is not there', async () => {
+    expect(await available(null)).toBe(false);
+  });
+
+  it('is there for somebody who is logged in', async () => {
+    expect(await available(anna)).toBe(true);
+  });
+});
+
+describe('setting every feature back to its default', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('removes all choices with one button above the features', async () => {
+    const { element, row, settle } = await render(FeaturesDeviceSection, {});
+    const all = () => element.querySelector<HTMLButtonElement>('.mcrs-features-reset-all')!;
+    const checked = (name: string) =>
+      row(name).querySelector('[role="switch"]')!.getAttribute('aria-checked');
+    expect(all().disabled).toBe(true); // nothing was chosen yet
+    const first = element.querySelector('.mcrs-features-row')!;
+    expect(all().compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    row('Move').querySelector<HTMLButtonElement>('[role="switch"]')!.click();
+    row('Clear all').querySelector<HTMLButtonElement>('[role="switch"]')!.click();
+    await settle();
+    expect(all().disabled).toBe(false);
+    all().click();
+    await settle();
+
+    expect([checked('Move'), checked('Clear all')]).toEqual(['true', 'false']);
+    expect(localStorage.getItem('mcrs.settings.features')).toBeNull();
+    expect(all().disabled).toBe(true);
   });
 });
 
