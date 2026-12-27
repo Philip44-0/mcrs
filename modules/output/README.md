@@ -26,6 +26,17 @@ on the admin home page):
 
 Example: `Order ticket: Drinks to bar`, `Order ticket: Food to kitchen`, `Receipt: everything to till`.
 
+## Receipts
+
+On `/admin/output`, saved as global settings of the module:
+
+- `receiptOnPay` (default on): print a receipt when a bill is paid. Where you must hand out a
+  receipt for every sale, keep it on.
+- `receiptOnNote` (default on): print one when a bill is noted.
+- `receiptCopies` (default 1, up to 5): copies per printer. Order tickets are never affected.
+
+A receipt that is switched off is not printed later.
+
 ## Delivery
 
 After the order is saved, every target gets its job at the same time. A target that fails does not

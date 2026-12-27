@@ -27,7 +27,7 @@ const delivery = (extra: Partial<OutputDelivery>): OutputDelivery => ({
   ...extra,
 });
 
-async function open() {
+async function open(values: object = {}) {
   const live = new FakeLive();
   TestBed.configureTestingModule({
     providers: [
@@ -48,7 +48,7 @@ async function open() {
   });
   http.expectOne('/api/settings/output').flush({
     moduleId: 'output',
-    values: { rules: [{ target: 'bar', job: 'order-ticket', category: 'Drinks' }] },
+    values: { rules: [{ target: 'bar', job: 'order-ticket', category: 'Drinks' }], ...values },
     source: 'stored',
   });
   await settle();
@@ -134,5 +134,72 @@ describe('the output page', () => {
     harness.detectChanges();
 
     expect(texts('.mcrs-output-delivery')[0]).toContain('Receipt for table 7 to till');
+  });
+});
+
+describe('the receipt settings on the output page (#243)', () => {
+  const rules = [{ target: 'bar', job: 'order-ticket', category: 'Drinks' }];
+
+  async function card(values: object = {}) {
+    const app = await open(values);
+    const get = <T extends HTMLElement>(selector: string) => app.page.querySelector<T>(selector)!;
+    const onPay = () => get<HTMLInputElement>('.mcrs-output-on-pay');
+    const onNote = () => get<HTMLInputElement>('.mcrs-output-on-note');
+    const copies = () => get<HTMLSelectElement>('.mcrs-output-copies');
+    const saved = async () => {
+      const request = app.http.expectOne('/api/settings/output');
+      const sentValues = request.request.body.values;
+      request.flush({ moduleId: 'output', values: sentValues, source: 'stored' });
+      await settle();
+      app.harness.detectChanges();
+      return sentValues;
+    };
+    return { ...app, get, onPay, onNote, copies, saved };
+  }
+
+  it('shows a receipt for paying and noting and one copy at first, with the fiscal hint', async () => {
+    const { onPay, onNote, copies, texts } = await card();
+
+    expect(onPay().checked).toBe(true);
+    expect(onNote().checked).toBe(true);
+    expect(copies().value).toBe('1');
+    expect(texts('.mcrs-output-fiscal')[0]).toContain('must hand out a receipt');
+  });
+
+  it('shows what was saved', async () => {
+    const { onPay, onNote, copies } = await card({
+      receiptOnPay: false,
+      receiptOnNote: false,
+      receiptCopies: 2,
+    });
+
+    expect(onPay().checked).toBe(false);
+    expect(onNote().checked).toBe(false);
+    expect(copies().value).toBe('2');
+  });
+
+  it('saves every change at once and keeps the rules', async () => {
+    const { onPay, copies, saved } = await card();
+
+    onPay().click();
+    expect(await saved()).toEqual({ rules, receiptOnPay: false });
+
+    copies().value = '3';
+    copies().dispatchEvent(new Event('change'));
+    expect(await saved()).toEqual({ rules, receiptOnPay: false, receiptCopies: 3 });
+  });
+
+  it('shows the old state again when saving failed', async () => {
+    const { onPay, http, harness, texts } = await card();
+
+    onPay().click();
+    http
+      .expectOne('/api/settings/output')
+      .flush({ error: { code: 'x' } }, { status: 500, statusText: 'Error' });
+    await settle();
+    harness.detectChanges();
+
+    expect(onPay().checked).toBe(true);
+    expect(texts('.mcrs-output-error').join()).toContain('could not be saved');
   });
 });

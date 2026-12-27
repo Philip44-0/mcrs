@@ -58,6 +58,8 @@ async function start(
   targets: OutputTarget[],
   rules: OutputRule[] = [],
   sources: OutputTargetSource[] = [],
+  /** The other settings of the module. */
+  settings: Record<string, unknown> = {},
 ) {
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
@@ -65,7 +67,9 @@ async function start(
   const warnings: string[] = [];
   const published: string[] = [];
   const capabilities: Record<string, unknown> = {
-    'settings@1': { get: async (id: string) => (id === 'output' ? { rules } : null) },
+    'settings@1': {
+      get: async (id: string) => (id === 'output' ? { rules, ...settings } : null),
+    },
     'tables@1': { getTable: async (id: string) => (id === 't1' ? { id, label: 'B1' } : null) },
     'catalog@1': {
       getOrderable: async (id: string) => (paths[id] ? { id, path: paths[id] } : null),
@@ -319,5 +323,67 @@ describe('the output module', () => {
     });
     expect((await get('/targets', 'waiter')).status).toBe(403);
     expect((await get('/deliveries', 'waiter')).status).toBe(403);
+  });
+});
+
+describe('when a receipt is printed (#243)', () => {
+  const noted = {
+    id: 'b2',
+    tableId: 't1',
+    totalCents: 900,
+    name: 'Fire brigade',
+    notedAt: '2026-11-30T12:00:00.000Z',
+    notedBy: '2',
+    lines: sent.lines,
+  };
+
+  async function run(settings: Record<string, unknown>, rules: OutputRule[] = []) {
+    const bar = target('bar');
+    const till = target('till');
+    const { orders, events } = await start([bar, till], rules, [], settings);
+    orders.emit('orders.order.sent', sent);
+    orders.emit('orders.bill.paid', paid);
+    orders.emit('orders.bill.noted', noted);
+    await events.idle();
+    const count = (jobs: OutputJob[], type: string, bill = 'b1') =>
+      jobs.filter((job) => job.type === type && job.billId === bill).length;
+    return { bar, till, count };
+  }
+
+  it('prints one for paying and one for noting by default', async () => {
+    const { till, count } = await run({});
+
+    expect(count(till.jobs, 'receipt')).toBe(1);
+    expect(count(till.jobs, 'receipt', 'b2')).toBe(1);
+    expect(count(till.jobs, 'order-ticket')).toBe(1);
+  });
+
+  it('prints none for paying when receiptOnPay is off; tickets and notes stay', async () => {
+    const { till, count } = await run({ receiptOnPay: false });
+
+    expect(count(till.jobs, 'receipt')).toBe(0);
+    expect(count(till.jobs, 'receipt', 'b2')).toBe(1);
+    expect(count(till.jobs, 'order-ticket')).toBe(1);
+  });
+
+  it('prints none for noting when receiptOnNote is off', async () => {
+    const { till, count } = await run({ receiptOnNote: false });
+
+    expect(count(till.jobs, 'receipt')).toBe(1);
+    expect(count(till.jobs, 'receipt', 'b2')).toBe(0);
+  });
+
+  it('prints the copies of a receipt, never of a ticket, and only where the rules say', async () => {
+    const rules: OutputRule[] = [
+      { target: 'till', job: 'receipt' },
+      { target: 'bar', job: 'order-ticket' },
+    ];
+    const { bar, till, count } = await run({ receiptCopies: 3 }, rules);
+
+    expect(count(till.jobs, 'receipt')).toBe(3);
+    expect(count(till.jobs, 'receipt', 'b2')).toBe(3);
+    expect(count(bar.jobs, 'order-ticket')).toBe(1);
+    expect(count(bar.jobs, 'receipt')).toBe(0);
+    expect(new Set(till.jobs.map((job) => job.id)).size).toBe(till.jobs.length);
   });
 });

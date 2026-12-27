@@ -20,5 +20,10 @@
   "output.delivery": "{job} für Tisch {table} an {target}",
   "output.failed": "Fehlgeschlagen: {error}",
   "output.loadFailed": "Die Ausgabe-Einstellungen konnten nicht geladen werden.",
-  "output.saveFailed": "Die Regeln konnten nicht gespeichert werden. Bitte versuchen Sie es erneut."
+  "output.saveFailed": "Die Einstellungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+  "output.receipts": "Belege",
+  "output.receiptOnPay": "Beleg drucken, wenn eine Rechnung bezahlt wird",
+  "output.receiptOnNote": "Beleg drucken, wenn eine Rechnung notiert wird (später bezahlen)",
+  "output.receiptCopies": "Kopien eines Belegs",
+  "output.receiptFiscal": "Wo für jeden Verkauf ein Beleg ausgegeben werden muss, lassen Sie den Beleg beim Bezahlen eingeschaltet."
 }

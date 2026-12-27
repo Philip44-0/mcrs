@@ -20,5 +20,10 @@
   "output.delivery": "{job} for table {table} to {target}",
   "output.failed": "Failed: {error}",
   "output.loadFailed": "The output settings could not be loaded.",
-  "output.saveFailed": "The rules could not be saved. Please try again."
+  "output.saveFailed": "The settings could not be saved. Please try again.",
+  "output.receipts": "Receipts",
+  "output.receiptOnPay": "Print a receipt when a bill is paid",
+  "output.receiptOnNote": "Print a receipt when a bill is noted (pay later)",
+  "output.receiptCopies": "Copies of a receipt",
+  "output.receiptFiscal": "Where you must hand out a receipt for every sale, keep the receipt for paying on."
 }

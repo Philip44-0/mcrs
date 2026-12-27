@@ -26,7 +26,8 @@ const admin = { roles: ['admin'] };
  * `orders.bill.paid` or `orders.bill.noted` (a `receipt`), makes a job per target according to the routing rules (global
  * setting `rules`) and hands it to the targets (`output.target@1`, several allowed, and the lists of
  * `output.targets@1`, read anew for every job). Delivery runs
- * after the order is saved and never holds it up: a target that fails is logged and listed for the
+ * after the order is saved and never holds it up. Whether paying or noting prints a receipt, and how
+ * many copies, are the settings `receiptOnPay`, `receiptOnNote` and `receiptCopies`. Delivery: a target that fails is logged and listed for the
  * admins, the others still get their jobs.
  *
  * Admin routes: `GET /api/output/targets` (the registered targets) and `GET /api/output/deliveries`
@@ -89,47 +90,58 @@ const output: ServerModule = {
     ): Promise<void> => {
       const available = await targets();
       if (available.length === 0) return;
-      const rules = rulesOf(await settings.get(context.id));
+      const values = await settings.get(context.id);
+      let copies = 1;
+      if (type === 'receipt') {
+        // A bill that is paid or noted (spec 13.5): the admin may want no receipt, or several.
+        const wanted = base.payer === undefined ? 'receiptOnPay' : 'receiptOnNote';
+        if (values?.[wanted] === false) return;
+        copies = Number(values?.['receiptCopies'] ?? 1);
+        if (!Number.isInteger(copies) || copies < 1 || copies > 5) copies = 1;
+      }
       const lines = await withPaths(billLines);
-      const routes = route(type, lines, rules, available);
+      const routes = route(type, lines, rulesOf(values), available);
       if (routes.length === 0) return;
       const table = await tables.getTable(base.tableId).catch(() => null);
       const createdAt = new Date().toISOString();
 
+      // Every copy is a job of its own; the copies for one target are sent one after the other.
       await Promise.all(
         routes.map(async ({ target, lines: chosen }) => {
-          const job: OutputJob = {
-            id: randomUUID(),
-            type,
-            createdAt,
-            table: { id: base.tableId, label: table?.label ?? base.tableId },
-            billId: base.billId,
-            ...(base.orderId === undefined ? {} : { orderId: base.orderId }),
-            lines: chosen,
-            ...(base.totalCents === undefined ? {} : { totalCents: base.totalCents }),
-            ...(base.paidAt === undefined ? {} : { paidAt: base.paidAt }),
-            ...(base.payer === undefined ? {} : { payer: base.payer }),
-          };
-          const delivery: OutputDelivery = {
-            jobId: job.id,
-            type,
-            target: target.id,
-            tableLabel: job.table.label,
-            lineCount: chosen.length,
-            createdAt,
-            status: 'sent',
-          };
-          try {
-            await target.send(job);
-          } catch (error) {
-            delivery.status = 'failed';
-            delivery.error = error instanceof Error ? error.message : String(error);
-            context.log.warn(
-              `${type} for table ${job.table.label} to "${target.id}" failed: ${delivery.error}`,
-            );
+          for (let copy = 0; copy < copies; copy++) {
+            const job: OutputJob = {
+              id: randomUUID(),
+              type,
+              createdAt,
+              table: { id: base.tableId, label: table?.label ?? base.tableId },
+              billId: base.billId,
+              ...(base.orderId === undefined ? {} : { orderId: base.orderId }),
+              lines: chosen,
+              ...(base.totalCents === undefined ? {} : { totalCents: base.totalCents }),
+              ...(base.paidAt === undefined ? {} : { paidAt: base.paidAt }),
+              ...(base.payer === undefined ? {} : { payer: base.payer }),
+            };
+            const delivery: OutputDelivery = {
+              jobId: job.id,
+              type,
+              target: target.id,
+              tableLabel: job.table.label,
+              lineCount: chosen.length,
+              createdAt,
+              status: 'sent',
+            };
+            try {
+              await target.send(job);
+            } catch (error) {
+              delivery.status = 'failed';
+              delivery.error = error instanceof Error ? error.message : String(error);
+              context.log.warn(
+                `${type} for table ${job.table.label} to "${target.id}" failed: ${delivery.error}`,
+              );
+            }
+            deliveries.unshift(delivery);
+            deliveries.splice(KEEP_DELIVERIES);
           }
-          deliveries.unshift(delivery);
-          deliveries.splice(KEEP_DELIVERIES);
         }),
       );
       live?.publish('output.changed', null, { roles: ['admin'] });

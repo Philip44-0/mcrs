@@ -18,10 +18,27 @@ import {
 } from '@mcrs/shared';
 import { debounceTime, firstValueFrom } from 'rxjs';
 
+interface Receipts {
+  receiptOnPay: boolean;
+  receiptOnNote: boolean;
+  receiptCopies: number;
+}
+
+const RECEIPTS: Receipts = { receiptOnPay: true, receiptOnNote: true, receiptCopies: 1 };
+
+/** The receipt settings in saved values; what is missing is the default. */
+function receiptsOf(values: Record<string, unknown>): Receipts {
+  return {
+    receiptOnPay: values['receiptOnPay'] !== false,
+    receiptOnNote: values['receiptOnNote'] !== false,
+    receiptCopies: typeof values['receiptCopies'] === 'number' ? values['receiptCopies'] : 1,
+  };
+}
+
 /**
  * `/admin/output` (spec 13.5): the installed targets (printers, displays), the routing rules (global
- * setting `rules` of the module) and the latest deliveries with their failures. The deliveries update
- * live (`output.changed`).
+ * setting `rules` of the module), when a receipt is printed, and the latest deliveries with their
+ * failures. The deliveries update live (`output.changed`).
  */
 @Component({
   selector: 'mcrs-output-page',
@@ -134,6 +151,43 @@ import { debounceTime, firstValueFrom } from 'rxjs';
       </section>
 
       <section class="mcrs-output-card">
+        <h2>{{ 'output.receipts' | t }}</h2>
+        <label class="mcrs-output-check">
+          <input
+            type="checkbox"
+            class="mcrs-output-on-pay"
+            [checked]="receipts().receiptOnPay"
+            [disabled]="saving()"
+            (change)="setReceipts({ receiptOnPay: $any($event.target).checked }, $event)"
+          />
+          {{ 'output.receiptOnPay' | t }}
+        </label>
+        <p class="mcrs-output-hint mcrs-output-fiscal">{{ 'output.receiptFiscal' | t }}</p>
+        <label class="mcrs-output-check">
+          <input
+            type="checkbox"
+            class="mcrs-output-on-note"
+            [checked]="receipts().receiptOnNote"
+            [disabled]="saving()"
+            (change)="setReceipts({ receiptOnNote: $any($event.target).checked }, $event)"
+          />
+          {{ 'output.receiptOnNote' | t }}
+        </label>
+        <label class="mcrs-output-check">
+          {{ 'output.receiptCopies' | t }}
+          <select
+            class="mcrs-output-copies"
+            [disabled]="saving()"
+            (change)="setReceipts({ receiptCopies: +$any($event.target).value }, $event)"
+          >
+            @for (n of copyChoices; track n) {
+              <option [value]="n" [selected]="n === receipts().receiptCopies">{{ n }}</option>
+            }
+          </select>
+        </label>
+      </section>
+
+      <section class="mcrs-output-card">
         <h2>{{ 'output.deliveries' | t }}</h2>
         @if (deliveries().length === 0) {
           <p class="mcrs-output-hint">{{ 'output.noDeliveries' | t }}</p>
@@ -228,6 +282,25 @@ import { debounceTime, firstValueFrom } from 'rxjs';
       font: inherit;
       cursor: pointer;
     }
+    .mcrs-output-check {
+      display: flex;
+      align-items: center;
+      gap: var(--mcrs-space-2);
+      min-height: var(--mcrs-tap-target);
+    }
+    .mcrs-output-check input {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+    .mcrs-output-check select {
+      min-width: 4rem;
+      min-height: var(--mcrs-tap-target);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-bg);
+      color: var(--mcrs-color-text);
+      font: inherit;
+    }
     .mcrs-output-new {
       display: flex;
       flex-wrap: wrap;
@@ -273,6 +346,8 @@ export class OutputPage implements OnInit {
   private readonly translate = inject(TranslateService);
 
   protected readonly jobTypes = OUTPUT_JOB_TYPES;
+  protected readonly copyChoices = [1, 2, 3, 4, 5];
+  protected readonly receipts = signal<Receipts>(RECEIPTS);
   protected readonly targets = signal<OutputTargetInfo[]>([]);
   protected readonly rules = signal<OutputRule[]>([]);
   protected readonly deliveries = signal<OutputDelivery[]>([]);
@@ -298,6 +373,7 @@ export class OutputPage implements OnInit {
       this.targets.set(targets.targets);
       this.newTarget.set(targets.targets[0]?.id ?? '');
       this.rules.set((settings.values['rules'] as OutputRule[] | undefined) ?? []);
+      this.receipts.set(receiptsOf(settings.values));
       await this.loadDeliveries();
     } catch {
       this.notice.set('output.loadFailed');
@@ -326,12 +402,35 @@ export class OutputPage implements OnInit {
     return this.save(this.rules().filter((_, i) => i !== index));
   }
 
-  private async save(rules: OutputRule[], after?: () => void): Promise<void> {
+  protected async setReceipts(change: Partial<Receipts>, event: Event): Promise<void> {
+    const before = this.receipts();
+    await this.save(this.rules(), undefined, { ...before, ...change });
+    // The control shows what is saved, also when saving did not work.
+    if (this.receipts() === before) {
+      const control = event.target as HTMLInputElement | HTMLSelectElement;
+      if (control instanceof HTMLSelectElement) control.value = String(before.receiptCopies);
+      else
+        control.checked = control.classList.contains('mcrs-output-on-pay')
+          ? before.receiptOnPay
+          : before.receiptOnNote;
+    }
+  }
+
+  /** Saves all settings of the module; the receipt ones only where they differ from the default. */
+  private async save(
+    rules: OutputRule[],
+    after?: () => void,
+    receipts = this.receipts(),
+  ): Promise<void> {
     this.saving.set(true);
     this.notice.set(null);
+    const changed = Object.fromEntries(
+      Object.entries(receipts).filter(([key, value]) => value !== RECEIPTS[key as keyof Receipts]),
+    );
     try {
-      const answer = await this.settings.save('output', { rules });
+      const answer = await this.settings.save('output', { rules, ...changed });
       this.rules.set((answer.values['rules'] as OutputRule[] | undefined) ?? []);
+      this.receipts.set(receiptsOf(answer.values));
       after?.();
     } catch {
       this.notice.set('output.saveFailed');
