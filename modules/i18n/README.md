@@ -12,6 +12,8 @@ Other languages and the language picker (spec 11.5). Client only; without it the
   also saved per user on the server, so it follows the person to another phone (spec 12.2); the
   language follows a copy that replaces it (a login, a change on another phone), and without a copy it
   is English.
+- **Admin default** (admin section **Default language**): the language of phones that did not choose,
+  and whether people may choose at all. When they may not, the section **Language** is not listed.
 - **Start:** the saved language is shown before the first page (after at most 3 s, English).
 - **Build:** `tools/gen-client-modules.mjs` copies the language files of the installed modules to
   `apps/client/src/i18n.generated/`, served as `i18n/<module>/<language>.json`.

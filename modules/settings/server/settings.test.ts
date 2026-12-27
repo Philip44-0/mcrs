@@ -53,6 +53,23 @@ const modules: InstalledModule[] = [
     config: { host: 'printer.local', port: 9100 },
   },
   {
+    id: 'theme',
+    manifest: {
+      id: 'theme',
+      name: 'Theme',
+      version: '1.0.0',
+      mcrs: '^1.0.0',
+      parts: ['client'],
+      configSchema: {
+        'x-public': true,
+        type: 'object',
+        properties: { defaultMode: { enum: ['system', 'light', 'dark'], default: 'system' } },
+        additionalProperties: false,
+      },
+    },
+    config: {},
+  },
+  {
     id: 'tables',
     manifest: { id: 'tables', name: 'Tables', version: '1.0.0', mcrs: '^1.0.0', parts: ['client'] },
     config: {},
@@ -440,6 +457,15 @@ describe('the module overview', () => {
         optional: [],
       },
       {
+        id: 'theme',
+        name: 'Theme',
+        version: '1.0.0',
+        parts: ['client'],
+        provides: [],
+        requires: [],
+        optional: [],
+      },
+      {
         id: 'tables',
         name: 'Tables',
         version: '1.0.0',
@@ -573,5 +599,26 @@ describe('feature switches (#233)', () => {
 
     expect((await call('GET', '_features', 'admin')).body.error?.code).toBeUndefined();
     expect((await call('GET', 'output', 'admin')).body.moduleId).toBe('output');
+  });
+});
+
+describe('public settings (#245)', () => {
+  it('gives everybody the settings of the modules that mark them public, and no others', async () => {
+    const { call } = await start();
+    await call('PUT', 'theme', 'admin', { values: { defaultMode: 'dark' } });
+    await call('PUT', 'output', 'admin', { values: { host: 'secret.local' } });
+
+    const answer = await call('GET', '_public');
+
+    expect(answer.status).toBe(200);
+    expect(answer.body).toEqual({ modules: { theme: { defaultMode: 'dark' } } });
+  });
+
+  it('refuses a value the schema does not know', async () => {
+    const { call } = await start();
+
+    expect((await call('PUT', 'theme', 'admin', { values: { defaultMode: 'pink' } })).status).toBe(
+      400,
+    );
   });
 });

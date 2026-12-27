@@ -1,7 +1,17 @@
-import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injectable,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  AdminDefaults,
   CLIENT_MODULES,
+  GlobalSettings,
   DeviceSettings,
   TranslatePipe,
   TranslateService,
@@ -42,23 +52,40 @@ export class LanguageService {
   readonly language = signal('en');
   readonly loading = signal(false);
 
+  private readonly defaults = inject(AdminDefaults);
+
   constructor() {
     // The copy of this device is replaced when the person logs in, or changes it on another phone
-    // (#237): the language follows it, and no copy means English.
+    // (#237); the admin's default arrives, or changes (spec 11.5).
     this.settings.changes.pipe(takeUntilDestroyed()).subscribe((id) => {
-      if (id !== 'i18n') return;
-      const saved = this.settings.get<{ language?: unknown }>('i18n')?.language;
-      const wanted = typeof saved === 'string' && saved in LANGUAGES ? saved : 'en';
-      if (wanted !== this.language()) void this.show(wanted);
+      if (id === 'i18n') this.follow();
+    });
+    effect(() => {
+      this.defaults.of('i18n');
+      untracked(() => this.follow());
     });
   }
 
-  /** Shows the saved language when the app starts (English after a short wait at most). */
-  async start(): Promise<void> {
+  /** The choice of the person while the admin allows one, else the admin's default, else English. */
+  private wanted(): string {
     const saved = this.settings.get<{ language?: unknown }>('i18n')?.language;
-    if (typeof saved !== 'string' || saved === 'en' || !(saved in LANGUAGES)) return;
+    const choice = this.defaults.allowsChoice('i18n') ? saved : undefined;
+    const language = choice ?? this.defaults.of('i18n')['defaultLanguage'];
+    return typeof language === 'string' && language in LANGUAGES ? language : 'en';
+  }
+
+  private follow(): void {
+    const wanted = this.wanted();
+    if (wanted !== this.language()) void this.show(wanted);
+  }
+
+  /** Shows the language when the app starts (English after a short wait at most). */
+  async start(): Promise<void> {
+    await this.defaults.ensure();
+    const wanted = this.wanted();
+    if (wanted === 'en' || wanted === this.language()) return;
     await Promise.race([
-      this.show(saved),
+      this.show(wanted),
       new Promise<void>((resolve) => setTimeout(resolve, START_WAIT_MS)),
     ]);
   }
@@ -136,4 +163,103 @@ export class LanguageService {
 export class LanguageSection {
   protected readonly service = inject(LanguageService);
   protected readonly languages = Object.entries(LANGUAGES).map(([code, name]) => ({ code, name }));
+}
+
+/** The admin's section: the language of phones that did not choose, and whether they may. */
+@Component({
+  selector: 'mcrs-i18n-default-section',
+  imports: [TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <label class="mcrs-i18n-field">
+      {{ 'i18n.defaultLanguage' | t }}
+      <select
+        class="mcrs-i18n-default"
+        (change)="save({ defaultLanguage: $any($event.target).value })"
+      >
+        @for (entry of languages; track entry.code) {
+          <option [value]="entry.code" [selected]="entry.code === defaultLanguage()">
+            {{ entry.name }}
+          </option>
+        }
+      </select>
+    </label>
+    <label class="mcrs-i18n-check">
+      <input
+        type="checkbox"
+        class="mcrs-i18n-allow"
+        [checked]="allowChoice()"
+        (change)="save({ allowChoice: $any($event.target).checked })"
+      />
+      {{ 'i18n.allowChoice' | t }}
+    </label>
+    @if (failed()) {
+      <p class="mcrs-i18n-error" role="alert">{{ 'i18n.saveFailed' | t }}</p>
+    }
+  `,
+  styles: `
+    :host {
+      display: grid;
+      gap: var(--mcrs-space-3);
+    }
+    .mcrs-i18n-field {
+      display: grid;
+      gap: var(--mcrs-space-1);
+      font-weight: 600;
+    }
+    select {
+      min-height: var(--mcrs-tap-target);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+      color: var(--mcrs-color-text);
+      font: inherit;
+    }
+    .mcrs-i18n-check {
+      display: flex;
+      align-items: center;
+      gap: var(--mcrs-space-2);
+      min-height: var(--mcrs-tap-target);
+    }
+    .mcrs-i18n-error {
+      margin: 0;
+      color: var(--mcrs-color-danger);
+    }
+  `,
+})
+export class LanguageDefaultSection {
+  private readonly settings = inject(GlobalSettings);
+  private readonly defaults = inject(AdminDefaults);
+  protected readonly languages = Object.entries(LANGUAGES).map(([code, name]) => ({ code, name }));
+  protected readonly failed = signal(false);
+  protected readonly defaultLanguage = signal('en');
+  protected readonly allowChoice = signal(true);
+
+  constructor() {
+    void this.settings.get('i18n').then(
+      ({ values }) => this.show(values),
+      () => this.failed.set(true),
+    );
+  }
+
+  private show(values: Record<string, unknown>): void {
+    const language = values['defaultLanguage'];
+    this.defaultLanguage.set(typeof language === 'string' ? language : 'en');
+    this.allowChoice.set(values['allowChoice'] !== false);
+  }
+
+  protected async save(change: { defaultLanguage?: string; allowChoice?: boolean }): Promise<void> {
+    this.failed.set(false);
+    try {
+      const answer = await this.settings.save('i18n', {
+        defaultLanguage: this.defaultLanguage(),
+        allowChoice: this.allowChoice(),
+        ...change,
+      });
+      this.show(answer.values);
+      await this.defaults.load();
+    } catch {
+      this.failed.set(true);
+    }
+  }
 }

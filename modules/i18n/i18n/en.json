@@ -1,3 +1,7 @@
 {
-  "i18n.title": "Language"
+  "i18n.title": "Language",
+  "i18n.defaultTitle": "Default language",
+  "i18n.defaultLanguage": "Language of phones that did not choose",
+  "i18n.allowChoice": "Everybody may choose their own",
+  "i18n.saveFailed": "The setting could not be saved."
 }

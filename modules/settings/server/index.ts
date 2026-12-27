@@ -162,6 +162,22 @@ const settings: ServerModule = {
         optional: [...(manifest.optional ?? [])],
       })),
     };
+    // What phones need before anybody logs in (spec 12.2): the settings of the modules whose
+    // configSchema says "x-public". Such a module must keep nothing secret in its settings.
+    context.routes.add({
+      method: 'GET',
+      path: '/_public',
+      access: 'public',
+      handler: async (_request, response) => {
+        const modules: Record<string, Record<string, unknown>> = {};
+        for (const module of context.modules) {
+          const schema = module.manifest.configSchema as Record<string, unknown> | undefined;
+          if (schema?.['x-public'] === true) modules[module.id] = (await read(module)).values;
+        }
+        response.json({ modules });
+      },
+    });
+
     context.routes.add({
       method: 'GET',
       path: '/_modules',

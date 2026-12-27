@@ -110,6 +110,12 @@ or on a phone that was cleared, gets their theme, language and feature choices b
 - Before the login answers, the phone's copy is used, so there is no flash of the wrong theme and the
   app works offline.
 
+## Public settings
+
+A module whose `configSchema` says `"x-public": true` (theme, i18n) has its saved settings given to
+everybody by `GET /api/settings/_public`, also before the login, so keep nothing secret there.
+Phones read them with `AdminDefaults` from `@mcrs/core-client`.
+
 ## The page
 
 - Sections are accordions (`<details>`), closed at first; several can be open at once. A section's

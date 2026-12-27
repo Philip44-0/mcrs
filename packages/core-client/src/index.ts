@@ -32,6 +32,7 @@ export { TRANSLATIONS, TranslatePipe, TranslateService, provideTranslations } fr
 export type { TranslateParams, Translations } from './translate';
 export { DeviceSettings, GlobalSettings, deviceSettingsKey } from './settings-store';
 export { PersonalSettings, personalSettingsIds } from './personal-settings';
+export { AdminDefaults, DEFAULTS_KEY } from './admin-defaults';
 export { FEATURES, FEATURE_CHOICES_ID, FeatureFlags, provideFeature } from './features';
 export type { FeatureDef } from './features';
 export { DIALOG_DATA, DIALOG_REF, DIALOG_SERVICE } from './dialog';
