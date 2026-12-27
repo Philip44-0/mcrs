@@ -113,3 +113,54 @@ describe('the theme module', () => {
     expect(entry?.useValue?.scope).toBe('user');
   });
 });
+
+describe('the admin default of the appearance (#245)', () => {
+  afterEach(() => {
+    localStorage.clear();
+    html().removeAttribute('data-theme');
+  });
+
+  const set = (values: object) =>
+    localStorage.setItem('mcrs.defaults', JSON.stringify({ theme: values }));
+
+  it('applies to a phone that chose nothing', () => {
+    set({ defaultMode: 'dark' });
+    const { radios } = render();
+
+    expect(html().getAttribute('data-theme')).toBe('dark');
+    expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+  });
+
+  it('gives way to the choice of the phone while choosing is allowed', () => {
+    set({ defaultMode: 'dark' });
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'light' }));
+    render();
+
+    expect(html().getAttribute('data-theme')).toBe('light');
+  });
+
+  it('wins over the choice when choosing is not allowed', () => {
+    set({ defaultMode: 'dark', allowChoice: false });
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'light' }));
+    render();
+
+    expect(html().getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('is applied by the boot script before the app starts, in all these cases', () => {
+    const run = (values: object, choice?: string) => {
+      html().removeAttribute('data-theme');
+      localStorage.clear();
+      set(values);
+      if (choice) localStorage.setItem(KEY, JSON.stringify({ mode: choice }));
+      new Function(boot)();
+      return html().getAttribute('data-theme');
+    };
+
+    expect(run({ defaultMode: 'dark' })).toBe('dark');
+    expect(run({ defaultMode: 'dark' }, 'light')).toBe('light');
+    expect(run({ defaultMode: 'dark' }, 'system')).toBeNull();
+    expect(run({ defaultMode: 'dark', allowChoice: false }, 'light')).toBe('dark');
+    expect(run({ allowChoice: false }, 'light')).toBeNull();
+  });
+});

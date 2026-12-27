@@ -29,6 +29,9 @@ describe('the HTTP client of the app', () => {
     TestBed.inject(ApplicationInitStatus);
     for (const request of TestBed.inject(HttpTestingController).match('/api/auth/me'))
       request.flush(null);
+    // So are the admin's defaults for theme and language (#245).
+    for (const request of TestBed.inject(HttpTestingController).match('/api/settings/_public'))
+      request.flush({ modules: {} });
   });
 
   afterEach(() => {

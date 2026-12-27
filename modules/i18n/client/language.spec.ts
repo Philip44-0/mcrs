@@ -162,4 +162,35 @@ describe('the i18n module', () => {
       ['Deutsch', 'false'],
     ]);
   });
+
+  describe('the admin default of the language (#245)', () => {
+    const set = (values: object) =>
+      localStorage.setItem('mcrs.defaults', JSON.stringify({ i18n: values }));
+    const shown = async (choice?: string) => {
+      if (choice) localStorage.setItem('mcrs.settings.i18n', JSON.stringify({ language: choice }));
+      const { service } = start();
+      await service.start();
+      return service.language();
+    };
+
+    it('is shown on a phone that chose nothing', async () => {
+      set({ defaultLanguage: 'de' });
+      expect(await shown()).toBe('de');
+    });
+
+    it('gives way to the choice of the phone while choosing is allowed', async () => {
+      set({ defaultLanguage: 'de' });
+      expect(await shown('en')).toBe('en');
+    });
+
+    it('wins over the choice when choosing is not allowed', async () => {
+      set({ defaultLanguage: 'de', allowChoice: false });
+      expect(await shown('en')).toBe('de');
+    });
+
+    it('is English when there are no texts for it', async () => {
+      set({ defaultLanguage: 'xx' });
+      expect(await shown()).toBe('en');
+    });
+  });
 });

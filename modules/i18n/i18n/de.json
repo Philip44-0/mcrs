@@ -1,3 +1,7 @@
 {
-  "i18n.title": "Sprache"
+  "i18n.title": "Sprache",
+  "i18n.defaultTitle": "Standard-Sprache",
+  "i18n.defaultLanguage": "Sprache auf Handys ohne eigene Wahl",
+  "i18n.allowChoice": "Alle dürfen selbst wählen",
+  "i18n.saveFailed": "Die Einstellung konnte nicht gespeichert werden."
 }

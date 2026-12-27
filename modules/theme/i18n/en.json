@@ -2,5 +2,9 @@
   "theme.title": "Appearance",
   "theme.system": "System",
   "theme.light": "Light",
-  "theme.dark": "Dark"
+  "theme.dark": "Dark",
+  "theme.defaultTitle": "Default appearance",
+  "theme.defaultMode": "Appearance of phones that did not choose",
+  "theme.allowChoice": "Everybody may choose their own",
+  "theme.saveFailed": "The setting could not be saved."
 }

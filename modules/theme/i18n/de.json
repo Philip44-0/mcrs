@@ -2,5 +2,9 @@
   "theme.title": "Darstellung",
   "theme.system": "System",
   "theme.light": "Hell",
-  "theme.dark": "Dunkel"
+  "theme.dark": "Dunkel",
+  "theme.defaultTitle": "Standard-Darstellung",
+  "theme.defaultMode": "Darstellung auf Handys ohne eigene Wahl",
+  "theme.allowChoice": "Alle dürfen selbst wählen",
+  "theme.saveFailed": "Die Einstellung konnte nicht gespeichert werden."
 }

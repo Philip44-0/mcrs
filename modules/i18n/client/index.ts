@@ -1,7 +1,12 @@
 import { inject, provideAppInitializer } from '@angular/core';
-import { provideSettingsSection, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import {
+  AdminDefaults,
+  provideSettingsSection,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
 import en from '../i18n/en.json';
-import { LanguageSection, LanguageService } from './language';
+import { LanguageDefaultSection, LanguageSection, LanguageService } from './language';
 
 /**
  * The i18n module (spec 11.5): other languages for every module and a language picker in the
@@ -18,6 +23,16 @@ const i18n: ClientModule = {
       roles: [],
       component: LanguageSection,
       order: 5,
+      // Not listed when the admin fixed the language.
+      available: () => inject(AdminDefaults).allowsChoice('i18n'),
+    }),
+    provideSettingsSection({
+      id: 'i18n.default',
+      titleKey: 'i18n.defaultTitle',
+      scope: 'global',
+      roles: ['admin'],
+      component: LanguageDefaultSection,
+      order: 905,
     }),
     provideTranslations(en),
   ],
