@@ -6,6 +6,7 @@ import {
   type BaseRecord,
   type CollectionDef,
   type LiveProvider,
+  type SettingsProvider,
   type StorageProvider,
   type TillClosing,
   type TillClosingCheck,
@@ -57,17 +58,19 @@ const admin = { roles: ['admin'] };
  * Closing the till (Kassenabschluss, spec 13.10), for admins. A closing ends a period: the sales
  * until then belong to it, the reports can show it, and the next period starts.
  *
- * `POST /api/till/closings` `{ force? }`:
+ * `POST /api/till/closings` `{ force? }` (`force` is refused with 403 `till.forceNotAllowed` when the
+ * admin switched `allowForce` off):
  * 1. runs the guards `till.closing` (a check, nothing is written yet; they get the period that ends
  *    now): `orders` refuses while bills are open (409 `orders.openBills` with the tables), unless
  *    `force`;
  * 2. backs up the database (`backup@1`, optional; a failure is 502 `till.backupFailed` and nothing
- *    is closed; without it the closing records `backup: null`);
+ *    is closed; without it, or when the admin switched `backupOnClose` off, the closing records
+ *    `backup: null`);
  * 3. runs the guards again and stores the closing in one transaction, with the `figures` they added
  *    (for example the cancellations of the period), then announces `till.closed`
  *    (the kitchen display clears its tickets) and, with `live@1`, `till.changed` to admins.
  *
- * `GET /api/till/closings` → `{ closings, since }`: the latest closings, newest first, and when
+ * `GET /api/till/closings` → `{ closings, since, allowForce, backupOnClose }`: the latest closings, newest first, and when
  * the current period started (`null`: never closed). Menu, users, tables and bills stay as they are.
  */
 const till: ServerModule = {
@@ -75,6 +78,15 @@ const till: ServerModule = {
     const storage = context.capabilities.get<StorageProvider>('storage@1');
     const backup = context.capabilities.tryGet<BackupProvider>('backup@1');
     const live = context.capabilities.tryGet<LiveProvider>('live@1');
+    const settings = context.capabilities.tryGet<SettingsProvider>('settings@1');
+    /** The settings as they are now; without a settings module both are on. */
+    const rules = async () => {
+      const values = (await settings?.get('till')) ?? {};
+      return {
+        allowForce: values['allowForce'] !== false,
+        backupOnClose: values['backupOnClose'] !== false,
+      };
+    };
     await storage.defineCollection(CLOSINGS);
     const closings = () => storage.collection<ClosingRecord>(CLOSINGS.name);
 
@@ -84,7 +96,11 @@ const till: ServerModule = {
       access: admin,
       handler: async (_request, response) => {
         const list = await closings().list({ orderBy: [['to', 'desc']], limit: LIST_LIMIT });
-        response.json({ closings: list.map(view), since: list[0]?.to ?? null });
+        response.json({
+          closings: list.map(view),
+          since: list[0]?.to ?? null,
+          ...(await rules()),
+        });
       },
     });
 
@@ -98,6 +114,13 @@ const till: ServerModule = {
           throw new ApiError(400, 'till.invalid', '"force" has to be true or false.');
         const force = body.force === true;
         const user = response.locals.user as AuthUser;
+        const { allowForce, backupOnClose } = await rules();
+        if (force && !allowForce)
+          throw new ApiError(
+            403,
+            'till.forceNotAllowed',
+            'The till cannot be closed while bills are open.',
+          );
 
         // The period that ends now: from the closing before. A closing at the same time (two admins)
         // is noticed below, inside the transaction.
@@ -114,7 +137,7 @@ const till: ServerModule = {
         await storage.transaction((tx) => context.hooks.runGuards('till.closing', checkOf(), tx));
 
         let file: string | null = null;
-        if (backup !== undefined) {
+        if (backup !== undefined && backupOnClose) {
           try {
             file = (await backup.backUp()).file;
           } catch (error) {

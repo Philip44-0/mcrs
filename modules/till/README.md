@@ -13,6 +13,10 @@ The admin home page has an entry **Close the till** (`/admin/till`).
    the guests pay, and close again.
 3. Done: the page shows the backup's name. The kitchen display starts empty.
 
+Admins change two things on the settings page under **Close the till**: whether the till may be closed
+while bills are open (off: every bill has to be paid or noted first, 403 `till.forceNotAllowed`), and
+whether a backup is made (on by default; the backup protects the data).
+
 Menu, users, tables, settings and bills stay as they are. Below the button the page lists the
 closings, newest first: the period, who closed, bills that stayed open, the backup, and what other
 modules add to it: the reports module a link **Report** to the reports of exactly that period, the
@@ -42,7 +46,7 @@ knows no module that does.
 
 | Request                   | Answer                                                                           |
 | ------------------------- | -------------------------------------------------------------------------------- |
-| `GET /api/till/closings`  | `{ closings, since }`: the last 100, newest first; `since` = period start        |
+| `GET /api/till/closings`  | `{ closings, since, allowForce, backupOnClose }`, newest first                   |
 | `POST /api/till/closings` | 201 `{ closing }`, 409 from a guard, 502 `till.backupFailed`, 400 `till.invalid` |
 
 Admins only. The body of `POST` is `{ force?: boolean }`. A closing (`TillClosing` in

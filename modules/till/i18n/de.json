@@ -2,7 +2,7 @@
   "till.title": "Kassenabschluss",
   "till.since": "Aktueller Zeitraum seit {time}",
   "till.neverClosed": "Es gab noch keinen Kassenabschluss.",
-  "till.hint": "Der Kassenabschluss beendet den aktuellen Zeitraum, zum Beispiel am Ende des Tages: Es wird eine Sicherung erstellt, die Küchenanzeige beginnt leer, und die Umsätze bis jetzt sind in den Berichten als ein Zeitraum zu sehen. Speisekarte, Benutzer und Tische bleiben, wie sie sind.",
+  "till.hint": "Der Kassenabschluss beendet den aktuellen Zeitraum, zum Beispiel am Ende des Tages: Die Küchenanzeige beginnt leer, und die Umsätze bis jetzt sind in den Berichten als ein Zeitraum zu sehen. Speisekarte, Benutzer und Tische bleiben, wie sie sind.",
   "till.close": "Kassenabschluss",
   "till.confirm": "Jetzt den Kassenabschluss machen? Zuerst wird eine Sicherung erstellt.",
   "till.closeNow": "Kassenabschluss jetzt",
@@ -20,5 +20,12 @@
   "till.stayedOpen": "Rechnungen, die offen blieben: {count}",
   "till.backup": "Sicherung: {file}",
   "till.noBackup": "Keine Sicherung",
-  "till.until": "Bis {time}"
+  "till.until": "Bis {time}",
+  "till.allowForce": "Abschließen erlauben, solange Rechnungen offen sind",
+  "till.backupOnClose": "Beim Abschluss eine Sicherung erstellen",
+  "till.settingsFailed": "Die Einstellungen konnten nicht geladen oder gespeichert werden.",
+  "till.forceNotAllowed": "Jede Rechnung muss bezahlt oder notiert sein, bevor die Kasse abgeschlossen werden kann.",
+  "till.confirmNoBackup": "Jetzt den Kassenabschluss machen? Es wird keine Sicherung erstellt.",
+  "till.closedBackupOff": "Die Kasse ist abgeschlossen. Wie eingestellt wurde keine Sicherung erstellt.",
+  "till.openBillsBlocked": "Es sind noch Rechnungen offen an: {tables}."
 }
