@@ -47,6 +47,11 @@ export interface EventPayloads {
   'orders.order.cancelled': OrderCancelled;
   /** After the till was closed (spec 13.10), for example to clear the kitchen display. */
   'till.closed': TillClosing;
+  /** The closing report of this closing is to be printed (spec 13.10). */
+  'till.report.requested': TillClosing;
+  /** An automatic backup was made, or failed (spec 13.10). */
+  'till.backup.done': { file: string };
+  'till.backup.failed': { error: string };
 }
 
 /** Guard name -> payload that is passed to the guards. */

@@ -28,6 +28,8 @@ Renaming a printer changes its target name: change its rules on `/admin/output` 
   bill. The same item from several orders is one line. Amounts use a comma in German.
 - Code page WPC1252 (umlauts, ß, €); other characters print as `?`. A partial cut follows each job.
 
+It also prints the closing report of the till (58 or 80 mm).
+
 ## When printing fails
 
 A job fails when no address is set, the printer is not reachable, or it does not take the job within

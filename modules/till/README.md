@@ -22,6 +22,18 @@ closings, newest first: the period, who closed, bills that stayed open, the back
 modules add to it: the reports module a link **Report** to the reports of exactly that period, the
 cancellations module the pieces cancelled in it, their value and a link **Cancellations** to them.
 
+## Closing report
+
+Every closing has a number ("Closing no. 12") and keeps what the sales of its period were at that
+moment. It is printed after closing (setting **Print the closing report**), and on each closing
+there are **Print** and downloads as text, CSV and JSON.
+
+## Automatic backup
+
+Set a time under **Settings → Close the till** to back up daily, and how many of these copies to keep
+(default 30). Only automatic copies (`mcrs-auto-…`) are ever deleted. A server that was off at that
+time makes the backup at its next start. A failure is shown on **Close the till**.
+
 ## How the other modules take part
 
 The till never touches another module's data. Each module joins in only if it is installed:

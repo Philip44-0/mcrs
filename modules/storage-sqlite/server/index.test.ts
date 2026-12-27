@@ -106,6 +106,26 @@ describe('the storage-sqlite module', () => {
     copy.close();
   });
 
+  it('names automatic backups apart and deletes only old automatic ones (#230)', async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), 'mcrs-module-'));
+    folders.push(folder);
+    const { context, provided } = contextFor({}, path.join(folder, 'data'));
+    await sqliteStorage.register(context);
+    await (provided.get('storage@1') as StorageProvider).migrate();
+    const backup = provided.get('backup@1') as BackupProvider;
+
+    const manual = await backup.backUp();
+    const auto: string[] = [];
+    for (let i = 0; i < 3; i++) auto.push((await backup.backUp({ automatic: true })).file);
+    expect(auto[0]).toMatch(/^mcrs-auto-\d{4}-\d\d-\d\d-\d{4}\.db$/);
+    expect(await backup.prune!(2)).toBe(1);
+
+    expect((await readdir(path.join(folder, 'backups'))).sort()).toEqual(
+      [manual.file, auto[1], auto[2]].sort(),
+    );
+    await sqliteStorage.stop!(context);
+  });
+
   it('offers no backup for a database in memory', async () => {
     const folder = await mkdtemp(path.join(tmpdir(), 'mcrs-module-'));
     folders.push(folder);

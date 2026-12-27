@@ -25,5 +25,7 @@
   "output.receiptOnPay": "Print a receipt when a bill is paid",
   "output.receiptOnNote": "Print a receipt when a bill is noted (pay later)",
   "output.receiptCopies": "Copies of a receipt",
-  "output.receiptFiscal": "Where you must hand out a receipt for every sale, keep the receipt for paying on."
+  "output.receiptFiscal": "Where you must hand out a receipt for every sale, keep the receipt for paying on.",
+  "output.job.closing-report": "Closing report",
+  "output.deliveryClosing": "{job} {table} to {target}"
 }

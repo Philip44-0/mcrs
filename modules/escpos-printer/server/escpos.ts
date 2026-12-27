@@ -1,17 +1,11 @@
-import { mergeLines, type OutputJob } from '@mcrs/shared';
+import { closingReport, mergeLines, type OutputJob, type PrintLine } from '@mcrs/shared';
 
 /** The paper widths the module knows (mm), with the characters per line in the normal font. */
 export const COLUMNS = { 58: 32, 80: 48 } as const;
 export type PaperWidth = keyof typeof COLUMNS;
 export type PrintLanguage = 'en' | 'de';
 
-/** One line on paper. `big`: double height and width (half as many characters fit). */
-export interface PrintLine {
-  text: string;
-  align?: 'left' | 'center';
-  bold?: boolean;
-  big?: boolean;
-}
+export type { PrintLine };
 
 export interface LayoutOptions {
   paperWidth: PaperWidth;
@@ -88,6 +82,14 @@ function money(cents: number, language: PrintLanguage): string {
 export function layout(job: OutputJob, options: LayoutOptions): PrintLine[] {
   const width = COLUMNS[options.paperWidth];
   const words = WORDS[options.language];
+  if (job.type === 'closing-report')
+    return job.closing === undefined
+      ? []
+      : closingReport(job.closing, {
+          language: options.language,
+          width,
+          timeZone: options.timeZone,
+        });
   const time = new Intl.DateTimeFormat(LOCALES[options.language], {
     dateStyle: job.type === 'receipt' ? 'short' : undefined,
     timeStyle: 'short',

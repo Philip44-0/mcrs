@@ -1,9 +1,10 @@
 {
   "id": "reports",
   "name": "Reports",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
+  "provides": [{ "name": "till.figures@1", "multi": true }],
   "requires": ["auth@1", "orders@1", "catalog@1"],
   "optional": ["settings@1"],
   "configSchema": {

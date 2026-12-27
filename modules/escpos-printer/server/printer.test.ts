@@ -118,7 +118,11 @@ describe('the ESC/POS printers', () => {
     });
     expect(provided).toEqual(['output.targets@1']);
     expect(await targets()).toEqual([
-      expect.objectContaining({ id: 'bar', kind: 'printer', accepts: ['order-ticket', 'receipt'] }),
+      expect.objectContaining({
+        id: 'bar',
+        kind: 'printer',
+        accepts: ['order-ticket', 'receipt', 'closing-report'],
+      }),
       expect.objectContaining({ id: 'kitchen', kind: 'printer' }),
     ]);
   });

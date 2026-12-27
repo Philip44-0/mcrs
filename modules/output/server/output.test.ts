@@ -387,3 +387,36 @@ describe('when a receipt is printed (#243)', () => {
     expect(new Set(till.jobs.map((job) => job.id)).size).toBe(till.jobs.length);
   });
 });
+
+describe('printing a closing report (#230)', () => {
+  const closing = { id: 'c1', number: 12, to: '2026-11-30T22:00:00.000Z' };
+  const printer = (id: string) =>
+    target(id, { accepts: ['order-ticket', 'receipt', 'closing-report'] });
+
+  async function print(rules: OutputRule[]) {
+    const bar = printer('bar');
+    const till = printer('till');
+    const screen = target('screen', { accepts: ['order-ticket'] });
+    const app = await start([bar, till, screen], rules);
+    app.events.scoped('till').emit('till.report.requested', closing as never);
+    await app.events.idle();
+    return { bar, till, screen, app };
+  }
+
+  it('goes to every printer that accepts it, also with rules for other jobs', async () => {
+    const { bar, till, screen, app } = await print([{ target: 'bar', job: 'order-ticket' }]);
+
+    expect(bar.jobs).toHaveLength(1);
+    expect(till.jobs[0]).toMatchObject({ type: 'closing-report', closing, lines: [] });
+    expect(screen.jobs).toEqual([]);
+    const deliveries = (await app.get('/deliveries')).body.deliveries;
+    expect(deliveries[0]).toMatchObject({ type: 'closing-report', tableLabel: '#12' });
+  });
+
+  it('goes only where a rule for closing reports sends it', async () => {
+    const { bar, till } = await print([{ target: 'till', job: 'closing-report' }]);
+
+    expect(till.jobs).toHaveLength(1);
+    expect(bar.jobs).toEqual([]);
+  });
+});

@@ -27,5 +27,16 @@
   "till.forceNotAllowed": "Jede Rechnung muss bezahlt oder notiert sein, bevor die Kasse abgeschlossen werden kann.",
   "till.confirmNoBackup": "Jetzt den Kassenabschluss machen? Es wird keine Sicherung erstellt.",
   "till.closedBackupOff": "Die Kasse ist abgeschlossen. Wie eingestellt wurde keine Sicherung erstellt.",
-  "till.openBillsBlocked": "Es sind noch Rechnungen offen an: {tables}."
+  "till.openBillsBlocked": "Es sind noch Rechnungen offen an: {tables}.",
+  "till.number": "Abschluss Nr. {number}",
+  "till.print": "Drucken",
+  "till.download": "Herunterladen:",
+  "till.printSent": "Der Bericht wurde an die Drucker gesendet.",
+  "till.printFailed": "Der Bericht konnte nicht an die Drucker gesendet werden.",
+  "till.autoBackup": "Automatische Sicherung täglich um {at}. Zuletzt: {last}",
+  "till.autoBackupNone": "Automatische Sicherung täglich um {at}. Noch keine.",
+  "till.autoBackupFailed": "Die letzte automatische Sicherung ist fehlgeschlagen: {reason}",
+  "till.printReport": "Abschlussbericht drucken",
+  "till.autoBackupAt": "Automatische Sicherung täglich um (leer: aus)",
+  "till.autoBackupKeep": "Anzahl automatischer Sicherungen, die bleiben"
 }

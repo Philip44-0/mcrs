@@ -37,6 +37,11 @@ On `/admin/output`, saved as global settings of the module:
 
 A receipt that is switched off is not printed later.
 
+## Closing reports
+
+The till's closing report is a job of its own (`closing-report`). Every printer that accepts it gets
+it; a rule `Closing report: everything to <printer>` limits it to that printer.
+
 ## Delivery
 
 After the order is saved, every target gets its job at the same time. A target that fails does not

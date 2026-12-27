@@ -76,6 +76,30 @@ const output: ServerModule = {
       }));
     };
 
+    /** Hands a job to its target and keeps how that went for the admins. */
+    const deliver = async (target: OutputTarget, job: OutputJob, lineCount: number) => {
+      const delivery: OutputDelivery = {
+        jobId: job.id,
+        type: job.type,
+        target: target.id,
+        tableLabel: job.table.label,
+        lineCount,
+        createdAt: job.createdAt,
+        status: 'sent',
+      };
+      try {
+        await target.send(job);
+      } catch (error) {
+        delivery.status = 'failed';
+        delivery.error = error instanceof Error ? error.message : String(error);
+        context.log.warn(
+          `${job.type} for table ${job.table.label} to "${target.id}" failed: ${delivery.error}`,
+        );
+      }
+      deliveries.unshift(delivery);
+      deliveries.splice(KEEP_DELIVERIES);
+    };
+
     const dispatch = async (
       type: OutputJobType,
       base: {
@@ -121,26 +145,7 @@ const output: ServerModule = {
               ...(base.paidAt === undefined ? {} : { paidAt: base.paidAt }),
               ...(base.payer === undefined ? {} : { payer: base.payer }),
             };
-            const delivery: OutputDelivery = {
-              jobId: job.id,
-              type,
-              target: target.id,
-              tableLabel: job.table.label,
-              lineCount: chosen.length,
-              createdAt,
-              status: 'sent',
-            };
-            try {
-              await target.send(job);
-            } catch (error) {
-              delivery.status = 'failed';
-              delivery.error = error instanceof Error ? error.message : String(error);
-              context.log.warn(
-                `${type} for table ${job.table.label} to "${target.id}" failed: ${delivery.error}`,
-              );
-            }
-            deliveries.unshift(delivery);
-            deliveries.splice(KEEP_DELIVERIES);
+            await deliver(target, job, chosen.length);
           }
         }),
       );
@@ -179,6 +184,39 @@ const output: ServerModule = {
         bill.lines,
       ),
     );
+
+    // The report of a closing of the till (spec 13.5, 13.10). Rules for this job choose the
+    // printers; without any, every target that accepts it gets it, also when other jobs have rules.
+    context.events.on('till.report.requested', async (closing) => {
+      const accepting = (await targets()).filter((t) => t.accepts.includes('closing-report'));
+      if (accepting.length === 0) return;
+      const rules = rulesOf(await settings.get(context.id)).filter(
+        (rule) => rule.job === 'closing-report',
+      );
+      const chosen =
+        rules.length === 0
+          ? accepting
+          : accepting.filter((t) => rules.some((rule) => rule.target === t.id));
+      const createdAt = new Date().toISOString();
+      await Promise.all(
+        chosen.map((target) =>
+          deliver(
+            target,
+            {
+              id: randomUUID(),
+              type: 'closing-report',
+              createdAt,
+              table: { id: '', label: `#${closing.number}` },
+              billId: '',
+              lines: [],
+              closing,
+            },
+            0,
+          ),
+        ),
+      );
+      live?.publish('output.changed', null, { roles: ['admin'] });
+    });
 
     context.routes.add({
       method: 'GET',

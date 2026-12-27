@@ -27,5 +27,16 @@
   "till.forceNotAllowed": "Every bill has to be paid or noted before the till can be closed.",
   "till.confirmNoBackup": "Close the till now? No backup is made.",
   "till.closedBackupOff": "The till is closed. No backup was made, as set.",
-  "till.openBillsBlocked": "Bills are still open at: {tables}."
+  "till.openBillsBlocked": "Bills are still open at: {tables}.",
+  "till.number": "Closing no. {number}",
+  "till.print": "Print",
+  "till.download": "Download:",
+  "till.printSent": "The report was sent to the printers.",
+  "till.printFailed": "The report could not be sent to the printers.",
+  "till.autoBackup": "Automatic backup daily at {at}. Last: {last}",
+  "till.autoBackupNone": "Automatic backup daily at {at}. None yet.",
+  "till.autoBackupFailed": "The last automatic backup failed: {reason}",
+  "till.printReport": "Print the closing report",
+  "till.autoBackupAt": "Automatic backup daily at (empty: off)",
+  "till.autoBackupKeep": "Automatic backups to keep"
 }

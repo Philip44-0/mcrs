@@ -2,13 +2,21 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   Injector,
   inject,
   signal,
   type OnInit,
 } from '@angular/core';
-import { SlotOutlet, TranslatePipe, tillClosingInjector } from '@mcrs/core-client';
-import type { TillClosing } from '@mcrs/shared';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  LiveService,
+  SlotOutlet,
+  TranslatePipe,
+  TranslateService,
+  tillClosingInjector,
+} from '@mcrs/core-client';
+import type { AutoBackupStatus, TillClosing } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
 
 const API = '/api/till/closings';
@@ -110,6 +118,20 @@ type Step =
         <p class="mcrs-till-error" role="alert">{{ error.key | t: error.params }}</p>
       }
 
+      @if (autoBackup(); as auto) {
+        <p class="mcrs-till-auto">
+          {{
+            (auto.lastGood ? 'till.autoBackup' : 'till.autoBackupNone')
+              | t: { at: auto.at!, last: auto.lastGood ? moment(auto.lastGood) : '' }
+          }}
+        </p>
+        @if (auto.lastError; as reason) {
+          <p class="mcrs-till-error mcrs-till-auto-error" role="alert">
+            {{ 'till.autoBackupFailed' | t: { reason } }}
+          </p>
+        }
+      }
+
       <h2>{{ 'till.closings' | t }}</h2>
       @if (closings().length === 0) {
         <p class="mcrs-till-empty">{{ 'till.none' | t }}</p>
@@ -117,6 +139,11 @@ type Step =
         <ul class="mcrs-till-list">
           @for (closing of closings(); track closing.id) {
             <li class="mcrs-till-closing">
+              @if (closing.number) {
+                <span class="mcrs-till-number">{{
+                  'till.number' | t: { number: closing.number }
+                }}</span>
+              }
               <span class="mcrs-till-period">
                 @if (closing.from === null) {
                   {{ 'till.until' | t: { time: moment(closing.to) } }}
@@ -140,6 +167,19 @@ type Step =
                 }
               </span>
               <mcrs-slot name="till.closing.figures" [injector]="injectorOf(closing)" />
+              <div class="mcrs-till-report">
+                <button type="button" class="mcrs-till-small" (click)="print(closing)">
+                  {{ 'till.print' | t }}
+                </button>
+                <span class="mcrs-till-download">
+                  {{ 'till.download' | t }}
+                  @for (format of formats; track format.id) {
+                    <a class="mcrs-till-small" [href]="reportUrl(closing, format.id)" download>{{
+                      format.label
+                    }}</a>
+                  }
+                </span>
+              </div>
               <mcrs-slot
                 class="mcrs-till-links"
                 name="till.closing.links"
@@ -232,8 +272,38 @@ type Step =
       border-radius: var(--mcrs-radius);
       background: var(--mcrs-color-surface);
     }
+    .mcrs-till-report,
+    .mcrs-till-download {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--mcrs-space-2);
+    }
+    .mcrs-till-small {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--mcrs-tap-target);
+      padding: 0 var(--mcrs-space-3);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+      color: var(--mcrs-color-text);
+      font: inherit;
+      text-decoration: none;
+    }
+    .mcrs-till-number {
+      font-weight: 700;
+    }
     .mcrs-till-period {
       font-weight: 600;
+    }
+    /* One line per module's figures. */
+    .mcrs-till-closing mcrs-slot[name='till.closing.figures'] {
+      display: flex;
+      flex-direction: column;
+    }
+    .mcrs-till-closing mcrs-slot[name='till.closing.figures'] > span {
+      display: block;
     }
     .mcrs-till-links {
       display: flex;
@@ -256,6 +326,38 @@ export class TillPage implements OnInit {
   /** Whether the admin lets the till be closed while bills are open. */
   protected readonly allowForce = signal(true);
   protected readonly backupOnClose = signal(true);
+  /** The automatic backup, while it is on. */
+  protected readonly autoBackup = signal<AutoBackupStatus | null>(null);
+  protected readonly formats = [
+    { id: 'txt', label: 'Text' },
+    { id: 'csv', label: 'CSV' },
+    { id: 'json', label: 'JSON' },
+  ];
+  private readonly translate = inject(TranslateService);
+
+  constructor() {
+    // A closing or an automatic backup elsewhere.
+    inject(LiveService)
+      .changes('till.changed')
+      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe(() => void this.load());
+  }
+
+  protected reportUrl(closing: TillClosing, format: string): string {
+    const language = this.translate.language();
+    return `${API}/${closing.id}/report?format=${format}&lang=${language}`;
+  }
+
+  protected async print(closing: TillClosing): Promise<void> {
+    this.notice.set(null);
+    this.error.set(null);
+    try {
+      await firstValueFrom(this.http.post(`${API}/${closing.id}/print`, null));
+      this.notice.set({ key: 'till.printSent' });
+    } catch {
+      this.error.set({ key: 'till.printFailed' });
+    }
+  }
   protected readonly step = signal<Step>({ kind: 'idle' });
   protected readonly notice = signal<{ key: string; params?: Record<string, string> } | null>(null);
   protected readonly error = signal<{ key: string; params?: Record<string, string> } | null>(null);
@@ -339,10 +441,12 @@ export class TillPage implements OnInit {
           since: string | null;
           allowForce?: boolean;
           backupOnClose?: boolean;
+          autoBackup?: AutoBackupStatus;
         }>(API),
       );
       this.allowForce.set(answer.allowForce !== false);
       this.backupOnClose.set(answer.backupOnClose !== false);
+      this.autoBackup.set(answer.autoBackup?.at ? answer.autoBackup : null);
       this.closings.set(answer.closings);
       this.since.set(answer.since);
     } catch {

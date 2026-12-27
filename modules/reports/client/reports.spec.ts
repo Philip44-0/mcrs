@@ -207,6 +207,7 @@ describe('the report link on a closing of the till (slot till.closing.links)', (
       from,
       to,
       closedBy: { id: '1', name: 'Anna' },
+      number: 1,
       openBills: 0,
       backup: null,
       figures: {},

@@ -5,6 +5,8 @@ import {
   Reject,
   type AuthProvider,
   type CatalogProvider,
+  type ClosingFiguresProvider,
+  type ClosingRevenue,
   type OrdersProvider,
   type Report,
 } from '@mcrs/shared';
@@ -96,6 +98,36 @@ const reports: ServerModule = {
       };
       return buildReport(bills, options, noted);
     };
+
+    // The figures of a closing of the till (spec 13.10): the sales of its period as they are then.
+    context.capabilities.provide<ClosingFiguresProvider>('till.figures@1', {
+      id: 'reports',
+      async figures({ from, to }): Promise<ClosingRevenue> {
+        const range = { from: from ?? new Date(0).toISOString(), to };
+        const sales = await report({ ...range, timeZone: 'UTC' });
+        const taken = new Map<string, number>();
+        for (const bill of await orders.listPaidBills(range))
+          taken.set(bill.paidBy, (taken.get(bill.paidBy) ?? 0) + bill.totalCents);
+        const takers = await Promise.all(
+          [...taken].map(async ([id, cents]) => ({
+            name: (await auth.findUser?.(id).catch(() => null))?.displayName ?? null,
+            cents,
+          })),
+        );
+        return {
+          bills: sales.bills,
+          pieces: sales.pieces,
+          revenueCents: sales.revenueCents,
+          categories: sales.categories.map((row) => ({ name: row.name, cents: row.revenueCents })),
+          takers: takers.sort((a, b) => b.cents - a.cents),
+          tips: {
+            totalCents: sales.tips.totalCents,
+            waiters: sales.tips.waiters.map((row) => ({ name: row.name, cents: row.tipCents })),
+          },
+          notedCents: sales.noted.reduce((sum, row) => sum + row.totalCents, 0),
+        };
+      },
+    });
 
     context.routes.add({
       method: 'GET',
