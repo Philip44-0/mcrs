@@ -38,6 +38,9 @@ network, `http://192.168.…` shows "Not available". The HTTPS options are a gui
 
 ## Offline queue
 
+The feature `pwa.offlineQueue` (default on, spec 11.7) switches it off: an order without an answer then
+stays on the bill with **Send again**. Orders that wait already still go out.
+
 When an order gets no answer (no connection, server down), it waits on the phone (IndexedDB) and is
 sent again by itself, with the same order id, so it is stored once:
 

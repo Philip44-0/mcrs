@@ -2,6 +2,7 @@ import { inject, provideAppInitializer } from '@angular/core';
 import { provideServiceWorker } from '@angular/service-worker';
 import {
   REQUEST_QUEUE,
+  provideFeature,
   provideSettingsSection,
   provideTranslations,
   type ClientModule,
@@ -42,6 +43,14 @@ const pwa: ClientModule = {
       order: 30,
     }),
     provideTranslations(en),
+    // Whether orders without an answer wait and go out by themselves (spec 13.8).
+    provideFeature({
+      id: 'pwa.offlineQueue',
+      titleKey: 'pwa.feature.queue',
+      descriptionKey: 'pwa.feature.queue.what',
+      groupKey: 'pwa.title',
+      defaultOn: true,
+    }),
   ],
 };
 

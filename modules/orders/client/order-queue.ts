@@ -25,8 +25,10 @@ export class OrderQueue {
   private readonly store = inject(BillStore);
   private readonly refusals = signal<Record<string, unknown>>({});
 
-  /** Whether orders without an answer are sent again by themselves. */
-  readonly available = this.queue !== null;
+  /** Whether an order without an answer is now sent again by itself. */
+  get available(): boolean {
+    return this.queue !== null && (this.queue.enabled?.() ?? true);
+  }
 
   constructor() {
     this.queue?.results

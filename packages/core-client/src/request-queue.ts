@@ -33,6 +33,11 @@ export interface QueueResult {
 export interface RequestQueue {
   /** What is waiting, oldest first. */
   readonly requests: Signal<readonly QueuedRequest[]>;
+  /**
+   * Whether new requests may be handed over; missing means yes. False when it is switched off (spec
+   * 13.8): what waits already is still sent.
+   */
+  enabled?(): boolean;
   /** Keeps a request and sends it again until the server answers. The same id twice is kept once. */
   enqueue(request: { id: string; url: string; body: unknown; label: string }): Promise<void>;
   /** Answers to queued requests, also to those kept from an earlier visit. */

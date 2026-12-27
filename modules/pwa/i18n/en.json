@@ -11,5 +11,7 @@
   "pwa.reload": "New version ready: reload",
   "pwa.upToDate": "The app is up to date.",
   "pwa.checkFailed": "Could not check for updates.",
-  "pwa.queue.title": "{count} order(s) waiting for the connection. Tap to send now."
+  "pwa.queue.title": "{count} order(s) waiting for the connection. Tap to send now.",
+  "pwa.feature.queue": "Send orders later",
+  "pwa.feature.queue.what": "An order that gets no answer waits and goes out by itself. Off: you press \"Send again\"."
 }

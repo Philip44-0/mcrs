@@ -15,6 +15,7 @@ import {
   type QueueResult,
   type QueuedRequest,
   type RequestQueue,
+  FeatureFlags,
 } from '@mcrs/core-client';
 import { Subject, firstValueFrom } from 'rxjs';
 
@@ -118,6 +119,12 @@ export class OfflineQueue implements RequestQueue {
   private running = false;
   readonly requests = this.list.asReadonly();
   readonly results = this.answers.asObservable();
+  private readonly flags = inject(FeatureFlags);
+
+  /** The feature `pwa.offlineQueue` (spec 11.7): off, nothing new is taken. */
+  enabled(): boolean {
+    return this.flags.on('pwa.offlineQueue');
+  }
 
   constructor() {
     const window = this.document.defaultView;
