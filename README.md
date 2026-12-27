@@ -12,7 +12,7 @@ A modular cash register and order system for clubs, voluntary fire brigades, res
 events. It runs on a PC or laptop on site; the waiters' phones are the order pads. Everything beyond
 a small skeleton is a replaceable module.
 
-> **Status:** version 1.12, all eleven milestones (M00 to M10) are done.
+> **Status:** version 1.13, all eleven milestones (M00 to M10) are done.
 > MCRS is not a certified fiscal cash register; check your local rules before using it for
 > commercial sales.
 
@@ -32,7 +32,9 @@ a small skeleton is a replaceable module.
   phone (feature switches), keep the quick notes and the discount rules, manage users and roles, the menu (categories, sub-categories, items with choices,
   prices, stock with sold-out), tables and settings; see reports per day, item, category, waiter and table
   (CSV and JSON export); cancel sent lines with a reason and a log; close the till at the end of the
-  day (backup first, the reports per closing); export and import the whole setup.
+  day (backup first, the reports per closing); export and import the whole setup. Many functions can be
+  set to fit the place: who may cancel or give discounts, receipts, the kitchen's late time, closing the
+  till, the default appearance and language.
 - Every phone follows changes live: a sold-out item is greyed out everywhere within moments.
 - A waiter's own settings (theme, language, which functions they use) are saved on the server and
   follow them to every phone they log in on.
