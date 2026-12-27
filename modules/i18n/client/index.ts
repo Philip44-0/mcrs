@@ -1,6 +1,7 @@
 import { inject, provideAppInitializer } from '@angular/core';
 import {
   AdminDefaults,
+  GlobalSettings,
   provideSettingsSection,
   provideTranslations,
   type ClientModule,
@@ -32,6 +33,11 @@ const i18n: ClientModule = {
       scope: 'global',
       roles: ['admin'],
       component: LanguageDefaultSection,
+      reset: async () => {
+        const defaults = inject(AdminDefaults);
+        await inject(GlobalSettings).reset('i18n');
+        await defaults.load();
+      },
       order: 905,
     }),
     provideTranslations(en),

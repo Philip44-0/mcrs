@@ -1,6 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject, signal, type OnInit } from '@angular/core';
-import { FeatureFlags, TranslatePipe, type FeatureDef } from '@mcrs/core-client';
+import {
+  DIALOG_SERVICE,
+  FeatureFlags,
+  TranslatePipe,
+  TranslateService,
+  type FeatureDef,
+} from '@mcrs/core-client';
 import type { FeatureSetting } from '@mcrs/shared';
+import { confirmReset } from './confirm-reset';
 
 /** The registered features, grouped as the settings page lists them (the group's own key, or the module id). */
 function grouped(
@@ -158,7 +165,7 @@ const STYLES = `
         type="button"
         class="mcrs-features-reset-all"
         [disabled]="!flags.hasChoices()"
-        (click)="flags.resetChoices()"
+        (click)="resetAll()"
       >
         {{ 'settings.features.resetAll' | t }}
       </button>
@@ -209,6 +216,18 @@ const STYLES = `
 })
 export class FeaturesDeviceSection {
   protected readonly flags = inject(FeatureFlags);
+  private readonly dialogs = inject(DIALOG_SERVICE, { optional: true });
+  private readonly translate = inject(TranslateService);
+
+  protected async resetAll(): Promise<void> {
+    const confirmed = await confirmReset(
+      this.dialogs,
+      this.translate,
+      this.translate.t('settings.features'),
+      'settings.reset.mine',
+    );
+    if (confirmed) this.flags.resetChoices();
+  }
 
   protected groups() {
     const allowed = this.flags.list().filter((feature) => this.flags.allowed(feature.id));

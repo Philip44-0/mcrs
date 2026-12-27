@@ -4,6 +4,7 @@ import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   CURRENT_USER,
+  DIALOG_SERVICE,
   LiveService,
   SETTINGS_SECTIONS,
   provideClientModules,
@@ -43,6 +44,10 @@ const demo: ClientModule = {
 
 const anna: AuthUser = { id: '1', username: 'anna', displayName: 'Anna', roles: ['admin'] };
 
+/** What the confirmation answers, and what it was asked. */
+let confirmed = true;
+const asked: unknown[] = [];
+
 async function render(component: Type<unknown>, decided: object) {
   TestBed.configureTestingModule({
     providers: [
@@ -51,6 +56,15 @@ async function render(component: Type<unknown>, decided: object) {
       provideHttpClientTesting(),
       { provide: CURRENT_USER, useValue: signal(anna) },
       { provide: LiveService, useValue: { changes: () => new Subject<string>() } },
+      {
+        provide: DIALOG_SERVICE,
+        useValue: {
+          confirm: (options: unknown) => {
+            asked.push(options);
+            return Promise.resolve(confirmed);
+          },
+        },
+      },
     ],
   });
   const fixture = TestBed.createComponent(component);
@@ -175,8 +189,15 @@ describe('setting every feature back to its default', () => {
     row('Clear all').querySelector<HTMLButtonElement>('[role="switch"]')!.click();
     await settle();
     expect(all().disabled).toBe(false);
+    confirmed = false;
     all().click();
     await settle();
+    expect(localStorage.getItem('mcrs.settings.features')).not.toBeNull(); // answered no
+
+    confirmed = true;
+    all().click();
+    await settle();
+    expect(asked).toHaveLength(2);
 
     expect([checked('Move'), checked('Clear all')]).toEqual(['true', 'false']);
     expect(localStorage.getItem('mcrs.settings.features')).toBeNull();

@@ -70,6 +70,13 @@ export class GlobalSettings {
     );
   }
 
+  /** Removes what an admin saved, so the module is back to its default (spec 12.2). */
+  reset(moduleId: string): Promise<GlobalSettingsAnswer> {
+    return firstValueFrom(
+      this.http.delete<GlobalSettingsAnswer>(`/api/settings/${encodeURIComponent(moduleId)}`),
+    );
+  }
+
   save(moduleId: string, values: Record<string, unknown>): Promise<GlobalSettingsAnswer> {
     return firstValueFrom(
       this.http.put<GlobalSettingsAnswer>(`/api/settings/${encodeURIComponent(moduleId)}`, {

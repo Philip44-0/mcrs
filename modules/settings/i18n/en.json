@@ -3,7 +3,7 @@
   "settings.open": "Settings",
   "settings.close": "Close the settings",
   "settings.empty": "There is nothing to set here.",
-  "settings.features": "Features",
+  "settings.features": "My Features",
   "settings.featuresAdmin": "Features: what is allowed",
   "settings.features.defaultIsOn": "Default: on",
   "settings.features.defaultIsOff": "Default: off",
@@ -30,5 +30,12 @@
   "settings.copied": "Copied",
   "settings.loading": "Loading…",
   "settings.modulesFailed": "The list of modules could not be loaded.",
-  "settings.modulesNote": "Modules are changed in mcrs.config.json, followed by a restart and a new client build."
+  "settings.modulesNote": "Modules are changed in mcrs.config.json, followed by a restart and a new client build.",
+  "settings.reset.all": "Set all to default",
+  "settings.reset.title": "Set \"{name}\" to default?",
+  "settings.reset.message": "What was set here is removed, and the defaults count again for everybody.",
+  "settings.reset.mine": "Your own choices are removed, and the defaults count again for you.",
+  "settings.reset.confirm": "Set to default",
+  "settings.reset.cancel": "Cancel",
+  "settings.reset.failed": "It could not be set back. Please try again."
 }

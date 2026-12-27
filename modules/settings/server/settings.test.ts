@@ -622,3 +622,44 @@ describe('public settings (#245)', () => {
     );
   });
 });
+
+describe('setting back to the default (DELETE)', () => {
+  it('removes what an admin saved and answers with the config block again', async () => {
+    const { call, published } = await start();
+    await call('PUT', 'output', 'admin', { values: { host: 'x' } });
+    published.length = 0;
+
+    const reset = await call('DELETE', 'output', 'admin');
+
+    expect(reset.status).toBe(200);
+    expect(reset.body).toEqual({
+      moduleId: 'output',
+      values: { host: 'printer.local', port: 9100 },
+      source: 'config',
+    });
+    expect((await call('GET', 'output', 'admin')).body.source).toBe('config');
+    expect(published).toEqual([{ topic: 'settings.changed', options: undefined }]);
+  });
+
+  it('is for admins, and only for modules with settings', async () => {
+    const { call } = await start();
+
+    expect((await call('DELETE', 'output', 'waiter')).status).toBe(403);
+    expect((await call('DELETE', 'tables', 'admin')).status).toBe(404);
+  });
+
+  it('forgets the decisions about features', async () => {
+    const { call, published } = await start();
+    await call('PUT', '_features', 'admin', {
+      features: { 'demo.move': { allowed: false, defaultOn: true } },
+    });
+    published.length = 0;
+
+    expect((await call('DELETE', '_features', 'waiter')).status).toBe(403);
+    const reset = await call('DELETE', '_features', 'admin');
+
+    expect(reset.body).toEqual({ features: {} });
+    expect((await call('GET', '_features', 'waiter')).body).toEqual({ features: {} });
+    expect(published).toEqual([{ topic: 'features.changed', options: undefined }]);
+  });
+});

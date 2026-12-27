@@ -1,16 +1,18 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
   CURRENT_USER,
+  DIALOG_SERVICE,
+  LIST_ROW,
   ShellComponent,
   provideClientModules,
   provideSettingsSection,
   provideTranslations,
   type ClientModule,
 } from '@mcrs/core-client';
-import type { AuthUser } from '@mcrs/shared';
+import type { AuthUser, ConfirmOptions } from '@mcrs/shared';
 import settings from './index';
 
 @Component({ selector: 'test-theme', template: '<p>theme choice</p>' })
@@ -212,5 +214,135 @@ describe('the settings page', () => {
 
     expect(titles()).toEqual([]);
     expect(page.textContent).toContain('There is nothing to set here.');
+  });
+});
+
+/** Stands in for the reorder module: one button that moves the row down. */
+@Component({
+  selector: 'test-down',
+  template: `<button type="button" class="down" (click)="row.move(row.index + 1)">down</button>`,
+})
+class MoveDown {
+  protected readonly row = inject(LIST_ROW);
+}
+const reorder: ClientModule = {
+  id: 'reorder',
+  slots: [{ slot: 'list.row.controls', component: MoveDown }],
+};
+
+describe('the order of the sections', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('can be changed with what is in list.row.controls, and is kept on this phone', async () => {
+    const { page, titles, harness } = await open(user(['admin']), [
+      settings,
+      contributors,
+      reorder,
+    ]);
+    expect(titles()).toEqual(['Theme', 'Printer', 'Counted', 'Modules']);
+
+    page.querySelector<HTMLButtonElement>('.down')!.click();
+    harness.detectChanges();
+    expect(titles()).toEqual(['Printer', 'Theme', 'Counted', 'Modules']);
+
+    TestBed.resetTestingModule();
+    const again = await open(user(['admin']), [settings, contributors, reorder]);
+    expect(again.titles()).toEqual(['Printer', 'Theme', 'Counted', 'Modules']);
+  });
+
+  it('has the arrow of the accordion after the controls, each row for itself', async () => {
+    const { page } = await open(user(['admin']), [settings, contributors, reorder]);
+    const rows = [...page.querySelectorAll('.mcrs-settings-row')];
+
+    expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      expect(row.querySelector(':scope > mcrs-slot')).not.toBeNull();
+      expect(row.querySelector('summary .mcrs-settings-chevron')).not.toBeNull();
+    }
+  });
+});
+
+describe('setting a section back to its default', () => {
+  let resets = 0;
+  const resettable: ClientModule = {
+    id: 'resettable',
+    providers: [
+      provideTranslations({ 'demo.kitchen': 'Kitchen' }),
+      provideSettingsSection({
+        id: 'demo.kitchen',
+        titleKey: 'demo.kitchen',
+        scope: 'global',
+        roles: [],
+        component: CountedSection,
+        order: 1,
+        reset: () => {
+          resets++;
+        },
+      }),
+    ],
+  };
+
+  async function opened(answer: boolean) {
+    const asked: ConfirmOptions[] = [];
+    const dialogs = {
+      confirm: (options: ConfirmOptions) => {
+        asked.push(options);
+        return Promise.resolve(answer);
+      },
+    };
+    resets = 0;
+    rendered = 0;
+    const who = signal(user(['admin']));
+    TestBed.configureTestingModule({
+      providers: [
+        provideClientModules([settings, resettable, contributors]),
+        { provide: CURRENT_USER, useValue: who },
+        { provide: DIALOG_SERVICE, useValue: dialogs },
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/settings');
+    const page = harness.routeNativeElement as HTMLElement;
+    const section = page.querySelector<HTMLDetailsElement>('details[data-section="demo.kitchen"]')!;
+    section.open = true;
+    section.dispatchEvent(new Event('toggle'));
+    harness.detectChanges();
+    const press = async () => {
+      section.querySelector<HTMLButtonElement>('.mcrs-settings-reset')!.click();
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve));
+      harness.detectChanges();
+    };
+    return { page, section, asked, press };
+  }
+
+  it('asks first, then resets and shows the section anew', async () => {
+    const { asked, press } = await opened(true);
+
+    await press();
+
+    expect(asked[0]!.title).toContain('Kitchen');
+    expect(asked[0]!.danger).toBe(true);
+    expect(resets).toBe(1);
+    expect(rendered).toBe(2);
+  });
+
+  it('does nothing when the answer is no', async () => {
+    const { press } = await opened(false);
+
+    await press();
+
+    expect(resets).toBe(0);
+    expect(rendered).toBe(1);
+  });
+
+  it('has no button on a section that cannot be reset', async () => {
+    const { page } = await opened(true);
+    const theme = page.querySelector<HTMLDetailsElement>('details[data-section="theme.mode"]')!;
+    theme.open = true;
+    theme.dispatchEvent(new Event('toggle'));
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(theme.querySelector('.mcrs-settings-reset')).toBeNull();
   });
 });

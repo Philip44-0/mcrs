@@ -1,4 +1,10 @@
-import { provideSettingsSection, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import { inject } from '@angular/core';
+import {
+  GlobalSettings,
+  provideSettingsSection,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
 import { SpecialCard } from './special-card';
 import { SpecialSettings } from './special-settings';
 import en from '../i18n/en.json';
@@ -18,6 +24,7 @@ const dailySpecial: ClientModule = {
       scope: 'global',
       roles: ['admin'],
       component: SpecialSettings,
+      reset: async () => void (await inject(GlobalSettings).reset('daily-special')),
     }),
   ],
 };

@@ -137,6 +137,14 @@ export class FeatureFlags {
     this.decided.set(answer.features);
   }
 
+  /** Forgets every decision of the admin, so each feature is allowed with its own default. */
+  async resetDecisions(): Promise<void> {
+    const answer = await firstValueFrom(
+      this.http.delete<FeaturesAnswer>('/api/settings/_features'),
+    );
+    this.decided.set(answer.features);
+  }
+
   /** The decisions as they are now, for the admin's page. */
   decisions(): Record<string, FeatureSetting> {
     return this.decided();

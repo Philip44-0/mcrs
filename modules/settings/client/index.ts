@@ -50,6 +50,7 @@ const settings: ClientModule = {
       roles: ['admin'],
       component: FeaturesAdminSection,
       order: 950,
+      reset: () => inject(FeatureFlags).resetDecisions(),
       available: hasFeatures,
     }),
     // Built-in admin section: what is installed (read-only).

@@ -1,7 +1,9 @@
+import { inject } from '@angular/core';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   TranslatePipe,
+  GlobalSettings,
   provideSettingsSection,
   provideTranslations,
   type ClientModule,
@@ -52,6 +54,7 @@ const till: ClientModule = {
       scope: 'global',
       roles: ['admin'],
       component: TillSettings,
+      reset: async () => void (await inject(GlobalSettings).reset('till')),
       order: 915,
     }),
   ],

@@ -18,5 +18,6 @@
   "escpos-printer.add": "Add a printer",
   "escpos-printer.remove": "Remove",
   "escpos-printer.removeNamed": "Remove the printer {name}",
-  "escpos-printer.badNames": "Every printer needs its own name: letters, digits and \"-\", up to 32."
+  "escpos-printer.badNames": "Every printer needs its own name: letters, digits and \"-\", up to 32.",
+  "escpos-printer.resetWarning": "Every printer you added here is removed. This cannot be undone."
 }

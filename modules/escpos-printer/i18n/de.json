@@ -18,5 +18,6 @@
   "escpos-printer.add": "Drucker hinzufügen",
   "escpos-printer.remove": "Entfernen",
   "escpos-printer.removeNamed": "Drucker {name} entfernen",
-  "escpos-printer.badNames": "Jeder Drucker braucht einen eigenen Namen: Buchstaben, Ziffern und „-“, höchstens 32 Zeichen."
+  "escpos-printer.badNames": "Jeder Drucker braucht einen eigenen Namen: Buchstaben, Ziffern und „-“, höchstens 32 Zeichen.",
+  "escpos-printer.resetWarning": "Jeder hier hinzugefügte Drucker wird entfernt. Das kann nicht rückgängig gemacht werden."
 }
