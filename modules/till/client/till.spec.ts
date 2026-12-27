@@ -215,3 +215,29 @@ describe('the till page', () => {
     ]);
   });
 });
+
+describe('closing when forcing is not allowed (#248)', () => {
+  it('names the open tables and offers no way around them', async () => {
+    const { http, render, press, button, text } = await open();
+    http
+      .expectOne((r) => r.method === 'GET' && r.url === API)
+      .flush({ closings: [], since: null, allowForce: false });
+    await render();
+
+    await press('Close the till');
+    await press('Close the till now');
+    http
+      .expectOne((r) => r.method === 'POST')
+      .flush(
+        { error: { code: 'orders.openBills', details: { tables: ['B1'] } } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await render();
+
+    expect(text('.mcrs-till-open')).toContain('B1');
+    expect(text('.mcrs-till-open')).not.toContain('next period');
+    expect(button('Close the till anyway')).toBeUndefined();
+    expect(text('.mcrs-till-not-allowed')).toContain('paid or noted');
+    expect(button('Cancel')).toBeDefined();
+  });
+});

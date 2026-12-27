@@ -39,7 +39,7 @@ const auth: AuthProvider = {
 const TOKEN = 't'.repeat(43);
 
 /** `backup` stands in for `backup@1` (left out: the storage cannot back up). */
-async function start(backup?: BackupProvider) {
+async function start(backup?: BackupProvider, settings?: Record<string, unknown>) {
   const storage = createMemoryStorage();
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
@@ -50,6 +50,7 @@ async function start(backup?: BackupProvider) {
   const published: string[] = [];
   const optional: Record<string, unknown> = {
     'backup@1': backup,
+    'settings@1': settings && { get: async () => settings },
     'live@1': { publish: (topic: string) => void published.push(topic) },
   };
   const context = {
@@ -166,7 +167,7 @@ describe('closing the till', () => {
 
   it('says when the period started: never closed yet is null', async () => {
     const { call } = await start();
-    expect((await call('GET', '/closings')).body).toEqual({ closings: [], since: null });
+    expect((await call('GET', '/closings')).body).toMatchObject({ closings: [], since: null });
   });
 
   it('refuses with the reason of a guard (open bills), and closes anyway when forced', async () => {
@@ -218,5 +219,46 @@ describe('closing the till', () => {
     const bad = await call('POST', '/closings', 'admin', { force: 'yes' });
     expect(bad.status).toBe(400);
     expect(bad.body.error.code).toBe('till.invalid');
+  });
+});
+
+describe('the settings of closing the till (#248)', () => {
+  it('allows forcing and backs up without settings', async () => {
+    const { backup, made } = fakeBackup();
+    const { call } = await start(backup);
+
+    expect((await call('GET', '/closings')).body.allowForce).toBe(true);
+    expect((await call('POST', '/closings', 'admin', { force: true })).status).toBe(201);
+    expect(made).toHaveLength(1);
+  });
+
+  it('refuses to force when the admin does not allow it, and changes nothing', async () => {
+    const { backup, made } = fakeBackup();
+    const { call } = await start(backup, { allowForce: false });
+
+    const refused = await call('POST', '/closings', 'admin', { force: true });
+
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe('till.forceNotAllowed');
+    expect(made).toEqual([]);
+    const list = await call('GET', '/closings');
+    expect(list.body).toEqual({
+      closings: [],
+      since: null,
+      allowForce: false,
+      backupOnClose: true,
+    });
+    expect((await call('POST', '/closings', 'admin', {})).status).toBe(201);
+  });
+
+  it('closes without a backup when the admin switched it off', async () => {
+    const { backup, made } = fakeBackup();
+    const { call } = await start(backup, { backupOnClose: false });
+
+    const answer = await call('POST', '/closings', 'admin', {});
+
+    expect(answer.status).toBe(201);
+    expect(answer.body.closing.backup).toBeNull();
+    expect(made).toEqual([]);
   });
 });

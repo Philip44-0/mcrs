@@ -1,7 +1,13 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import {
+  TranslatePipe,
+  provideSettingsSection,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
 import en from '../i18n/en.json';
+import { TillSettings } from './till-settings';
 
 /** The entry on the admin home page (slot `area.menu.admin`). */
 @Component({
@@ -38,7 +44,17 @@ const till: ClientModule = {
     },
   ],
   slots: [{ slot: 'area.menu.admin', component: TillMenuEntry, order: 45 }],
-  providers: [provideTranslations(en)],
+  providers: [
+    provideTranslations(en),
+    provideSettingsSection({
+      id: 'till.settings',
+      titleKey: 'till.title',
+      scope: 'global',
+      roles: ['admin'],
+      component: TillSettings,
+      order: 915,
+    }),
+  ],
 };
 
 export default till;

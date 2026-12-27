@@ -2,7 +2,7 @@
   "till.title": "Close the till",
   "till.since": "Current period since {time}",
   "till.neverClosed": "The till has not been closed yet.",
-  "till.hint": "Closing the till ends the current period, for example at the end of the day: a backup is made, the kitchen display starts empty, and the sales so far can be seen as one period in the reports. Menu, users and tables stay as they are.",
+  "till.hint": "Closing the till ends the current period, for example at the end of the day: the kitchen display starts empty, and the sales so far can be seen as one period in the reports. Menu, users and tables stay as they are.",
   "till.close": "Close the till",
   "till.confirm": "Close the till now? A backup is made first.",
   "till.closeNow": "Close the till now",
@@ -20,5 +20,12 @@
   "till.stayedOpen": "Bills that stayed open: {count}",
   "till.backup": "Backup: {file}",
   "till.noBackup": "No backup",
-  "till.until": "Until {time}"
+  "till.until": "Until {time}",
+  "till.allowForce": "Allow closing while bills are open",
+  "till.backupOnClose": "Make a backup when closing",
+  "till.settingsFailed": "The settings could not be loaded or saved.",
+  "till.forceNotAllowed": "Every bill has to be paid or noted before the till can be closed.",
+  "till.confirmNoBackup": "Close the till now? No backup is made.",
+  "till.closedBackupOff": "The till is closed. No backup was made, as set.",
+  "till.openBillsBlocked": "Bills are still open at: {tables}."
 }

@@ -47,7 +47,7 @@ type Step =
       @switch (step().kind) {
         @case ('confirm') {
           <div class="mcrs-till-panel mcrs-till-confirm" role="group">
-            <p>{{ 'till.confirm' | t }}</p>
+            <p>{{ (backupOnClose() ? 'till.confirm' : 'till.confirmNoBackup') | t }}</p>
             <div class="mcrs-till-actions">
               <button
                 type="button"
@@ -64,11 +64,25 @@ type Step =
         }
         @case ('open') {
           <div class="mcrs-till-panel" role="alert">
-            <p class="mcrs-till-open">{{ 'till.openBills' | t: { tables: openTables() } }}</p>
+            <p class="mcrs-till-open">
+              {{
+                (allowForce() ? 'till.openBills' : 'till.openBillsBlocked')
+                  | t: { tables: openTables() }
+              }}
+            </p>
+            @if (!allowForce()) {
+              <p class="mcrs-till-not-allowed">{{ 'till.forceNotAllowed' | t }}</p>
+            }
             <div class="mcrs-till-actions">
-              <button type="button" class="mcrs-till-button mcrs-till-danger" (click)="close(true)">
-                {{ 'till.closeAnyway' | t }}
-              </button>
+              @if (allowForce()) {
+                <button
+                  type="button"
+                  class="mcrs-till-button mcrs-till-danger"
+                  (click)="close(true)"
+                >
+                  {{ 'till.closeAnyway' | t }}
+                </button>
+              }
               <button type="button" class="mcrs-till-button mcrs-till-secondary" (click)="cancel()">
                 {{ 'till.cancel' | t }}
               </button>
@@ -239,6 +253,9 @@ export class TillPage implements OnInit {
   private readonly injectors = new WeakMap<TillClosing, Injector>();
   protected readonly closings = signal<TillClosing[]>([]);
   protected readonly since = signal<string | null>(null);
+  /** Whether the admin lets the till be closed while bills are open. */
+  protected readonly allowForce = signal(true);
+  protected readonly backupOnClose = signal(true);
   protected readonly step = signal<Step>({ kind: 'idle' });
   protected readonly notice = signal<{ key: string; params?: Record<string, string> } | null>(null);
   protected readonly error = signal<{ key: string; params?: Record<string, string> } | null>(null);
@@ -287,7 +304,9 @@ export class TillPage implements OnInit {
       const answer = await firstValueFrom(this.http.post<{ closing: TillClosing }>(API, { force }));
       const file = answer.closing.backup;
       this.notice.set(
-        file === null ? { key: 'till.closedNoBackup' } : { key: 'till.closed', params: { file } },
+        file === null
+          ? { key: this.backupOnClose() ? 'till.closedNoBackup' : 'till.closedBackupOff' }
+          : { key: 'till.closed', params: { file } },
       );
       this.step.set({ kind: 'idle' });
       await this.load();
@@ -315,8 +334,15 @@ export class TillPage implements OnInit {
   private async load(): Promise<void> {
     try {
       const answer = await firstValueFrom(
-        this.http.get<{ closings: TillClosing[]; since: string | null }>(API),
+        this.http.get<{
+          closings: TillClosing[];
+          since: string | null;
+          allowForce?: boolean;
+          backupOnClose?: boolean;
+        }>(API),
       );
+      this.allowForce.set(answer.allowForce !== false);
+      this.backupOnClose.set(answer.backupOnClose !== false);
       this.closings.set(answer.closings);
       this.since.set(answer.since);
     } catch {
