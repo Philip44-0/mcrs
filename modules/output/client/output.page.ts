@@ -199,7 +199,10 @@ function receiptsOf(values: Record<string, unknown>): Receipts {
                 [class.mcrs-output-failed]="delivery.status === 'failed'"
               >
                 <span class="mcrs-output-name">{{
-                  'output.delivery'
+                  (delivery.type === 'closing-report'
+                    ? 'output.deliveryClosing'
+                    : 'output.delivery'
+                  )
                     | t
                       : {
                           job: 'output.job.' + delivery.type | t,

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { ServerModule } from '@mcrs/core-server';
 import type { BackupProvider, StorageProvider } from '@mcrs/shared';
-import { backUpDatabase } from './backup';
+import { backUpDatabase, pruneBackups } from './backup';
 import { openDatabase } from './open-database';
 import { createSqliteStorage, type SqliteStorage } from './sqlite-storage';
 
@@ -26,8 +26,9 @@ const sqliteStorage: ServerModule = {
     if (file !== ':memory:') {
       const folder = path.join(path.dirname(path.resolve(context.dataDir)), 'backups');
       context.capabilities.provide<BackupProvider>('backup@1', {
-        backUp: async () => {
-          const name = await backUpDatabase(db, folder);
+        prune: (keep) => pruneBackups(folder, keep),
+        backUp: async (options) => {
+          const name = await backUpDatabase(db, folder, new Date(), options?.automatic === true);
           context.log.info(`backup: ${path.join(folder, name)}`);
           return { file: name };
         },

@@ -98,7 +98,7 @@ const escposPrinter: ServerModule = {
     const targetOf = ({ name }: PrinterSettings): OutputTarget => ({
       id: name,
       kind: 'printer',
-      accepts: ['order-ticket', 'receipt'],
+      accepts: ['order-ticket', 'receipt', 'closing-report'],
       send: (job) => print(name, (options) => layout(job, options)),
     });
 

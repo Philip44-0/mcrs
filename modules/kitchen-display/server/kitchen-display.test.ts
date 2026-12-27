@@ -189,6 +189,7 @@ describe('the kitchen display', () => {
       from: null,
       to: '2026-11-30T23:40:00.000Z',
       closedBy: { id: '1', name: 'Anna' },
+      number: 1,
       openBills: 0,
       backup: null,
       figures: {},

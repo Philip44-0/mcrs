@@ -183,3 +183,29 @@ describe('discounts on a receipt (#228)', () => {
     );
   });
 });
+
+describe('a closing report on paper (#230)', () => {
+  for (const paperWidth of [58, 80] as const)
+    it(`is laid out for ${paperWidth} mm`, () => {
+      const lines = layout(
+        job({
+          type: 'closing-report',
+          lines: [],
+          closing: {
+            id: 'c1',
+            number: 12,
+            from: null,
+            to: '2026-11-30T12:00:00.000Z',
+            closedBy: { id: '1', name: 'Anna' },
+            openBills: 0,
+            backup: null,
+            figures: {},
+          },
+        }),
+        { paperWidth, language: 'en', ...utc },
+      );
+
+      expect(lines.map((line) => line.text)).toContain('Closing no. 12');
+      expect(Math.max(...lines.map((line) => line.text.length))).toBe(paperWidth === 58 ? 32 : 48);
+    });
+});

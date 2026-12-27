@@ -25,5 +25,7 @@
   "output.receiptOnPay": "Beleg drucken, wenn eine Rechnung bezahlt wird",
   "output.receiptOnNote": "Beleg drucken, wenn eine Rechnung notiert wird (später bezahlen)",
   "output.receiptCopies": "Kopien eines Belegs",
-  "output.receiptFiscal": "Wo für jeden Verkauf ein Beleg ausgegeben werden muss, lassen Sie den Beleg beim Bezahlen eingeschaltet."
+  "output.receiptFiscal": "Wo für jeden Verkauf ein Beleg ausgegeben werden muss, lassen Sie den Beleg beim Bezahlen eingeschaltet.",
+  "output.job.closing-report": "Abschlussbericht",
+  "output.deliveryClosing": "{job} {table} an {target}"
 }

@@ -1,6 +1,6 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EventBus,
   HookRegistry,
@@ -13,6 +13,9 @@ import {
   type AuthProvider,
   type AuthUser,
   type BackupProvider,
+  type BaseRecord,
+  type ClosingFiguresProvider,
+  type StorageProvider,
   type TillClosing,
 } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
@@ -39,8 +42,12 @@ const auth: AuthProvider = {
 const TOKEN = 't'.repeat(43);
 
 /** `backup` stands in for `backup@1` (left out: the storage cannot back up). */
-async function start(backup?: BackupProvider, settings?: Record<string, unknown>) {
-  const storage = createMemoryStorage();
+async function start(
+  backup?: BackupProvider,
+  settings?: Record<string, unknown>,
+  figures: ClosingFiguresProvider[] = [],
+  storage: StorageProvider = createMemoryStorage(),
+) {
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
   const events = new EventBus(log);
@@ -65,6 +72,7 @@ async function start(backup?: BackupProvider, settings?: Record<string, unknown>
     capabilities: {
       get: (name: string) => (name === 'storage@1' ? storage : undefined),
       tryGet: (name: string) => optional[name],
+      getAll: (name: string) => (name === 'till.figures@1' ? figures : []),
     },
   } as unknown as ModuleContext;
   await till.register(context);
@@ -86,9 +94,14 @@ async function start(backup?: BackupProvider, settings?: Record<string, unknown>
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await response.text();
-    return { status: response.status, body: text === '' ? null : JSON.parse(text) };
+    const json = response.headers.get('content-type')?.includes('application/json');
+    return {
+      status: response.status,
+      body: text === '' ? null : json ? JSON.parse(text) : text,
+      headers: response.headers,
+    };
   };
-  return { call, hooks, events, closed, published };
+  return { call, hooks, events, closed, published, context, storage };
 }
 
 /** A backup that counts its copies; `fail` makes it fail. */
@@ -247,6 +260,7 @@ describe('the settings of closing the till (#248)', () => {
       since: null,
       allowForce: false,
       backupOnClose: true,
+      autoBackup: { at: null, lastGood: null, lastError: null },
     });
     expect((await call('POST', '/closings', 'admin', {})).status).toBe(201);
   });
@@ -260,5 +274,194 @@ describe('the settings of closing the till (#248)', () => {
     expect(answer.status).toBe(201);
     expect(answer.body.closing.backup).toBeNull();
     expect(made).toEqual([]);
+  });
+});
+
+describe('the closing report (#230)', () => {
+  const sales: ClosingFiguresProvider = {
+    id: 'reports',
+    figures: async (period) => ({ revenueCents: 100, from: period.from }),
+  };
+
+  it('numbers the closings 1, 2, 3, also when two admins close at once', async () => {
+    const { call } = await start();
+
+    await call('POST', '/closings', 'admin', {});
+    await Promise.all([
+      call('POST', '/closings', 'admin', {}),
+      call('POST', '/closings', 'admin', {}),
+    ]);
+    await call('POST', '/closings', 'admin', {});
+
+    const numbers = (await call('GET', '/closings')).body.closings.map(
+      (closing: TillClosing) => closing.number,
+    );
+    expect(numbers).toEqual([...numbers].map((_n, i) => numbers.length - i));
+  });
+
+  it('keeps what till.figures providers say at the moment of closing', async () => {
+    let revenue = 100;
+    const changing: ClosingFiguresProvider = {
+      id: 'reports',
+      figures: async () => ({ revenueCents: revenue }),
+    };
+    const { call } = await start(undefined, undefined, [changing]);
+
+    const first = await call('POST', '/closings', 'admin', {});
+    revenue = 999;
+
+    expect(first.body.closing.figures.reports).toEqual({ revenueCents: 100 });
+    expect((await call('GET', '/closings')).body.closings[0].figures.reports.revenueCents).toBe(
+      100,
+    );
+  });
+
+  it('closes nothing when the figures cannot be made', async () => {
+    const broken: ClosingFiguresProvider = {
+      id: 'reports',
+      figures: async () => {
+        throw new Error('broken');
+      },
+    };
+    const { call } = await start(undefined, undefined, [broken]);
+
+    const answer = await call('POST', '/closings', 'admin', {});
+
+    expect(answer.status).toBe(502);
+    expect(answer.body.error.code).toBe('till.reportFailed');
+    expect((await call('GET', '/closings')).body.closings).toEqual([]);
+  });
+
+  it('asks for a printout after closing and on request, unless switched off', async () => {
+    for (const [settings, expected] of [
+      [undefined, 2],
+      [{ printReport: false }, 1],
+    ] as const) {
+      const { call, events } = await start(undefined, settings && { ...settings }, [sales]);
+      const printed: TillClosing[] = [];
+      events.on('till.report.requested', (closing) => void printed.push(closing as TillClosing));
+
+      const { closing } = (await call('POST', '/closings', 'admin', {})).body;
+      const again = await call('POST', `/closings/${closing.id}/print`, 'admin', {});
+      await events.idle();
+
+      expect(again.status).toBe(202);
+      expect(printed).toHaveLength(expected);
+      expect(printed.at(-1)!.number).toBe(1);
+    }
+  });
+
+  it('exports the report as txt, csv and json, for admins', async () => {
+    const { call } = await start(undefined, undefined, [sales]);
+    const { closing } = (await call('POST', '/closings', 'admin', {})).body;
+    const get = (format: string, as = 'admin') =>
+      call('GET', `/closings/${closing.id}/report?format=${format}&lang=de`, as);
+
+    const txt = await get('txt');
+    expect(txt.body).toContain('Abschluss Nr. 1');
+    expect(txt.headers.get('content-disposition')).toContain('mcrs-closing-1-');
+    expect((await get('csv')).body).toContain('closing,number,1');
+    expect((await get('json')).body.number).toBe(1);
+    expect((await get('txt', 'waiter')).status).toBe(403);
+    expect((await call('GET', '/closings/nope/report?format=txt')).status).toBe(404);
+  });
+
+  it('numbers the closings made before, in their order', async () => {
+    const first = await start();
+    const rows = first.storage.collection<BaseRecord & Record<string, unknown>>('till_closings');
+    for (const to of ['2026-02-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'])
+      await rows.insert({
+        from: null,
+        to,
+        closedById: '1',
+        closedByName: 'Anna',
+        openBills: 0,
+        backup: null,
+        figures: {},
+      });
+
+    await till.start!(first.context);
+    await till.stop!(first.context);
+
+    const list = (await first.call('GET', '/closings')).body.closings as TillClosing[];
+    expect(list.map((c) => [c.to.slice(0, 7), c.number])).toEqual([
+      ['2026-02', 2],
+      ['2026-01', 1],
+    ]);
+  });
+});
+
+describe('the automatic backup (#230)', () => {
+  afterEach(() => vi.useRealTimers());
+  const at = (text: string) => new Date(`2026-12-10T${text}:00`);
+
+  async function running(now: Date, fail = { now: false }, settings = { autoBackupAt: '03:00' }) {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(now);
+    const made: Array<{ automatic?: boolean }> = [];
+    const pruned: number[] = [];
+    const backup: BackupProvider = {
+      backUp: async (options) => {
+        if (fail.now) throw new Error('disk full');
+        made.push(options ?? {});
+        return { file: `auto-${made.length}.db` };
+      },
+      prune: async (keep) => {
+        pruned.push(keep);
+        return 0;
+      },
+    };
+    const app = await start(backup, settings);
+    const events: string[] = [];
+    app.events.on('till.backup.done', () => void events.push('done'));
+    app.events.on('till.backup.failed', () => void events.push('failed'));
+    await till.start!(app.context);
+    const pass = async (minutes: number) => {
+      await vi.advanceTimersByTimeAsync(minutes * 60_000);
+      await app.events.idle();
+    };
+    const status = async () => (await app.call('GET', '/closings')).body.autoBackup;
+    const stop = () => till.stop!(app.context);
+    return { ...app, made, pruned, seen: events, pass, status, stop };
+  }
+
+  it('catches up at the start, then runs once a day at the time, and keeps the last 30', async () => {
+    const app = await running(at('12:00'));
+    await app.pass(1);
+    expect(app.made).toEqual([{ automatic: true }]);
+
+    await app.pass(14 * 60); // 02:01 the next day
+    expect(app.made).toHaveLength(1);
+    await app.pass(60);
+    expect(app.made).toHaveLength(2);
+    expect(app.pruned).toEqual([30, 30]);
+    expect(app.seen).toEqual(['done', 'done']);
+    await app.stop();
+  });
+
+  it('says why it failed and when the last good one was, and tries again the next day', async () => {
+    const fail = { now: false };
+    const app = await running(at('02:00'), fail);
+    await app.pass(1);
+    const good = (await app.status()).lastGood;
+    fail.now = true;
+
+    await app.pass(90); // past 03:00
+    expect(await app.status()).toEqual({ at: '03:00', lastGood: good, lastError: 'disk full' });
+    await app.pass(30);
+    expect(app.seen).toEqual(['done', 'failed']); // not again every minute
+
+    fail.now = false;
+    await app.pass(24 * 60);
+    expect((await app.status()).lastError).toBeNull();
+    await app.stop();
+  });
+
+  it('does nothing when it is off', async () => {
+    const app = await running(at('12:00'), { now: false }, { autoBackupAt: '' });
+    await app.pass(48 * 60);
+    expect(app.made).toEqual([]);
+    expect((await app.status()).at).toBeNull();
+    await app.stop();
   });
 });

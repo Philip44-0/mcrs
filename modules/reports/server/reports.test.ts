@@ -5,6 +5,8 @@ import { HookRegistry, createHttpApp, createLogger, type ModuleContext } from '@
 import type {
   AuthProvider,
   AuthUser,
+  ClosingFiguresProvider,
+  ClosingRevenue,
   OrdersProvider,
   PaidBillLine,
   PaidBillSummary,
@@ -189,6 +191,7 @@ const users: Record<string, AuthUser> = {
 const TOKEN = 't'.repeat(43);
 
 async function start() {
+  const provided = new Map<string, unknown>();
   const auth: AuthProvider = {
     user: (request) =>
       users[(request as { header(n: string): string }).header('x-test-user')] ?? null,
@@ -220,7 +223,11 @@ async function start() {
     routes: http.routes.scoped('reports'),
     hooks: new HookRegistry(createLogger('test', silent)).scoped('reports'),
     modules: [],
-    capabilities: { get: (name: string) => capabilities[name], tryGet: () => undefined },
+    capabilities: {
+      get: (name: string) => capabilities[name],
+      tryGet: () => undefined,
+      provide: (name: string, value: unknown) => void provided.set(name, value),
+    },
   } as unknown as ModuleContext;
   await reports.register(context);
   http.finish();
@@ -232,7 +239,7 @@ async function start() {
     fetch(`${base}${path}`, {
       headers: { 'x-test-user': as, cookie: `mcrs_csrf=${TOKEN}`, 'x-csrf-token': TOKEN },
     });
-  return { get, asked };
+  return { get, asked, provided };
 }
 
 const range = `from=${options.from}&to=${options.to}&tz=Europe/Berlin`;
@@ -413,7 +420,7 @@ describe('the time zone setting (#244)', () => {
       id: 'reports',
       routes: { add() {} },
       hooks: hooks.scoped('reports'),
-      capabilities: { get: () => ({}), tryGet: () => undefined },
+      capabilities: { get: () => ({}), tryGet: () => undefined, provide() {} },
     } as unknown as ModuleContext);
     await hooks.scoped('settings').runGuards('settings.values.saving', { moduleId, values }, {});
   };
@@ -429,5 +436,26 @@ describe('the time zone setting (#244)', () => {
       code: 'reports.timeZone.invalid',
     });
     await expect(save({ timeZone: 'Mars/Olympus' }, 'other')).resolves.toBeUndefined();
+  });
+});
+
+describe('the figures of a closing (#230)', () => {
+  it('are the sales of its period, per category and per who took the payment', async () => {
+    const { provided } = await start();
+    const provider = provided.get('till.figures@1') as ClosingFiguresProvider;
+
+    const figures = (await provider.figures({
+      from: null,
+      to: '2027-01-01T00:00:00.000Z',
+    })) as ClosingRevenue;
+
+    expect(provider.id).toBe('reports');
+    expect(figures).toMatchObject({ bills: 2, pieces: 5, revenueCents: 2500, notedCents: 700 });
+    expect(figures.categories).toEqual([
+      { name: 'Drinks', cents: 1050 },
+      { name: null, cents: 900 },
+      { name: 'Food', cents: 550 },
+    ]);
+    expect(figures.takers).toEqual([{ name: 'Anna', cents: 2500 }]);
   });
 });

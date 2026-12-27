@@ -1,4 +1,10 @@
-import type { OutputJobType, OutputLine, OutputRule, OutputTarget } from '@mcrs/shared';
+import {
+  OUTPUT_JOB_TYPES,
+  type OutputJobType,
+  type OutputLine,
+  type OutputRule,
+  type OutputTarget,
+} from '@mcrs/shared';
 
 /** What one target gets of a job: the target and its lines. */
 export interface Route {
@@ -55,7 +61,7 @@ export function rulesOf(values: Record<string, unknown> | null): OutputRule[] {
       typeof rule === 'object' &&
       rule !== null &&
       typeof (rule as OutputRule).target === 'string' &&
-      ((rule as OutputRule).job === 'order-ticket' || (rule as OutputRule).job === 'receipt') &&
+      OUTPUT_JOB_TYPES.includes((rule as OutputRule).job) &&
       ((rule as OutputRule).category === undefined ||
         typeof (rule as OutputRule).category === 'string'),
   );

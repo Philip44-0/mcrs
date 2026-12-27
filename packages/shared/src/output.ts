@@ -1,13 +1,22 @@
+import type { TillClosing } from './till';
+
 /**
  * Output (spec 13.5): the `output` module turns sent orders and paid bills into jobs and hands them
  * to targets (printers, displays). Targets are modules that provide the multi capability
  * `output.target@1`.
  */
 
-/** What a job is: a ticket for the kitchen or bar, or the receipt of a closed (paid or noted) bill. */
-export type OutputJobType = 'order-ticket' | 'receipt';
+/**
+ * What a job is: a ticket for the kitchen or bar, the receipt of a closed (paid or noted) bill, or
+ * the report of a closing of the till.
+ */
+export type OutputJobType = 'order-ticket' | 'receipt' | 'closing-report';
 
-export const OUTPUT_JOB_TYPES: readonly OutputJobType[] = ['order-ticket', 'receipt'];
+export const OUTPUT_JOB_TYPES: readonly OutputJobType[] = [
+  'order-ticket',
+  'receipt',
+  'closing-report',
+];
 
 /** One line of a job: what was ordered, with the names of its category and sub-category. */
 export interface OutputLine {
@@ -42,6 +51,8 @@ export interface OutputJob {
   paidAt?: string;
   /** For the receipt of a noted bill (nobody has paid yet): who will pay. */
   payer?: string;
+  /** For a `closing-report`: the closing. Such a job has no table, bill or lines (empty). */
+  closing?: TillClosing;
 }
 
 /** The contract `output.target@1` (multi): a printer, a display, … */

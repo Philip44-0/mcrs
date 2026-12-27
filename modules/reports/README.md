@@ -30,6 +30,9 @@ Bills that were noted and are not paid yet are not part of the revenue; they are
 **Tips** are no revenue. They are listed apart with their sum, per waiter who took the payment (also
 in the CSV, rows `tip-total` and `tip`).
 
+With the till module, the sales of a period are kept with its closing for the closing report
+(`till.figures@1`).
+
 ## Server
 
 | Request                                               | Answer               |

@@ -118,6 +118,11 @@ powercfg /change standby-timeout-ac 0
 
 ## 8. Backups
 
+The easiest way: **Settings → Close the till → Automatic backup daily at**. MCRS then copies the
+database every day while it runs, keeps the newest of these copies (default 30), and shows a failed
+one on **Close the till**. The copies are in the same `backups` folder; copy them elsewhere too (see
+below). The command below does the same from outside MCRS.
+
 Everything MCRS knows is in one file: `data\mcrs.db` (menu, tables, users, settings, bills, logs).
 
 ```powershell

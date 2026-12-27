@@ -43,6 +43,7 @@ const closing = (
   from,
   to,
   closedBy: { id: '1', name: 'Anna' },
+  number: 1,
   openBills: 0,
   backup: `mcrs-${id}.db`,
   figures: {},
@@ -106,7 +107,7 @@ describe('the till page', () => {
       }),
     );
     // Without a module that takes part, the closings link nowhere and show no figures.
-    expect(page().querySelector('.mcrs-till-closing a')).toBeNull();
+    expect(page().querySelector('.mcrs-till-links a')).toBeNull(); // the report downloads are its own
     expect(page().querySelector('.mcrs-till-links')!.children).toHaveLength(0);
   });
 
@@ -239,5 +240,64 @@ describe('closing when forcing is not allowed (#248)', () => {
     expect(button('Close the till anyway')).toBeUndefined();
     expect(text('.mcrs-till-not-allowed')).toContain('paid or noted');
     expect(button('Cancel')).toBeDefined();
+  });
+});
+
+describe('the closing report on the till page (#230)', () => {
+  const numbered = { ...closing('c1', null, '2026-11-30T22:00:00.000Z'), number: 12 };
+
+  async function shown(autoBackup?: object) {
+    const app = await open();
+    app.http
+      .expectOne((r) => r.method === 'GET' && r.url === API)
+      .flush({ closings: [numbered], since: numbered.to, autoBackup });
+    await app.render();
+    return app;
+  }
+
+  it('shows the number of each closing', async () => {
+    const { text } = await shown();
+
+    expect(text('.mcrs-till-number')).toBe('Closing no. 12');
+  });
+
+  it('prints the report on request and says so', async () => {
+    const { http, press, render, text } = await shown();
+
+    await press('Print');
+    const request = http.expectOne(`${API}/c1/print`);
+    expect(request.request.method).toBe('POST');
+    request.flush(null, { status: 202, statusText: 'Accepted' });
+    await render();
+
+    expect(text('.mcrs-till-notice')).toContain('printers');
+  });
+
+  it('offers the report as text, CSV and JSON', async () => {
+    const { page } = await shown();
+
+    const links = [...page().querySelectorAll<HTMLAnchorElement>('.mcrs-till-download a')];
+    expect(links.map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
+      ['Text', `${API}/c1/report?format=txt&lang=en`],
+      ['CSV', `${API}/c1/report?format=csv&lang=en`],
+      ['JSON', `${API}/c1/report?format=json&lang=en`],
+    ]);
+  });
+
+  it('says when the last automatic backup failed, and when the last good one was', async () => {
+    const { text } = await shown({
+      at: '03:00',
+      lastGood: '2026-11-29T02:00:00.000Z',
+      lastError: 'disk full',
+    });
+
+    expect(text('.mcrs-till-auto')).toContain('03:00');
+    expect(text('.mcrs-till-auto-error')).toContain('disk full');
+  });
+
+  it('says nothing about automatic backups when they are off', async () => {
+    const { page } = await shown({ at: null, lastGood: null, lastError: null });
+
+    expect(page().querySelector('.mcrs-till-auto')).toBeNull();
   });
 });

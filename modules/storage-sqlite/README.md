@@ -55,6 +55,9 @@ default setup the same folder as `npm run backup`). The copies are called `mcrs-
 (`-2`, `-3`, ... within the same minute) and are one self-contained file each. Closing the till
 uses it. A database in memory gets no `backup@1`.
 
+Automatic backups (the till's daily one) are named `mcrs-auto-…`; `prune(keep)` deletes only old
+ones of these.
+
 ## Limits
 
 - Several processes may open the same database file: every change outside a transaction takes the

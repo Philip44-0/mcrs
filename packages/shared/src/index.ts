@@ -23,3 +23,4 @@ export * from './storage';
 export * from './storage-rules';
 
 export const API_PREFIX = '/api';
+export * from './closing-report';
