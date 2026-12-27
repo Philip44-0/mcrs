@@ -6,6 +6,7 @@ import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
   DIALOG_SERVICE,
+  FeatureFlags,
   LIST_ROW,
   provideClientModules,
   type ClientModule,
@@ -564,6 +565,30 @@ describe('catalog admin: choices of an item (#180)', () => {
       data: { categoryId: 's1', parentId: 'i1', name: 'Cola ' },
     });
     expect(app.tiles(page)).toEqual(['Cola with ice 3.50', 'Cola with lemon 3.50', '+ New choice']);
+  });
+
+  it('has no link to choices when catalog.choices is off (#242)', async () => {
+    localStorage.clear();
+    const app = await start();
+    TestBed.inject(FeatureFlags).setChoice('catalog.choices', false);
+
+    const page = await app.open('/admin/catalog/c1/s1', answers);
+
+    expect(app.tiles(page)).toEqual(['Cola', '+ New item']);
+    expect(link(page)).toBeNull();
+    localStorage.clear();
+  });
+
+  it('does not show the choices screen when catalog.choices is off (#242)', async () => {
+    localStorage.clear();
+    const app = await start();
+    TestBed.inject(FeatureFlags).setChoice('catalog.choices', false);
+
+    const page = await app.open('/admin/catalog/c1/s1/i1', answers);
+
+    expect(page.querySelector('.mcrs-catalog-tiles')).toBeNull();
+    expect(page.querySelector('.mcrs-catalog-off')!.textContent).toContain('switched off');
+    localStorage.clear();
   });
 
   it('warns that deleting the item deletes its choices', async () => {

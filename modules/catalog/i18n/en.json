@@ -39,5 +39,8 @@
   "catalog.addChoices": "Add choices",
   "catalog.choices": "Choices ({count})",
   "catalog.newChoice": "New choice",
-  "catalog.deleteChoices": "Its {count} choices are deleted with it."
+  "catalog.deleteChoices": "Its {count} choices are deleted with it.",
+  "catalog.choicesOff": "Choices are switched off. Existing choices can still be ordered.",
+  "catalog.feature.choices": "Item choices",
+  "catalog.feature.choices.what": "Add and edit choices of an item in the catalog."
 }

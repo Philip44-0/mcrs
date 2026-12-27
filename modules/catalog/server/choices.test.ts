@@ -1,4 +1,5 @@
 import type { Orderable } from '@mcrs/shared';
+import { createMemoryStorage } from '@mcrs/shared/conformance';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startCatalog, stopAll } from './testing';
 
@@ -158,5 +159,25 @@ describe('item choices (#180)', () => {
     const contents = await call('GET', `/categories/${food.id}/contents`, 'admin');
 
     expect(contents.body).toEqual({ subCategories: 1, items: 2 });
+  });
+});
+
+describe('the switch catalog.choices (#242)', () => {
+  it('refuses a new choice when off, and changes nothing; items and old choices stay', async () => {
+    const app = await startCatalog(createMemoryStorage(), ['catalog.choices']);
+    const food = await app.admin.category('Food');
+    const mains = await app.admin.category('Mains', food.id);
+    const schnitzel = await app.admin.item(mains.id, 'Schnitzel', 900);
+
+    const refused = await app.call('POST', '/items', 'admin', {
+      parentId: schnitzel.id,
+      name: 'Schnitzel with chips',
+      priceCents: 1200,
+    });
+
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe('features.off');
+    const items = (await app.call('GET', `/categories/${mains.id}/items`, 'admin')).body.items;
+    expect(items.map((item: { name: string }) => item.name)).toEqual(['Schnitzel']);
   });
 });

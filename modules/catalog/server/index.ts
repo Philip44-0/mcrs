@@ -7,6 +7,7 @@ import {
 import {
   ApiError,
   type CatalogProvider,
+  type FeaturesProvider,
   type LiveProvider,
   type StorageProvider,
 } from '@mcrs/shared';
@@ -46,6 +47,7 @@ const catalog: ServerModule = {
     // Every change that succeeded is pushed as `catalog.changed` (spec 10): the open waiter screens
     // load what they show again. Without live@1 nothing is pushed; screens load on navigation.
     const live = context.capabilities.tryGet<LiveProvider>('live@1');
+    const features = context.capabilities.tryGet<FeaturesProvider>('features@1');
     const routes: ModuleRoutes = {
       add: (route) =>
         context.routes.add(
@@ -143,6 +145,9 @@ const catalog: ServerModule = {
       access: admin,
       handler: async (request, response) => {
         const input = body(request);
+        // A choice is an item under an item (spec 13.1); an admin can switch making new ones off.
+        if (input.parentId !== undefined && input.parentId !== null)
+          await features?.require('catalog.choices');
         response.status(201).json({ item: await store.createItem(input) });
       },
     });
