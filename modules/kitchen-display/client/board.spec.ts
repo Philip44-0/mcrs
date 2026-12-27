@@ -27,7 +27,7 @@ const ticket = (id: string, label: string, createdAt: string, extra: Partial<Kit
     ...extra,
   }) satisfies KitchenTicket;
 
-async function open(tickets: KitchenTicket[]) {
+async function open(tickets: KitchenTicket[], config: object = {}) {
   const live = new FakeLive();
   TestBed.configureTestingModule({
     providers: [
@@ -40,6 +40,12 @@ async function open(tickets: KitchenTicket[]) {
   const http = TestBed.inject(HttpTestingController);
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl('/display');
+  http.expectOne('/api/kitchen-display/config').flush({
+    lateAfterMinutes: 15,
+    showMinutes: true,
+    warnAfterMinutes: null,
+    ...config,
+  });
   http.expectOne('/api/kitchen-display/tickets').flush({ tickets });
   await settle();
   harness.detectChanges();
@@ -141,5 +147,49 @@ describe('the kitchen display board', () => {
     harness.detectChanges();
 
     expect(page.querySelector('.mcrs-kitchen-table')!.textContent).toContain('Table B4');
+  });
+});
+
+describe('late tickets as the admin set them (#247)', () => {
+  const tickets = [
+    ticket('k1', 'B1', minutesAgo(9)),
+    ticket('k2', 'B2', minutesAgo(10)),
+    ticket('k3', 'B3', minutesAgo(19)),
+    ticket('k4', 'B4', minutesAgo(20)),
+  ];
+  const marks = (page: Element) =>
+    [...page.querySelectorAll('.mcrs-kitchen-ticket')].map((tile) =>
+      tile.classList.contains('mcrs-kitchen-late')
+        ? 'late'
+        : tile.classList.contains('mcrs-kitchen-warn')
+          ? 'warn'
+          : '',
+    );
+
+  it('marks a warning from its minute and late from its minute', async () => {
+    const { page } = await open(tickets, { lateAfterMinutes: 20, warnAfterMinutes: 10 });
+
+    expect(marks(page)).toEqual(['', 'warn', 'warn', 'late']);
+  });
+
+  it('shows no age when the admin does not want it', async () => {
+    const { page } = await open(tickets, { showMinutes: false });
+
+    expect(page.querySelector('.mcrs-kitchen-age')).toBeNull();
+    expect(marks(page)).toEqual(['', '', 'late', 'late']);
+  });
+
+  it('follows a change of the settings at once', async () => {
+    const { page, live, http, harness } = await open(tickets);
+
+    live.messages.next('settings.changed');
+    await settle();
+    http
+      .expectOne('/api/kitchen-display/config')
+      .flush({ lateAfterMinutes: 5, showMinutes: true, warnAfterMinutes: null });
+    await settle();
+    harness.detectChanges();
+
+    expect(marks(page)).toEqual(['late', 'late', 'late', 'late']);
   });
 });

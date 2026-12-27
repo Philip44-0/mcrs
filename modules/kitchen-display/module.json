@@ -1,10 +1,36 @@
 {
   "id": "kitchen-display",
   "name": "Kitchen display",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
-  "provides": [{ "name": "output.target@1", "multi": true }],
+  "provides": [
+    {
+      "name": "output.target@1",
+      "multi": true
+    }
+  ],
   "requires": ["storage@1", "auth@1"],
-  "optional": ["live@1"]
+  "optional": ["live@1", "settings@1"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "lateAfterMinutes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 240,
+        "default": 15
+      },
+      "showMinutes": {
+        "type": "boolean",
+        "default": true
+      },
+      "warnAfterMinutes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 240
+      }
+    },
+    "additionalProperties": false
+  }
 }

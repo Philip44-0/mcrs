@@ -10,5 +10,13 @@
   "kitchen-display.open": "{count} open",
   "kitchen-display.movedFrom": "was {label}",
   "kitchen-display.changed": "Changed",
-  "kitchen-display.cancelled": "Cancelled"
+  "kitchen-display.cancelled": "Cancelled",
+  "kitchen-display.lateAfter": "A ticket is late after (minutes)",
+  "kitchen-display.warnAfter": "Yellow warning after (minutes, empty: none)",
+  "kitchen-display.showMinutes": "Show the age on each ticket",
+  "kitchen-display.save": "Save",
+  "kitchen-display.saved": "Saved.",
+  "kitchen-display.badMinutes": "Enter whole minutes from 1 to 240.",
+  "kitchen-display.warnBeforeLate": "The warning has to come before late.",
+  "kitchen-display.settingsFailed": "The settings could not be loaded or saved."
 }

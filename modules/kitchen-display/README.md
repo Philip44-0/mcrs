@@ -14,11 +14,17 @@ display. It is an output target of the `output` module, so the routing rules dec
 ## The board
 
 - One tile per sent order, oldest first: the table, every item with its quantity, notes in italics,
-  and the minutes since it was sent. From 15 minutes the tile turns red.
+  and the minutes since it was sent. From 15 minutes the tile turns red (or as the admin set it).
 - **Done** takes the tile off (on every screen). New tickets appear by themselves (`live@1`); without
   live updates the board shows new tickets after a reload.
 - Large type and big buttons, readable from a distance and usable with a touch screen. The page uses the
   whole width of the screen (the other pages stay narrow).
+
+## When a ticket is late
+
+Admins set it on the settings page under **Kitchen**: after how many minutes a tile turns red
+(default 15), an optional yellow warning before that, and whether the tiles show their age. The screen
+follows a change at once (`GET /api/kitchen-display/config`).
 
 ## Moved bills
 

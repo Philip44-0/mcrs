@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LiveService, TranslatePipe } from '@mcrs/core-client';
-import type { KitchenTicket } from '@mcrs/shared';
+import type { KitchenConfig, KitchenTicket } from '@mcrs/shared';
 import { debounceTime, firstValueFrom } from 'rxjs';
 
 const TICKETS_URL = '/api/kitchen-display/tickets';
@@ -44,7 +44,8 @@ export const TICK_MS = 30_000;
           @for (ticket of tickets(); track ticket.id) {
             <li
               class="mcrs-kitchen-ticket"
-              [class.mcrs-kitchen-late]="age(ticket) >= 15"
+              [class.mcrs-kitchen-late]="age(ticket) >= config().lateAfterMinutes"
+              [class.mcrs-kitchen-warn]="warned(ticket)"
               [class.mcrs-kitchen-changed]="changed(ticket)"
             >
               <div class="mcrs-kitchen-ticket-head">
@@ -56,11 +57,13 @@ export const TICK_MS = 30_000;
                     'kitchen-display.movedFrom' | t: { label: ticket.movedFrom }
                   }}</span>
                 }
-                <span class="mcrs-kitchen-age">{{
-                  age(ticket) < 1
-                    ? ('kitchen-display.justNow' | t)
-                    : ('kitchen-display.minutes' | t: { minutes: age(ticket) })
-                }}</span>
+                @if (config().showMinutes) {
+                  <span class="mcrs-kitchen-age">{{
+                    age(ticket) < 1
+                      ? ('kitchen-display.justNow' | t)
+                      : ('kitchen-display.minutes' | t: { minutes: age(ticket) })
+                  }}</span>
+                }
               </div>
               @if (changed(ticket)) {
                 <strong class="mcrs-kitchen-badge">{{ 'kitchen-display.changed' | t }}</strong>
@@ -147,6 +150,9 @@ export const TICK_MS = 30_000;
       border: 2px solid var(--mcrs-color-border);
       border-radius: var(--mcrs-radius);
       background: var(--mcrs-color-surface);
+    }
+    .mcrs-kitchen-warn {
+      border-color: #d99a00;
     }
     .mcrs-kitchen-late {
       border-color: var(--mcrs-color-danger);
@@ -241,9 +247,19 @@ export class KitchenBoardPage implements OnInit {
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
   /** The current time, counted again every TICK_MS so the ages move on. */
   private readonly now = signal(Date.now());
+  /** From when a ticket is late, as the admin set it; 15 minutes until that is known. */
+  protected readonly config = signal<KitchenConfig>({
+    lateAfterMinutes: 15,
+    showMinutes: true,
+    warnAfterMinutes: null,
+  });
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    inject(LiveService)
+      .changes('settings.changed')
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe(() => void this.loadConfig());
     inject(LiveService)
       .changes('kitchen-display.changed')
       .pipe(debounceTime(100), takeUntilDestroyed(destroyRef))
@@ -255,8 +271,25 @@ export class KitchenBoardPage implements OnInit {
     destroyRef.onDestroy(() => clearInterval(timer));
   }
 
-  ngOnInit(): Promise<void> {
-    return this.load();
+  async ngOnInit(): Promise<void> {
+    await Promise.all([this.loadConfig(), this.load()]);
+  }
+
+  /** Whether the ticket is in the step before late. */
+  protected warned(ticket: KitchenTicket): boolean {
+    const { warnAfterMinutes, lateAfterMinutes } = this.config();
+    const age = this.age(ticket);
+    return warnAfterMinutes !== null && age >= warnAfterMinutes && age < lateAfterMinutes;
+  }
+
+  private async loadConfig(): Promise<void> {
+    try {
+      this.config.set(
+        await firstValueFrom(this.http.get<KitchenConfig>('/api/kitchen-display/config')),
+      );
+    } catch {
+      // What is known stays.
+    }
   }
 
   /** Whole minutes since the ticket came in. */
