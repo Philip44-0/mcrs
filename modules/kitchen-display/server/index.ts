@@ -1,11 +1,14 @@
 import type { ServerModule } from '@mcrs/core-server';
 import {
   ApiError,
+  Reject,
   type BaseRecord,
   type CollectionDef,
+  type KitchenConfig,
   type KitchenTicket,
   type LiveProvider,
   type OutputTarget,
+  type SettingsProvider,
   type StorageProvider,
 } from '@mcrs/shared';
 
@@ -45,6 +48,21 @@ const view = (record: TicketRecord): KitchenTicket => ({
   createdAt: record.sentAt,
 });
 
+/** The default for when a ticket counts as late, in minutes. */
+const LATE_AFTER = 15;
+
+/** The settings as the display uses them; a warning that is not before late is left out. */
+function configOf(values: Record<string, unknown>): KitchenConfig {
+  const number = (value: unknown) => (typeof value === 'number' ? value : null);
+  const lateAfterMinutes = number(values['lateAfterMinutes']) ?? LATE_AFTER;
+  const warn = number(values['warnAfterMinutes']);
+  return {
+    lateAfterMinutes,
+    showMinutes: values['showMinutes'] !== false,
+    warnAfterMinutes: warn !== null && warn < lateAfterMinutes ? warn : null,
+  };
+}
+
 /** Who may see the display and mark tickets done. */
 const screens = { roles: ['display', 'admin'] };
 
@@ -54,6 +72,7 @@ const screens = { roles: ['display', 'admin'] };
  * `display` (a wall screen). Routing rules of `output` decide which lines it gets, for example only
  * "Food".
  *
+ * - `GET /api/kitchen-display/config`: from when a ticket is late (global settings of the module).
  * - `GET /api/kitchen-display/tickets`: the open tickets, oldest first.
  * - `POST /api/kitchen-display/tickets/:id/done`: the ticket is done and leaves the screen.
  *
@@ -87,6 +106,20 @@ const kitchenDisplay: ServerModule = {
     await storage.defineCollection(TICKETS);
     const tickets = () => storage.collection<TicketRecord>(TICKETS.name);
     const changed = () => live?.publish('kitchen-display.changed', null, screens);
+    const settings = context.capabilities.tryGet<SettingsProvider>('settings@1');
+
+    // What the configSchema cannot say: the warning comes before late.
+    context.hooks.guard('settings.values.saving', ({ moduleId, values }) => {
+      if (moduleId !== 'kitchen-display') return;
+      const warn = values['warnAfterMinutes'];
+      const late = values['lateAfterMinutes'] ?? LATE_AFTER;
+      if (typeof warn === 'number' && typeof late === 'number' && warn >= late)
+        throw new Reject(
+          'kitchen-display.warn.invalid',
+          { warn, late },
+          'The warning has to come before late.',
+        );
+    });
 
     context.capabilities.provide<OutputTarget>('output.target@1', {
       id: 'kitchen-display',
@@ -156,6 +189,15 @@ const kitchenDisplay: ServerModule = {
           await tickets().purge(ticket.id, { tx });
       });
       changed();
+    });
+
+    context.routes.add({
+      method: 'GET',
+      path: '/config',
+      access: screens,
+      handler: async (_request, response) => {
+        response.json(configOf((await settings?.get('kitchen-display')) ?? {}));
+      },
     });
 
     context.routes.add({

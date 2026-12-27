@@ -1,7 +1,13 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EventBus, createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
+import {
+  EventBus,
+  HookRegistry,
+  createHttpApp,
+  createLogger,
+  type ModuleContext,
+} from '@mcrs/core-server';
 import type { AuthProvider, AuthUser, BaseRecord, OutputJob, OutputTarget } from '@mcrs/shared';
 import { createMemoryStorage } from '@mcrs/shared/conformance';
 import kitchenDisplay, { TICKETS } from './index';
@@ -27,11 +33,12 @@ const auth: AuthProvider = {
 };
 const TOKEN = 't'.repeat(43);
 
-async function start() {
+async function start(settings?: Record<string, unknown>) {
   const storage = createMemoryStorage();
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
   const events = new EventBus(log);
+  const hooks = new HookRegistry(log);
   let target: OutputTarget | undefined;
   const published: Array<{ topic: string; roles?: string[] }> = [];
   const context = {
@@ -41,13 +48,17 @@ async function start() {
     log: silent,
     routes: http.routes.scoped('kitchen-display'),
     events: events.scoped('kitchen-display'),
+    hooks: hooks.scoped('kitchen-display'),
     modules: [],
     capabilities: {
       get: () => storage,
-      tryGet: () => ({
-        publish: (topic: string, _payload: unknown, options?: { roles?: string[] }) =>
-          void published.push({ topic, roles: options?.roles }),
-      }),
+      tryGet: (name: string) =>
+        name === 'settings@1'
+          ? settings && { get: async () => settings }
+          : {
+              publish: (topic: string, _payload: unknown, options?: { roles?: string[] }) =>
+                void published.push({ topic, roles: options?.roles }),
+            },
       provide: (_name: string, value: OutputTarget) => void (target = value),
     },
   } as unknown as ModuleContext;
@@ -71,7 +82,7 @@ async function start() {
     storage
       .collection<BaseRecord & { tableLabel: string }>(TICKETS.name)
       .list({ includeDeleted: true });
-  return { target: target!, call, published, events, storage, context, stored };
+  return { target: target!, call, published, events, storage, context, stored, hooks };
 }
 
 const job = (label: string, createdAt: string, extra: Partial<OutputJob> = {}): OutputJob => ({
@@ -269,5 +280,47 @@ describe('the kitchen display', () => {
     expect((await call('GET', '/tickets', 'admin')).status).toBe(200);
     expect((await call('GET', '/tickets', 'waiter')).status).toBe(403);
     expect((await call('POST', '/tickets/x/done', 'waiter')).status).toBe(403);
+  });
+});
+
+describe('when a ticket counts as late (#247)', () => {
+  const config = async (settings?: Record<string, unknown>, as = 'screen') =>
+    (await start(settings)).call('GET', '/config', as);
+
+  it('is 15 minutes with the age shown and no warning without settings', async () => {
+    expect((await config()).body).toEqual({
+      lateAfterMinutes: 15,
+      showMinutes: true,
+      warnAfterMinutes: null,
+    });
+  });
+
+  it('is what the admin set, for screens and admins only', async () => {
+    const set = { lateAfterMinutes: 30, showMinutes: false, warnAfterMinutes: 20 };
+
+    expect((await config(set)).body).toEqual(set);
+    expect((await config(set, 'admin')).status).toBe(200);
+    expect((await config(set, 'waiter')).status).toBe(403);
+  });
+
+  it('leaves out a warning that is not before late', async () => {
+    const answer = await config({ lateAfterMinutes: 10, warnAfterMinutes: 10 });
+
+    expect(answer.body.warnAfterMinutes).toBeNull();
+  });
+
+  it('refuses saving a warning that is not before late', async () => {
+    const { hooks } = await start();
+    const save = (values: Record<string, unknown>, moduleId = 'kitchen-display') =>
+      hooks.scoped('settings').runGuards('settings.values.saving', { moduleId, values }, {});
+
+    await expect(save({ lateAfterMinutes: 10, warnAfterMinutes: 10 })).rejects.toMatchObject({
+      code: 'kitchen-display.warn.invalid',
+    });
+    await expect(save({ warnAfterMinutes: 20 })).rejects.toMatchObject({
+      code: 'kitchen-display.warn.invalid',
+    });
+    await expect(save({ lateAfterMinutes: 10, warnAfterMinutes: 9 })).resolves.toBeUndefined();
+    await expect(save({ warnAfterMinutes: 99 }, 'other')).resolves.toBeUndefined();
   });
 });

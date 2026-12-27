@@ -113,3 +113,11 @@ export interface KitchenTicket {
   /** When the order was sent (ISO 8601, UTC). */
   createdAt: string;
 }
+
+/** `GET /api/kitchen-display/config` (spec 13.5a): how the display marks tickets. */
+export interface KitchenConfig {
+  lateAfterMinutes: number;
+  showMinutes: boolean;
+  /** A first, yellow step before late; null: none. */
+  warnAfterMinutes: number | null;
+}

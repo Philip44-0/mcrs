@@ -10,5 +10,13 @@
   "kitchen-display.open": "{count} offen",
   "kitchen-display.movedFrom": "war {label}",
   "kitchen-display.changed": "Geändert",
-  "kitchen-display.cancelled": "Storniert"
+  "kitchen-display.cancelled": "Storniert",
+  "kitchen-display.lateAfter": "Ein Bon ist verspätet nach (Minuten)",
+  "kitchen-display.warnAfter": "Gelbe Warnung nach (Minuten, leer: keine)",
+  "kitchen-display.showMinutes": "Das Alter auf jedem Bon anzeigen",
+  "kitchen-display.save": "Speichern",
+  "kitchen-display.saved": "Gespeichert.",
+  "kitchen-display.badMinutes": "Geben Sie ganze Minuten von 1 bis 240 ein.",
+  "kitchen-display.warnBeforeLate": "Die Warnung muss vor der Verspätung kommen.",
+  "kitchen-display.settingsFailed": "Die Einstellungen konnten nicht geladen oder gespeichert werden."
 }
