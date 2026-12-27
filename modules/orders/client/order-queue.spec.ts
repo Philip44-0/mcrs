@@ -22,6 +22,10 @@ class FakeQueue implements RequestQueue {
   readonly requests = this.list.asReadonly();
   readonly answers = new Subject<QueueResult>();
   readonly results = this.answers.asObservable();
+  accepts = true;
+  enabled() {
+    return this.accepts;
+  }
   async enqueue(request: { id: string; url: string; body: unknown; label: string }) {
     this.list.update((list) => [
       ...list,
@@ -74,6 +78,33 @@ async function open() {
 
 describe('orders with the offline queue', () => {
   afterEach(() => localStorage.clear());
+
+  it('keeps the order for Send again when the queue takes nothing new (#246)', async () => {
+    const { http, queue, draft, settle, page, send } = await open();
+    queue.accepts = false;
+
+    await send();
+    http.expectOne(URL).error(new ProgressEvent('error'));
+    await settle();
+
+    expect(queue.requests()).toEqual([]);
+    expect(draft.pending('t1')).not.toBeNull();
+    expect(page().querySelector('.mcrs-orders-send-error')).not.toBeNull();
+  });
+
+  it('still takes the answer to an order that was queued before it was switched off (#246)', async () => {
+    const { http, queue, draft, settle, send } = await open();
+    await send();
+    http.expectOne(URL).error(new ProgressEvent('error'));
+    await settle();
+    queue.accepts = false;
+
+    queue.answers.next({ id: draft.pending('t1')!.id, url: URL, ok: true, status: 200, body: {} });
+    await settle();
+
+    expect(draft.pending('t1')).toBeNull();
+    expect(draft.lines('t1')).toEqual([]);
+  });
 
   it('hands an order without an answer to the queue and says it goes out by itself', async () => {
     const { http, queue, draft, settle, page, send } = await open();

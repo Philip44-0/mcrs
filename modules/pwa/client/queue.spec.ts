@@ -1,7 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { REQUEST_QUEUE, provideClientModules, type QueueResult } from '@mcrs/core-client';
+import {
+  FeatureFlags,
+  REQUEST_QUEUE,
+  provideClientModules,
+  type QueueResult,
+} from '@mcrs/core-client';
 import pwa from './index';
 import { MemoryQueueStore, OfflineQueue, QUEUE_STORE, QueueIndicator, retryDelay } from './queue';
 
@@ -31,6 +36,21 @@ describe('the offline queue', () => {
   it('is the REQUEST_QUEUE of the app', async () => {
     const { queue } = await setUp();
     expect(TestBed.inject(REQUEST_QUEUE)).toBe(queue);
+  });
+
+  it('takes new requests until pwa.offlineQueue is switched off; what waits still goes out (#246)', async () => {
+    const { http, queue } = await setUp();
+    expect(queue.enabled()).toBe(true);
+    await queue.enqueue(order('o1'));
+
+    TestBed.inject(FeatureFlags).setChoice('pwa.offlineQueue', false);
+
+    expect(queue.enabled()).toBe(false);
+    const flushing = queue.flush();
+    http.expectOne(URL).flush({}, { status: 201, statusText: 'Created' });
+    await flushing;
+    expect(queue.requests()).toEqual([]);
+    localStorage.clear();
   });
 
   it('keeps a request, sends it again with the same body and reports the answer', async () => {
