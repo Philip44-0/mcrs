@@ -108,6 +108,17 @@ export class FeatureFlags {
     else this.device.remove(FEATURE_CHOICES_ID);
   }
 
+  /** Whether this person chose anything that differs from following the defaults. */
+  hasChoices(): boolean {
+    return Object.keys(this.choices()).length > 0;
+  }
+
+  /** Removes every choice, so all features follow the default again. */
+  resetChoices(): void {
+    this.choices.set({});
+    this.device.remove(FEATURE_CHOICES_ID);
+  }
+
   /** Loads the decisions of the admin again; a failure keeps what is known. */
   async load(): Promise<void> {
     try {
