@@ -1,6 +1,11 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslatePipe, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import {
+  TranslatePipe,
+  provideFeature,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
 import en from '../i18n/en.json';
 
 /** The catalog's entry on the admin home page (slot `area.menu.admin`). */
@@ -84,7 +89,17 @@ const catalog: ClientModule = {
     },
   ],
   slots: [{ slot: 'area.menu.admin', component: CatalogMenuEntry, order: 10 }],
-  providers: [provideTranslations(en)],
+  providers: [
+    provideTranslations(en),
+    // Item choices in the admin screens (spec 13.1); choices that exist keep working when it is off.
+    provideFeature({
+      id: 'catalog.choices',
+      titleKey: 'catalog.feature.choices',
+      descriptionKey: 'catalog.feature.choices.what',
+      groupKey: 'catalog.title',
+      defaultOn: true,
+    }),
+  ],
 };
 
 export default catalog;

@@ -15,6 +15,7 @@ import {
   TranslateService,
   listRowInjector,
   moved,
+  FeatureFlags,
 } from '@mcrs/core-client';
 import { HttpErrorResponse } from '@angular/common/http';
 import type { CatalogCategory, CatalogItem } from '@mcrs/shared';
@@ -75,6 +76,8 @@ interface Tile {
       }
       @if (failed()) {
         <p class="mcrs-catalog-error" role="alert">{{ 'catalog.loadFailed' | t }}</p>
+      } @else if (choicesScreen() && !flags.on('catalog.choices')) {
+        <p class="mcrs-catalog-off">{{ 'catalog.choicesOff' | t }}</p>
       } @else if (tiles(); as tiles) {
         <div class="mcrs-catalog-tiles">
           @for (tile of tiles; track tile.id; let index = $index) {
@@ -100,7 +103,7 @@ interface Tile {
                   }
                 </button>
               }
-              @if (tile.choices !== null) {
+              @if (tile.choices !== null && flags.on('catalog.choices')) {
                 <a class="mcrs-catalog-choices" [routerLink]="tile.id">{{
                   tile.choices === 0
                     ? ('catalog.addChoices' | t)
@@ -198,6 +201,10 @@ interface Tile {
       align-items: center;
       min-height: var(--mcrs-tap-target);
       color: var(--mcrs-color-accent);
+    }
+    .mcrs-catalog-off {
+      margin: 0;
+      color: var(--mcrs-color-muted);
     }
     .mcrs-catalog-tiles {
       display: grid;
@@ -363,6 +370,9 @@ export class CatalogAdminPage {
   private readonly api = inject(CatalogApi);
   private readonly dialogs = inject(DIALOG_SERVICE);
   private readonly translate = inject(TranslateService);
+  protected readonly flags = inject(FeatureFlags);
+  /** On the fourth level, where the choices of an item are. */
+  protected readonly choicesScreen = signal(false);
 
   private categoryId: string | null = null;
   private subCategoryId: string | null = null;
@@ -389,6 +399,7 @@ export class CatalogAdminPage {
         this.categoryId = params.get('categoryId');
         this.subCategoryId = params.get('subCategoryId');
         this.itemId = params.get('itemId');
+        this.choicesScreen.set(this.itemId !== null);
         void this.load();
       });
   }

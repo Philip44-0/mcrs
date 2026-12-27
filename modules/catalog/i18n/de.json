@@ -39,5 +39,8 @@
   "catalog.addChoices": "Auswahl hinzufügen",
   "catalog.choices": "Auswahl ({count})",
   "catalog.newChoice": "Neue Auswahl",
-  "catalog.deleteChoices": "Die zugehörigen Auswahlen ({count}) werden ebenfalls gelöscht."
+  "catalog.deleteChoices": "Die zugehörigen Auswahlen ({count}) werden ebenfalls gelöscht.",
+  "catalog.choicesOff": "Auswahlmöglichkeiten sind ausgeschaltet. Bestehende können weiterhin bestellt werden.",
+  "catalog.feature.choices": "Auswahlmöglichkeiten",
+  "catalog.feature.choices.what": "Auswahlmöglichkeiten eines Artikels im Katalog anlegen und bearbeiten."
 }

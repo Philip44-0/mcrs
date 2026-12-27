@@ -36,6 +36,9 @@ cannot order this". Clearing an item's price is allowed.
 
 ## Choices of an item
 
+The feature `catalog.choices` (default on, spec 11.7) hides the tools to add and edit choices. Choices
+that exist can still be ordered.
+
 An item can have choices, for example "Schnitzel with chips" and "Schnitzel with salad": each has its
 own full name and price, and the full name is what everybody sees. "Add choices" on the item's tile
 opens `/admin/catalog/:categoryId/:subCategoryId/:itemId`. An item with choices is not ordered by

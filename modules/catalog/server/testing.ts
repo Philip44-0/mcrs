@@ -1,3 +1,4 @@
+import { ApiError } from '@mcrs/shared';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
@@ -41,7 +42,11 @@ export interface Answer {
   body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
-export async function startCatalog(storage: StorageProvider = createMemoryStorage()) {
+export async function startCatalog(
+  storage: StorageProvider = createMemoryStorage(),
+  /** Features an admin switched off (`features@1`). */
+  off: string[] = [],
+) {
   const log = createLogger('test', silent);
   const http = createHttpApp({ log, auth: () => auth });
   const events = new EventBus(log);
@@ -63,7 +68,17 @@ export async function startCatalog(storage: StorageProvider = createMemoryStorag
     modules: [],
     capabilities: {
       get: () => storage,
-      tryGet: (name: string) => (name === 'live@1' ? live : undefined),
+      tryGet: (name: string) =>
+        name === 'live@1'
+          ? live
+          : name === 'features@1'
+            ? {
+                require: async (id: string) => {
+                  if (off.includes(id))
+                    throw new ApiError(403, 'features.off', 'Switched off.', { feature: id });
+                },
+              }
+            : undefined,
       provide: (name: string, implementation: CatalogProvider) => {
         if (name !== 'export.section@1') provider = implementation; // not the export section
       },
