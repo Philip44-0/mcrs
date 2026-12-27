@@ -95,6 +95,7 @@ function checkFeatures(body: unknown): { features: Record<string, FeatureSetting
  *   nothing was saved.
  * - `PUT /api/settings/:moduleId` with `{ values }`: checked against the configSchema (defaults filled
  *   in, unknown fields refused), then saved.
+ * - `DELETE /api/settings/:moduleId` and `DELETE /api/settings/_features`: back to the default.
  * - `GET /api/settings/_modules`: the module overview (installed modules and both fingerprints), read-only.
  * - `GET /api/settings/_features` (every logged-in user) and `PUT` (admin): the feature switches (spec
  *   12.2), and `features@1` for modules that must refuse what an admin switched off.
@@ -129,6 +130,13 @@ const settings: ServerModule = {
         );
       return module;
     };
+
+    /** Removes what was saved under this id, so the default counts again. */
+    const forget = (moduleId: string) =>
+      storage.transaction(async (tx) => {
+        for (const record of await values.list({ where: { module: moduleId } }, { tx }))
+          await values.purge(record.id, { tx });
+      });
 
     const stored = async (moduleId: string) =>
       (await values.list({ where: { module: moduleId }, limit: 1 }))[0] ?? null;
@@ -219,6 +227,16 @@ const settings: ServerModule = {
         });
         live?.publish('features.changed'); // every phone follows at once
         response.json(checked satisfies FeaturesAnswer);
+      },
+    });
+    context.routes.add({
+      method: 'DELETE',
+      path: '/_features',
+      access: { roles: ['admin'] },
+      handler: async (_request, response) => {
+        await forget(FEATURES_ID);
+        live?.publish('features.changed');
+        response.json({ features: {} } satisfies FeaturesAnswer);
       },
     });
     context.capabilities.provide<FeaturesProvider>('features@1', {
@@ -372,6 +390,19 @@ const settings: ServerModule = {
           source: 'stored',
         };
         response.json(answer);
+      },
+    });
+
+    // Back to the default: the config block of mcrs.config.json, else what the module builds in.
+    context.routes.add({
+      method: 'DELETE',
+      path: '/:moduleId',
+      access: { roles: ['admin'] },
+      handler: async (request, response) => {
+        const module = configurable(String(request.params.moduleId));
+        await forget(module.id);
+        live?.publish('settings.changed', { moduleId: module.id });
+        response.json(await read(module));
       },
     });
 

@@ -26,6 +26,14 @@ export interface SettingsSection {
   /** Only users with one of these roles see the section; an empty list means everybody allowed by the scope. */
   roles: string[];
   component: Type<unknown>;
+  /**
+   * Sets what the section edits back to its default. With it the settings page shows **Set all to
+   * default** on the section, asks first, and builds the section anew afterwards. Called in an
+   * injection context: `inject()` everything before the first `await`.
+   */
+  reset?: () => void | Promise<void>;
+  /** Translation key of what the question says is lost. Default: everybody gets the defaults. */
+  resetMessageKey?: string;
   /** Lower numbers come first. Default 100. */
   order?: number;
   /**

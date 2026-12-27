@@ -1,4 +1,10 @@
-import { provideSettingsSection, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import { inject } from '@angular/core';
+import {
+  GlobalSettings,
+  provideSettingsSection,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
 import en from '../i18n/en.json';
 import { LateSection } from './late-section';
 
@@ -23,6 +29,7 @@ const kitchenDisplay: ClientModule = {
       scope: 'global',
       roles: ['admin'],
       component: LateSection,
+      reset: async () => void (await inject(GlobalSettings).reset('kitchen-display')),
       order: 920,
     }),
   ],

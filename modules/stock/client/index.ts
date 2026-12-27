@@ -1,4 +1,10 @@
-import { provideSettingsSection, provideTranslations, type ClientModule } from '@mcrs/core-client';
+import { inject } from '@angular/core';
+import {
+  GlobalSettings,
+  provideSettingsSection,
+  provideTranslations,
+  type ClientModule,
+} from '@mcrs/core-client';
 import { QuantityField } from './quantity-field';
 import { UsesField } from './uses-field';
 import { StockSettingsSection } from './stock-settings';
@@ -25,6 +31,7 @@ const stock: ClientModule = {
       scope: 'global',
       roles: ['admin'],
       component: StockSettingsSection,
+      reset: async () => void (await inject(GlobalSettings).reset('stock')),
       order: 150,
     }),
   ],

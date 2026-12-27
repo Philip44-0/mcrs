@@ -3,7 +3,7 @@
   "settings.open": "Einstellungen",
   "settings.close": "Einstellungen schließen",
   "settings.empty": "Hier gibt es nichts einzustellen.",
-  "settings.features": "Funktionen",
+  "settings.features": "Meine Funktionen",
   "settings.featuresAdmin": "Funktionen: Was erlaubt ist",
   "settings.features.defaultIsOn": "Standard: ein",
   "settings.features.defaultIsOff": "Standard: aus",
@@ -30,5 +30,12 @@
   "settings.copied": "Kopiert",
   "settings.loading": "Wird geladen…",
   "settings.modulesFailed": "Die Liste der Module konnte nicht geladen werden.",
-  "settings.modulesNote": "Module werden in der Datei mcrs.config.json geändert, woraufhin ein Neustart und ein neuer Client-Build erfolgen."
+  "settings.modulesNote": "Module werden in der Datei mcrs.config.json geändert, woraufhin ein Neustart und ein neuer Client-Build erfolgen.",
+  "settings.reset.all": "Alle auf Standard zurücksetzen",
+  "settings.reset.title": "„{name}“ auf Standard zurücksetzen?",
+  "settings.reset.message": "Was hier eingestellt wurde, wird entfernt, und für alle gilt wieder der Standard.",
+  "settings.reset.mine": "Ihre eigene Auswahl wird entfernt, und für Sie gilt wieder der Standard.",
+  "settings.reset.confirm": "Zurücksetzen",
+  "settings.reset.cancel": "Abbrechen",
+  "settings.reset.failed": "Das Zurücksetzen hat nicht geklappt. Bitte versuchen Sie es erneut."
 }

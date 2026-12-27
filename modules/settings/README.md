@@ -124,12 +124,18 @@ Phones read them with `AdminDefaults` from `@mcrs/core-client`.
   from `CURRENT_USER` (provided by the auth module), and the list follows logins and logouts.
 - One column, at most 40 rem wide, with 44 px rows: made for phones.
 
+## Order and default
+
+With the `reorder` module each section can be moved (kept on this phone). A section registered with
+`reset` has **Set all to default**, which asks first; for global settings it calls
+`GlobalSettings.reset(moduleId)` (`DELETE /api/settings/:moduleId`).
+
 ## Feature switches
 
 Modules register functions as **features** (`provideFeature`, spec 11.7). The admin decides per feature
 whether it is **allowed** at all and what the **default** is; a waiter can change an allowed feature on
 themselves (a personal setting, saved on the server, so it follows them to another phone) and **Reset to default**. Not allowed means off for everybody, and
-the server refuses it too (`features@1`, 403 `features.off`). The sections **Features** (everybody)
+the server refuses it too (`features@1`, 403 `features.off`). The sections **My Features** (everybody)
 and **Features: what is allowed** (admins) are built from the registered features.
 
 API: `GET /api/settings/_features` (every logged-in user), `PUT /api/settings/_features` (admin);
