@@ -1,8 +1,27 @@
 {
   "id": "reports",
   "name": "Reports",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "mcrs": "^1.0.0",
   "parts": ["server", "client"],
-  "requires": ["auth@1", "orders@1", "catalog@1"]
+  "requires": ["auth@1", "orders@1", "catalog@1"],
+  "optional": ["settings@1"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "defaultRange": {
+        "enum": ["today", "yesterday", "month"],
+        "default": "today"
+      },
+      "defaultGroup": {
+        "enum": ["days", "items", "categories", "waiters", "tables"],
+        "default": "items"
+      },
+      "timeZone": {
+        "type": "string",
+        "maxLength": 64
+      }
+    },
+    "additionalProperties": false
+  }
 }

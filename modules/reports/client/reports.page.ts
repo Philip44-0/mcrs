@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,23 +8,22 @@ import {
   type OnInit,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslatePipe } from '@mcrs/core-client';
+import { GlobalSettings, TranslatePipe } from '@mcrs/core-client';
 import { REPORT_GROUPS, type Report, type ReportGroup, type ReportRow } from '@mcrs/shared';
 import { firstValueFrom } from 'rxjs';
+import { addDays, dayIn, midnightIn } from './zone';
 
 const API = '/api/reports';
 
-/** "2026-11-30" for a local date. */
-function dateText(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
+type Range = 'today' | 'yesterday' | 'month';
+const RANGES: readonly Range[] = ['today', 'yesterday', 'month'];
+const RANGE_KEYS: Record<Range, string> = {
+  today: 'reports.today',
+  yesterday: 'reports.yesterday',
+  month: 'reports.thisMonth',
+};
 
-/** Local midnight of a "2026-11-30" date, plus some days. */
-function midnight(text: string, plusDays = 0): Date {
-  const [year, month, day] = text.split('-').map(Number);
-  return new Date(year!, month! - 1, day! + plusDays);
-}
+const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
  * An exact period from the address (`?from&to`, ISO 8601, for example a closing of the till), or
@@ -40,10 +39,10 @@ function exactOf(params: Record<string, unknown>): { from: string; to: string } 
 }
 
 /** "30.11.2026, 18:00 – 23:40", or with both dates across days. */
-function periodText({ from, to }: { from: string; to: string }): string {
+function periodText({ from, to }: { from: string; to: string }, timeZone: string): string {
   const time = (iso: string) =>
-    new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  const date = (iso: string) => new Date(iso).toLocaleDateString(undefined);
+    new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone });
+  const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { timeZone });
   return date(from) === date(to)
     ? `${date(from)}, ${time(from)} – ${time(to)}`
     : `${date(from)}, ${time(from)} – ${date(to)}, ${time(to)}`;
@@ -74,7 +73,9 @@ const UNKNOWN: Record<ReportGroup, string> = {
 
       @if (exact(); as exact) {
         <div class="mcrs-reports-range">
-          <p class="mcrs-reports-period">{{ 'reports.period' | t: { period: period(exact) } }}</p>
+          <p class="mcrs-reports-period">
+            {{ 'reports.period' | t: { period: period(exact, timeZone()) } }}
+          </p>
           <button type="button" class="mcrs-reports-chip" (click)="chooseDays()">
             {{ 'reports.chooseDays' | t }}
           </button>
@@ -222,6 +223,56 @@ const UNKNOWN: Record<ReportGroup, string> = {
           }}</a>
         </div>
       }
+
+      <details class="mcrs-reports-defaults">
+        <summary>{{ 'reports.defaults' | t }}</summary>
+        <label class="mcrs-reports-field">
+          <span>{{ 'reports.defaultRange' | t }}</span>
+          <select
+            class="mcrs-reports-default-range"
+            (change)="defaultRange.set($any($event.target).value)"
+          >
+            @for (range of ranges; track range) {
+              <option [value]="range" [selected]="range === defaultRange()">
+                {{ rangeKeys[range] | t }}
+              </option>
+            }
+          </select>
+        </label>
+        <label class="mcrs-reports-field">
+          <span>{{ 'reports.defaultGroup' | t }}</span>
+          <select
+            class="mcrs-reports-default-group"
+            (change)="defaultGroup.set($any($event.target).value)"
+          >
+            @for (group of groups; track group) {
+              <option [value]="group" [selected]="group === defaultGroup()">
+                {{ 'reports.group.' + group | t }}
+              </option>
+            }
+          </select>
+        </label>
+        <label class="mcrs-reports-field">
+          <span>{{ 'reports.timeZone' | t }}</span>
+          <input
+            class="mcrs-reports-zone"
+            autocomplete="off"
+            placeholder="Europe/Vienna"
+            [value]="zone()"
+            (input)="zone.set($any($event.target).value)"
+          />
+          <small>{{ 'reports.timeZoneHint' | t }}</small>
+        </label>
+        @if (saveError(); as key) {
+          <p class="mcrs-reports-error" role="alert">{{ key | t }}</p>
+        }
+        @if (saved()) {
+          <p class="mcrs-reports-hint" role="status">{{ 'reports.saved' | t }}</p>
+        }
+        <button type="button" class="mcrs-reports-chip mcrs-reports-save" (click)="save()">
+          {{ 'reports.save' | t }}
+        </button>
+      </details>
     </div>
   `,
   styles: `
@@ -309,6 +360,33 @@ const UNKNOWN: Record<ReportGroup, string> = {
       color: var(--mcrs-color-on-accent);
       font-weight: 600;
     }
+    .mcrs-reports-defaults {
+      display: grid;
+      gap: var(--mcrs-space-2);
+    }
+    .mcrs-reports-defaults summary {
+      display: flex;
+      align-items: center;
+      min-height: var(--mcrs-tap-target);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mcrs-reports-defaults label {
+      margin-bottom: var(--mcrs-space-2);
+    }
+    .mcrs-reports-defaults select {
+      min-height: var(--mcrs-tap-target);
+      border: 1px solid var(--mcrs-color-border);
+      border-radius: var(--mcrs-radius);
+      background: var(--mcrs-color-surface);
+      color: var(--mcrs-color-text);
+      font: inherit;
+      font-weight: 400;
+    }
+    .mcrs-reports-defaults small {
+      color: var(--mcrs-color-muted);
+      font-weight: 400;
+    }
     .mcrs-reports-error {
       margin: 0;
       color: var(--mcrs-color-danger);
@@ -365,8 +443,18 @@ export class ReportsPage implements OnInit {
   protected readonly groups = REPORT_GROUPS;
   protected readonly exact = signal(exactOf(this.route.snapshot.queryParams));
   protected readonly period = periodText;
-  protected readonly from = signal(dateText(new Date()));
-  protected readonly to = signal(dateText(new Date()));
+  private readonly settings = inject(GlobalSettings);
+  protected readonly ranges = RANGES;
+  protected readonly rangeKeys = RANGE_KEYS;
+  /** The zone days are counted in: the admin's, else the browser's. */
+  protected readonly timeZone = signal(browserZone());
+  protected readonly from = signal(dayIn(browserZone(), new Date()));
+  protected readonly to = signal(dayIn(browserZone(), new Date()));
+  protected readonly defaultRange = signal<Range>('today');
+  protected readonly defaultGroup = signal<ReportGroup>('items');
+  protected readonly zone = signal('');
+  protected readonly saved = signal(false);
+  protected readonly saveError = signal<string | null>(null);
   protected readonly report = signal<Report | null>(null);
   protected readonly notice = signal<string | null>(null);
   protected readonly selected = signal<ReportGroup>('items');
@@ -374,10 +462,46 @@ export class ReportsPage implements OnInit {
   protected readonly unknown = computed(() => UNKNOWN[this.selected()]);
   /** Counts the loads, so an older answer that comes late is dropped. */
   private loads = 0;
-  private readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-  ngOnInit(): Promise<void> {
+  async ngOnInit(): Promise<void> {
+    try {
+      this.apply((await this.settings.get('reports')).values);
+    } catch {
+      // No settings module: today, items, the browser's zone.
+    }
+    this.choose(this.defaultRange());
+    this.selected.set(this.defaultGroup());
     return this.load();
+  }
+
+  /** Takes over the saved defaults. */
+  private apply(values: Record<string, unknown>): void {
+    const range = values['defaultRange'] as Range;
+    this.defaultRange.set(RANGES.includes(range) ? range : 'today');
+    const group = values['defaultGroup'] as ReportGroup;
+    this.defaultGroup.set(REPORT_GROUPS.includes(group) ? group : 'items');
+    const zone = typeof values['timeZone'] === 'string' ? values['timeZone'] : '';
+    this.zone.set(zone);
+    this.timeZone.set(zone || browserZone());
+  }
+
+  protected async save(): Promise<void> {
+    this.saved.set(false);
+    this.saveError.set(null);
+    const zone = this.zone().trim();
+    try {
+      const answer = await this.settings.save('reports', {
+        defaultRange: this.defaultRange(),
+        defaultGroup: this.defaultGroup(),
+        ...(zone === '' ? {} : { timeZone: zone }),
+      });
+      this.apply(answer.values);
+      this.saved.set(true);
+      await this.load();
+    } catch (failure) {
+      const refused = failure instanceof HttpErrorResponse && failure.status === 409;
+      this.saveError.set(refused ? 'reports.badTimeZone' : 'reports.saveFailed');
+    }
   }
 
   protected money(cents: number): string {
@@ -401,29 +525,32 @@ export class ReportsPage implements OnInit {
     return this.load();
   }
 
-  protected quick(range: 'today' | 'yesterday' | 'month'): Promise<void> {
-    const now = new Date();
-    const today = dateText(now);
-    if (range === 'today') this.from.set(today);
-    if (range === 'yesterday') this.from.set(dateText(midnight(today, -1)));
-    if (range === 'month') this.from.set(dateText(new Date(now.getFullYear(), now.getMonth(), 1)));
-    this.to.set(range === 'yesterday' ? this.from() : today);
+  protected quick(range: Range): Promise<void> {
+    this.choose(range);
     return this.load();
+  }
+
+  private choose(range: Range): void {
+    const today = dayIn(this.timeZone(), new Date());
+    if (range === 'today') this.from.set(today);
+    if (range === 'yesterday') this.from.set(addDays(today, -1));
+    if (range === 'month') this.from.set(`${today.slice(0, 8)}01`);
+    this.to.set(range === 'yesterday' ? this.from() : today);
   }
 
   /** The query of the chosen days: from local midnight to the midnight after the last day. */
   private query(): string | null {
     const exact = this.exact();
-    if (exact !== null) return new URLSearchParams({ ...exact, tz: this.timeZone }).toString();
+    if (exact !== null) return new URLSearchParams({ ...exact, tz: this.timeZone() }).toString();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(this.from()) || !/^\d{4}-\d{2}-\d{2}$/.test(this.to()))
       return null;
-    const from = midnight(this.from());
-    const to = midnight(this.to(), 1);
+    const from = midnightIn(this.from(), this.timeZone());
+    const to = midnightIn(addDays(this.to(), 1), this.timeZone());
     if (to <= from) return null;
     const params = new URLSearchParams({
       from: from.toISOString(),
       to: to.toISOString(),
-      tz: this.timeZone,
+      tz: this.timeZone(),
     });
     return params.toString();
   }

@@ -35,13 +35,19 @@ const report: Report = {
   },
 };
 
-async function open(url = '/admin/reports') {
+async function open(url = '/admin/reports', settings: Record<string, unknown> | null = {}) {
   TestBed.configureTestingModule({
     providers: [provideClientModules([reports]), provideHttpClient(), provideHttpClientTesting()],
   });
   const http = TestBed.inject(HttpTestingController);
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url);
+  // The page asks for the defaults of the admin first (#244); null: there is no settings module.
+  const defaults = http.expectOne('/api/settings/reports');
+  if (settings === null) defaults.flush({}, { status: 404, statusText: 'Not Found' });
+  else defaults.flush({ moduleId: 'reports', values: settings, source: 'stored' });
+  await settle();
+  harness.detectChanges();
   const page = () => harness.routeNativeElement as HTMLElement;
   const answer = async (value: Report) => {
     const request = http.expectOne((r) => r.url.startsWith('/api/reports/summary'));
@@ -235,5 +241,78 @@ describe('the report link on a closing of the till (slot till.closing.links)', (
     const back = new Date('2026-11-29T22:00:00.000Z').getTime() - 365 * 86_400_000;
     expect(url.searchParams.get('from')).toBe(new Date(back).toISOString());
     expect(url.searchParams.get('to')).toBe('2026-11-29T22:00:00.000Z');
+  });
+});
+
+describe('the defaults of the reports page (#244)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // In Tokyo (UTC+9) it is already 11 December, 05:00.
+    vi.setSystemTime(new Date('2026-12-10T20:00:00.000Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const tokyo = { timeZone: 'Asia/Tokyo' };
+  const selected = (page: HTMLElement) =>
+    page.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim();
+
+  it('opens on today and items without settings, as before', async () => {
+    const { page, answer } = await open('/admin/reports', null);
+    const query = await answer(report);
+
+    expect(Date.parse(query.get('to')!) - Date.parse(query.get('from')!)).toBe(86_400_000);
+    expect(query.get('tz')).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(selected(page())).toBe('Item');
+  });
+
+  it('counts days in the zone the admin set, and sends it', async () => {
+    const { answer } = await open('/admin/reports', tokyo);
+    const query = await answer(report);
+
+    expect([query.get('from'), query.get('to'), query.get('tz')]).toEqual([
+      '2026-12-10T15:00:00.000Z',
+      '2026-12-11T15:00:00.000Z',
+      'Asia/Tokyo',
+    ]);
+  });
+
+  it('opens on the period and the group the admin set', async () => {
+    const yesterday = await open('/admin/reports', {
+      ...tokyo,
+      defaultRange: 'yesterday',
+      defaultGroup: 'waiters',
+    });
+    const query = await yesterday.answer(report);
+
+    expect([query.get('from'), query.get('to')]).toEqual([
+      '2026-12-09T15:00:00.000Z',
+      '2026-12-10T15:00:00.000Z',
+    ]);
+    expect(selected(yesterday.page())).toBe('Waiter');
+
+    TestBed.resetTestingModule();
+    const month = await open('/admin/reports', { ...tokyo, defaultRange: 'month' });
+    const monthQuery = await month.answer(report);
+    expect(monthQuery.get('from')).toBe('2026-11-30T15:00:00.000Z');
+  });
+
+  it('saves the defaults', async () => {
+    const { page, answer, http, harness } = await open('/admin/reports', {});
+    await answer(report);
+    const get = <T extends HTMLElement>(s: string) => page().querySelector<T>(s)!;
+    const range = get<HTMLSelectElement>('.mcrs-reports-default-range');
+    range.value = 'month';
+    range.dispatchEvent(new Event('change'));
+    const zone = get<HTMLInputElement>('.mcrs-reports-zone');
+    zone.value = 'Asia/Tokyo';
+    zone.dispatchEvent(new Event('input'));
+    get<HTMLButtonElement>('.mcrs-reports-save').click();
+    await settle();
+    harness.detectChanges();
+
+    const save = http.expectOne('/api/settings/reports');
+    expect(save.request.body).toEqual({
+      values: { defaultRange: 'month', defaultGroup: 'items', timeZone: 'Asia/Tokyo' },
+    });
   });
 });
