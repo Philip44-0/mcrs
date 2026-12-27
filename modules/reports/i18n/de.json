@@ -29,5 +29,14 @@
   "reports.noted": "Notiert, noch nicht bezahlt",
   "reports.discounts": "Rabatte",
   "reports.discountsNote": "Der Umsatz ist nach Abzug der Rabatte, außer bei Artikeln und Kategorien: diese zeigen ihn vor den Rabatten.",
-  "reports.tips": "Trinkgeld"
+  "reports.tips": "Trinkgeld",
+  "reports.defaults": "Womit die Seite beginnt",
+  "reports.defaultRange": "Zeitraum",
+  "reports.defaultGroup": "Gruppierung",
+  "reports.timeZone": "Zeitzone für Tage",
+  "reports.timeZoneHint": "Leer: die Zeitzone des Browsers.",
+  "reports.save": "Speichern",
+  "reports.saved": "Gespeichert.",
+  "reports.saveFailed": "Die Einstellungen konnten nicht gespeichert werden.",
+  "reports.badTimeZone": "Diese Zeitzone ist nicht bekannt."
 }

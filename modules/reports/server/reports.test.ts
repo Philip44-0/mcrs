@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
+import { HookRegistry, createHttpApp, createLogger, type ModuleContext } from '@mcrs/core-server';
 import type {
   AuthProvider,
   AuthUser,
@@ -218,6 +218,7 @@ async function start() {
     dataDir: '/data',
     log: silent,
     routes: http.routes.scoped('reports'),
+    hooks: new HookRegistry(createLogger('test', silent)).scoped('reports'),
     modules: [],
     capabilities: { get: (name: string) => capabilities[name], tryGet: () => undefined },
   } as unknown as ModuleContext;
@@ -403,4 +404,30 @@ describe('discounts (#228)', () => {
   function tippedBill(): PaidBillSummary {
     return bill('b9', 't1', 'B1', '2026-11-30T10:00:00.000Z', [line('cola', 'Cola', 1, 350, 'u1')]);
   }
+});
+
+describe('the time zone setting (#244)', () => {
+  const save = async (values: Record<string, unknown>, moduleId = 'reports') => {
+    const hooks = new HookRegistry(createLogger('test', silent));
+    reports.register({
+      id: 'reports',
+      routes: { add() {} },
+      hooks: hooks.scoped('reports'),
+      capabilities: { get: () => ({}), tryGet: () => undefined },
+    } as unknown as ModuleContext);
+    await hooks.scoped('settings').runGuards('settings.values.saving', { moduleId, values }, {});
+  };
+
+  it('takes a zone the platform knows, or none', async () => {
+    await expect(save({ timeZone: 'Europe/Vienna' })).resolves.toBeUndefined();
+    await expect(save({ timeZone: '' })).resolves.toBeUndefined();
+    await expect(save({})).resolves.toBeUndefined();
+  });
+
+  it('refuses one it does not know, for this module only', async () => {
+    await expect(save({ timeZone: 'Mars/Olympus' })).rejects.toMatchObject({
+      code: 'reports.timeZone.invalid',
+    });
+    await expect(save({ timeZone: 'Mars/Olympus' }, 'other')).resolves.toBeUndefined();
+  });
 });

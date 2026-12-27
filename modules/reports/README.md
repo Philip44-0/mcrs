@@ -10,7 +10,9 @@ The admin home page has an entry **Reports** (`/admin/reports`). Choose the firs
 pieces sold, and below that one grouping at a time: per day, item, category, waiter or table.
 **Export CSV** and **Export JSON** download the same report as a file.
 
-- Days are counted in the time zone of the browser, by when a bill was paid.
+- Days are counted by when a bill was paid, in the time zone of the browser or the one set below.
+- **What the page opens with** (at the bottom of the page): the period (today, yesterday, this month),
+  the grouping and the time zone for days (empty: the browser's). Without settings: today, per item.
 - **An exact period:** with `?from=…&to=…` in the address (ISO 8601 times) the page shows that period
   instead of days, for example "Period: 30.11.2026, 18:00 – 23:40". **Choose days** goes back to
   choosing days.

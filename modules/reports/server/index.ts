@@ -2,6 +2,7 @@ import type { ServerModule } from '@mcrs/core-server';
 import {
   ApiError,
   REPORT_MAX_DAYS,
+  Reject,
   type AuthProvider,
   type CatalogProvider,
   type OrdersProvider,
@@ -53,6 +54,16 @@ export function parseQuery(query: Record<string, unknown>): Query {
  */
 const reports: ServerModule = {
   register(context) {
+    // What the configSchema cannot say (spec 13.6): the zone has to be one the platform knows.
+    context.hooks.guard('settings.values.saving', ({ moduleId, values }) => {
+      const zone = values['timeZone'];
+      if (moduleId !== 'reports' || typeof zone !== 'string' || zone === '') return;
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: zone });
+      } catch {
+        throw new Reject('reports.timeZone.invalid', { zone }, 'Unknown time zone.');
+      }
+    });
     const orders = context.capabilities.get<OrdersProvider>('orders@1');
     const catalog = context.capabilities.get<CatalogProvider>('catalog@1');
     const auth = context.capabilities.get<AuthProvider>('auth@1');

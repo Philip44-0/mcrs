@@ -29,5 +29,14 @@
   "reports.noted": "Noted, not paid yet",
   "reports.discounts": "Discounts",
   "reports.discountsNote": "The revenue is after the discounts, except for items and categories, which show it before discounts.",
-  "reports.tips": "Tips"
+  "reports.tips": "Tips",
+  "reports.defaults": "What the page opens with",
+  "reports.defaultRange": "Period",
+  "reports.defaultGroup": "Grouping",
+  "reports.timeZone": "Time zone for days",
+  "reports.timeZoneHint": "Empty: the time zone of the browser.",
+  "reports.save": "Save",
+  "reports.saved": "Saved.",
+  "reports.saveFailed": "The settings could not be saved.",
+  "reports.badTimeZone": "This time zone is not known."
 }
